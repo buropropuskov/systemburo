@@ -22,10 +22,8 @@ type SearchService interface {
 }
 
 const (
-	// searchMinQueryLen -- порог, ниже которого поиск не запускается. Не косметика:
-	// GIN индексирует триграммы, и паттерн ILIKE короче трёх символов индексом не
-	// покрывается -- запрос уходит в полный скан сразу по всем разделам.
-	searchMinQueryLen  = 3
+	// Short queries use literal matching.
+	searchMinQueryLen  = 1
 	searchMaxQueryLen  = 100
 	searchDefaultLimit = 5
 	searchMaxLimit     = 20
@@ -67,7 +65,7 @@ func (s *searchService) Search(ctx context.Context, userID int, q string, types 
 
 	raw := strings.TrimSpace(q)
 	if utf8.RuneCountInString(raw) < searchMinQueryLen {
-		return nil, apperr.Validation("Запрос должен быть не короче 3 символов")
+		return nil, apperr.Validation("Введите поисковый запрос")
 	}
 	if utf8.RuneCountInString(raw) > searchMaxQueryLen {
 		return nil, apperr.Validation("Слишком длинный запрос")

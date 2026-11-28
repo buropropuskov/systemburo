@@ -586,6 +586,7 @@ type RevokeApprovalRequest struct {
 
 // ApplicationWithDetails заявка с развёрнутой информацией для списков.
 type ApplicationWithDetails struct {
+	SimilarPlate bool `json:"similar_plate,omitempty"`
 	ID                   int        `json:"id"`
 	ApplicationNumber    string     `json:"application_number"`
 	Confirmation         string     `json:"confirmation"`
@@ -1176,8 +1177,17 @@ func (s *applicationService) GetApplicationsPaginated(ctx context.Context, usern
 	}
 
 	dataQuery := s.buildApplicationsBaseQuery(ctx, user.ID, forwardViewerID(user), isApprover, filter)
-	dataQuery = dataQuery.
-		Select(applicationsListSelect, applicationsListSelectArgs(user.ID, forwardViewerID(user))...).
+	selectSQL := applicationsListSelect
+	selectArgs := applicationsListSelectArgs(user.ID, forwardViewerID(user))
+	if filter.SearchQuery != nil {
+		if near, _ := nearPlateCondition("cp.car_number", *filter.SearchQuery); near != "FALSE" {
+			regular, args := centerSearchCondition(*filter.SearchQuery, true, forwardViewerID(user))
+			selectSQL += ", NOT COALESCE(("+regular+"), FALSE) AS similar_plate"
+			selectArgs = append(selectArgs, args...)
+			dataQuery = dataQuery.Order("similar_plate")
+		}
+	}
+	dataQuery = dataQuery.Select(selectSQL, selectArgs...).
 		Order("a.sending_datetime DESC, a.id DESC").
 		Offset(offset).
 		Limit(perPage)

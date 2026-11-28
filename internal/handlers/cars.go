@@ -50,6 +50,12 @@ func (h *CarHandler) GetActiveCarsForTable(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
+	if q := c.QueryParam("q"); q != "" {
+		cars, err = services.SearchTableCarRows(c.Request().Context(), h.passageDB, cars, q)
+		if err != nil {
+			return err
+		}
+	}
 	return RespondSuccess(c, cars)
 }
 
@@ -96,6 +102,12 @@ func (h *CarHandler) GetFactCarsForTable(c *echo.Context) error {
 	cars, err = h.enrichCarPassages(c, tableID, cars)
 	if err != nil {
 		return err
+	}
+	if q := c.QueryParam("q"); q != "" {
+		cars, err = services.SearchTableCarRows(c.Request().Context(), h.passageDB, cars, q)
+		if err != nil {
+			return err
+		}
 	}
 	return RespondSuccess(c, cars)
 }

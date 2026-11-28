@@ -67,6 +67,15 @@ func (applicationSearchProvider) Search(ctx context.Context, db *gorm.DB, req se
 	args = append(args, attachmentVisibility(viewerID, "att2.id"))
 	args = append(args, empArgs...)
 
+	nearOnly := "FALSE"
+	var rankArgs []interface{}
+	if near, nearArgs := nearPlateCondition("cr.car_number", req.Raw); len(nearArgs) > 0 {
+		nearOnly = "NOT COALESCE(("+cond+"), FALSE)"
+		rankArgs = append(rankArgs, args...)
+		cond += " OR EXISTS (SELECT 1 FROM attachments att JOIN cars cr ON cr.attachment_id = att.id WHERE att.application_id = a.id AND ? AND "+near+")"
+		args = append(args, attachmentVisibility(viewerID, "att.id"))
+		args = append(args, nearArgs...)
+	}
 	rows := make([]searchRow, 0, req.Limit+1)
 	if err := withTrigramThreshold(ctx, db, func(tx *gorm.DB) error {
 		q := tx.
@@ -76,13 +85,13 @@ func (applicationSearchProvider) Search(ctx context.Context, db *gorm.DB, req se
 			Select(`a.id AS id,
 				CONCAT('Заявка ', COALESCE(a.application_number, CAST(a.id AS TEXT))) AS title,
 				CONCAT_WS(' · ', COALESCE(o.name, c.name), NULLIF(a.status, '')) AS subtitle,
-				`+matchRankExpr("a.application_number"), req.Raw, req.Raw).
+				`+nearOnly+` AS similar_plate, `+matchRankExpr("a.application_number"), append(rankArgs, req.Raw, req.Raw)...).
 			Where(cond, args...)
 
 		q = applyApplicationAccessFilter(q, req.UserID, req.IsApprover)
 
 		return q.
-			Order("match_rank, a.id DESC").
+			Order("similar_plate, match_rank, a.id DESC").
 			Limit(req.Limit + 1).
 			Scan(&rows).Error
 	}); err != nil {

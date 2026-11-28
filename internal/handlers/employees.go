@@ -123,6 +123,12 @@ func (h *EmployeeHandler) GetActiveEmployeesForTable(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
+	if q := c.QueryParam("q"); q != "" {
+		employees, err = services.SearchTableEmployeeRows(c.Request().Context(), h.passageDB, employees, q)
+		if err != nil {
+			return err
+		}
+	}
 	return RespondSuccess(c, employees)
 }
 

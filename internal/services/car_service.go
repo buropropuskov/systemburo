@@ -237,6 +237,7 @@ type UnifiedCarHistoryQuery struct {
 
 // TableCarResponse -- автомобиль для отображения в таблице.
 type TableCarResponse struct {
+	SimilarPlate bool `json:"similar_plate,omitempty"`
 	PassageState    PassageState           `json:"passage_state"`
 	EffectivePeriod models.EffectivePeriod `json:"effective_period"`
 	ServerNow       time.Time              `json:"server_now"`

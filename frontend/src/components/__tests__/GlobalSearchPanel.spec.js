@@ -128,12 +128,12 @@ describe('GlobalSearchPanel', () => {
     expect(globalSearch).not.toHaveBeenCalled();
   });
 
-  it('короткий запрос не уходит на сервер', async () => {
+  it('короткий запрос ищется по точному фрагменту', async () => {
     wrapper = mountPanel('ро');
     vi.advanceTimersByTime(1000);
     await flushPromises();
 
-    expect(globalSearch).not.toHaveBeenCalled();
+    expect(globalSearch).toHaveBeenCalledWith('ро', expect.any(Object));
   });
 
   it('запрос уходит один раз после паузы, а не на каждый символ', async () => {
