@@ -57,6 +57,10 @@ afterEach(() => {
 });
 
 describe('GlobalSearchPanel', () => {
+  it('finds the news section when a letter is missing', () => {
+    wrapper = mountPanel('новсти');
+    expect(wrapper.vm.sectionItems.some(item => item.to.path === '/news')).toBe(true);
+  });
   it.each([false, true])('defers pointer priority to the opened card without losing search state (pinned=%s)', async pinned => {
     wrapper = mountPanel('Сохранённый запрос');
     await wrapper.setData({ collapsed: true, pinned });
