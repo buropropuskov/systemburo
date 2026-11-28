@@ -785,7 +785,7 @@ import { useInfiniteList } from '@/composables/useInfiniteList'
 import { getViewportZoom } from '@/utils/viewportScale'
 import { attachRegistryViewport, detachRegistryViewport } from '@/utils/registryViewport';
 import { playPreset, SOUND_PRESETS } from '@/utils/notificationSound'
-import { groupApplicationsByPeriod } from '@/utils/applicationPeriod'
+import { groupSearchResults } from '@/utils/applicationPeriod'
 import DateFilter from '@/components/DateFilter.vue';
 import RefreshButton from '../components/RefreshButton.vue';
 import ApplicationDetail from '../components/ApplicationDetail/ApplicationDetail.vue';
@@ -1133,11 +1133,7 @@ export default {
         // когда бакет периода меняется в уже отсортированном списке -> учитывает сортировку.
         applicationGroups() {
             const sortedByDate = !this.sortField || this.sortField === 'date';
-            const exact = this.sortedApplications.filter(app => !app.similar_plate);
-            const similar = this.sortedApplications.filter(app => app.similar_plate);
-            const groups = groupApplicationsByPeriod(exact, sortedByDate);
-            if (similar.length) groups.push({ key: 'similar-plates', label: 'Похожие номера', apps: similar });
-            return groups;
+            return groupSearchResults(this.sortedApplications, sortedByDate);
         },
         sortedApplications() {
             const applications = [...this.filteredApplications];

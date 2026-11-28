@@ -64,3 +64,11 @@ export function groupApplicationsByPeriod(applications, sortedByDate, now) {
   }
   return groups;
 }
+
+export function groupSearchResults(applications, sortedByDate) {
+  const exact = applications.filter(app => !app.similar_plate);
+  const similar = applications.filter(app => app.similar_plate);
+  const groups = groupApplicationsByPeriod(exact, sortedByDate);
+  if (similar.length) groups.push({ key: 'similar-plates', label: 'Похожие номера', apps: similar });
+  return groups;
+}

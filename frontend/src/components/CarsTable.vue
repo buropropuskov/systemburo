@@ -306,8 +306,7 @@
                   :style="getColStyle('car_number')"
                   data-label="Номер Т/С"
                 >
-                  {{ displayCarNumber(item.car_number) }}
-                  <small v-if="similarPostIds.has(item.id)">Похожие номера</small>
+                  <PostPlateLabel :number="displayCarNumber(item.car_number)" :similar="similarPostIds.has(item.id)" />
                   <PassageStateIndicator v-if="!isFieldInDom('valid_until')" :passage-state="item.passage_state" :expired="passageExpired(item)" />
                 </div>
                 <div
@@ -519,8 +518,8 @@ import { carsTablePeriodDetails } from '@/components/entityPeriodParentMixins';
 import { apiRequest } from '@/api/client'
 import { getSystemTables } from '@/api/system-tables'
 import { fetchJson } from '@/api/fetchJson'
-import { postSearch } from '@/utils/postSearch';
-import { buildSearchVariants, matchesSearch } from '@/utils/searchVariants'
+import PostPlateLabel from './PostPlateLabel.vue';
+import { postSearch, carsSearchFields } from '@/utils/postSearch';
 import { idFilterSet } from '@/utils/idFilter';
 import { readEnlarged, writeEnlarged } from '@/utils/enlargedRows';
 import { formatDateRu, passTimeMinutes } from '@/utils/datetime';
@@ -579,7 +578,7 @@ const MOBILE_CARD_FIELDS = [
 export default {
     mixins: [carsTablePeriodDetails, passageTableIntegration, postSearch('/cars/active-for-table/', 'tableId')],
   name: 'CarsTable',
-  components: { RegistrySortButton,
+  components: { PostPlateLabel, RegistrySortButton,
     PassageTableHeader,
     VehicleDetailsModal,
     CarsTableHistoryModal,
@@ -679,23 +678,7 @@ export default {
   computed: {
     displayItems() {
       let filtered = this.itemsData.filter(i => !this.pendingDeleteIds.includes(i.id));
-      if (this.postMatches) {
-        filtered = filtered.filter(item => this.postMatches.has(item.id));
-      } else if (this.searchQuery) {
-        const variants = buildSearchVariants(this.searchQuery);
-        filtered = filtered.filter(item => {
-          const searchFields = [
-            item.car_number,
-            item.car_brand,
-            item.organization_name,
-            item.company,
-            this.formatUnloadPlaces(item),
-            this.formatDate(item.entry_date_to),
-            item.status
-          ];
-          return matchesSearch(searchFields.filter(Boolean).join(' '), variants);
-        });
-      }
+      filtered = this.filterPostRows(filtered, carsSearchFields);
       const organizations = idFilterSet(this.selectedOrganizationIds);
       if (organizations) {
         filtered = filtered.filter(item => organizations.has(String(item.organization_id)));

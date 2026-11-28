@@ -535,8 +535,7 @@ import { employeeDocumentFields } from '@/utils/employeeDocuments';
 import passageTableIntegration from './passageTableIntegration';
 import { peopleTablePeriodDetails } from '@/components/entityPeriodParentMixins';
 import { apiRequest } from '@/api/client';
-import { postSearch } from '@/utils/postSearch';
-import { buildSearchVariants, matchesSearch } from '@/utils/searchVariants';
+import { postSearch, peopleSearchFields } from '@/utils/postSearch';
 import { idFilterSet } from '@/utils/idFilter';
 import { useDeletionsStore } from '@/stores/deletions';
 import { downloadExcelSheet } from '@/utils/excelSheet';
@@ -713,24 +712,7 @@ export default {
     displayItems() {
       let filtered = this.itemsData.filter(i => !this.pendingDeleteIds.includes(i.id));
 
-      if (this.postMatches) {
-        filtered = filtered.filter(item => this.postMatches.has(item.id));
-      } else if (this.searchQuery) {
-        const variants = buildSearchVariants(this.searchQuery);
-        filtered = filtered.filter(item => {
-          const searchFields = [
-            item.last_name,
-            item.first_name,
-            item.middle_name || '',
-            item.organization_name,
-            this.formatDate(item.entry_date_to),
-            item.pass_time || '',
-            item.status
-          ];
-          return matchesSearch(searchFields.filter(Boolean).join(' '), variants);
-        });
-      }
-
+      filtered = this.filterPostRows(filtered, peopleSearchFields);
       const organizations = idFilterSet(this.selectedOrganizationIds);
       if (organizations) {
         filtered = filtered.filter(item => organizations.has(String(item.organization_id)));

@@ -408,8 +408,7 @@ import VehicleDetailsModal from './CreateApplication/VehicleDetailsModal.vue';
 import FactPassModal from './FactPassModal.vue';
 import FactTableTitle from './FactTableTitle.vue';
 import { normalizeFactTableRows } from './factTableRows';
-import { postSearch } from '@/utils/postSearch';
-import { buildSearchVariants, matchesSearch } from '@/utils/searchVariants';
+import { postSearch, factSearchFields } from '@/utils/postSearch';
 import { idFilterSet } from '@/utils/idFilter';
 import { formatDateRu, passTimeMinutes } from '@/utils/datetime';
 import { formatUnloadPlaces as unloadPlacesLabel } from '@/utils/unloadPlaces';
@@ -503,24 +502,7 @@ export default {
   computed: {
     filteredData() {
       let filtered = [...this.factData];
-      const variants = buildSearchVariants(this.searchQuery);
-      if (this.postMatches) {
-        filtered = filtered.filter(item => this.postMatches.has(item.id));
-      } else if (variants.length) {
-        filtered = filtered.filter(item => {
-          const haystack = [
-            item.organization_name,
-            this.tableType === 'cars' ? item.car_brand : '',
-            this.tableType === 'cars' ? (item.company || '') : '',
-            item.status,
-            this.tableType === 'cars'
-              ? this.formatTimeRange(item.entry_time_from, item.entry_time_to)
-              : this.formatPassTime(item.pass_time),
-            this.formatDate(item.entry_date_to),
-          ].join(' ');
-          return matchesSearch(haystack, variants);
-        });
-      }
+      filtered = this.filterPostRows(filtered, factSearchFields);
       const organizations = idFilterSet(this.selectedOrganizationIds);
       if (organizations) {
         filtered = filtered.filter(item => organizations.has(String(item.organization_id)));

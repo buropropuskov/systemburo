@@ -1,3 +1,4 @@
+import { buildSearchVariants, matchesSearch } from '@/utils/searchVariants';
 import { apiRequest } from '@/api/client';
 
 // The table keeps its complete passage state for counters and live updates.
@@ -21,6 +22,12 @@ export function postSearch(path, tableId) {
       this.postSearchSeq++;
     },
     methods: {
+      filterPostRows(rows, fields) {
+        if (this.postMatches) return rows.filter(row => this.postMatches.has(row.id));
+        const variants = buildSearchVariants(this.searchQuery);
+        if (!variants.length) return rows;
+        return rows.filter(row => matchesSearch(fields(this, row).filter(Boolean).join(' '), variants));
+      },
       schedulePostSearch() {
         clearTimeout(this.postSearchTimer);
         const seq = ++this.postSearchSeq;
@@ -42,4 +49,41 @@ export function postSearch(path, tableId) {
       },
     },
   };
+}
+
+export function carsSearchFields(table, item) {
+  return [
+    item.car_number,
+    item.car_brand,
+    item.organization_name,
+    item.company,
+    table.formatUnloadPlaces(item),
+    table.formatDate(item.entry_date_to),
+    item.status
+  ];
+}
+
+export function peopleSearchFields(table, item) {
+  return [
+    item.last_name,
+    item.first_name,
+    item.middle_name || '',
+    item.organization_name,
+    table.formatDate(item.entry_date_to),
+    item.pass_time || '',
+    item.status
+  ];
+}
+
+export function factSearchFields(table, item) {
+  return [
+    item.organization_name,
+    table.tableType === 'cars' ? item.car_brand : '',
+    table.tableType === 'cars' ? (item.company || '') : '',
+    item.status,
+    table.tableType === 'cars'
+      ? table.formatTimeRange(item.entry_time_from, item.entry_time_to)
+      : table.formatPassTime(item.pass_time),
+    table.formatDate(item.entry_date_to),
+  ];
 }
