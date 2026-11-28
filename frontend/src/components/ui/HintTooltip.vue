@@ -15,6 +15,7 @@
     @focus="openOnHover"
     @blur="close"
     @click="toggleOnClick"
+    @pointerup="openOnTouch"
     @keydown.esc="closeOnEscape"
   ><slot>i</slot></component>
   <Teleport to="body">
@@ -56,6 +57,7 @@ const props = defineProps({
   compact: { type: Boolean, default: false },
   zIndex: { type: Number, default: 15000 },
   clickable: { type: Boolean, default: false },
+  touchOpen: { type: Boolean, default: false },
 });
 
 /*
@@ -154,6 +156,13 @@ function closeOnHover() {
   if (!props.clickable) close();
 }
 
+function openOnTouch(event) {
+  if (props.touchOpen && event.pointerType === 'touch') {
+    anchorEl.value?.focus();
+    open();
+  }
+}
+
 function toggleOnClick(event) {
   if (!props.clickable) return;
   event.stopPropagation();
@@ -162,7 +171,7 @@ function toggleOnClick(event) {
 }
 
 function closeOnEscape(event) {
-  if (!props.clickable || !visible.value) return;
+  if ((!props.clickable && !props.touchOpen) || !visible.value) return;
   event.stopPropagation();
   close();
 }

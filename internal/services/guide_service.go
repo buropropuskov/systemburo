@@ -15,7 +15,7 @@ import (
 )
 
 // GuideRoles lists the sections controlled by guide.<role> permissions.
-var GuideRoles = []string{"user", "guard", "admin"}
+var GuideRoles = []string{"user", "guard", "admin", guideReviewer}
 
 const (
 	guideAcceptor = "acceptor"
@@ -32,7 +32,7 @@ func GuideKeyForRole(role string) string {
 
 // IsGuideRole сообщает, известна ли роль руководства.
 func IsGuideRole(role string) bool {
-	if role == guideAcceptor || role == guideReviewer {
+	if role == guideAcceptor {
 		return true
 	}
 	for _, r := range GuideRoles {
@@ -139,7 +139,7 @@ func (s *guideService) GetSectionForUser(ctx context.Context, userID int, role s
 }
 
 func (s *guideService) canReadSection(ctx context.Context, set PermissionSet, userID int, role string) (bool, error) {
-	if role != guideAcceptor && role != guideReviewer {
+	if role != guideAcceptor {
 		return set.Has(GuideKeyForRole(role)), nil
 	}
 	if set.IsBanned() || set.IsInactive() {
@@ -149,14 +149,7 @@ func (s *guideService) canReadSection(ctx context.Context, set PermissionSet, us
 	if err := s.db.WithContext(ctx).Select("username").First(&user, userID).Error; err != nil {
 		return false, apperr.New(http.StatusServiceUnavailable, "Проверка доступа временно недоступна", err)
 	}
-	roles := NewApproverService(s.db)
-	if role == guideAcceptor {
-		return roles.IsApprover(ctx, user.Username)
-	}
-	if !applicationActionAllowed(set, KeyActionApproveApplication) {
-		return false, nil
-	}
-	return roles.IsReviewer(ctx, user.Username)
+	return NewApproverService(s.db).IsApprover(ctx, user.Username)
 }
 
 func (s *guideService) ListAll(ctx context.Context) ([]models.GuideSectionResponse, error) {

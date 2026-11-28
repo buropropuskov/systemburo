@@ -532,6 +532,21 @@ export default {
           locked: this.isBanned || !useAuthStore().isSuperAdmin,
         };
       }
+      if (key === 'guide.reviewer') {
+        const grant = this.effective?.permissions?.find((p) => p.key === key);
+        if (this.isBanned || this.user?.is_active === false) return { on: false, source: null, locked: true };
+        if (this.isSuper) return { on: !!grant, source: grant?.source, locked: true };
+        const override = this.overrideMap[key];
+        if (override) return { on: override === 'allow', source: 'override', locked: false };
+        if (!this.localIsAdmin && this.inheritedAllow.has(key)) {
+          return { on: true, source: this.inheritedSource[key], locked: false };
+        }
+        const approvalKey = 'action.approve.application';
+        const approvalDenied = this.overrideMap[approvalKey] === 'deny' ||
+          (!this.overrideMap[approvalKey] && this.effective?.denied?.includes(approvalKey));
+        const assigned = !!this.effective?.reviewer_assigned && !approvalDenied;
+        return { on: assigned, source: assigned ? 'assignment' : null, locked: false };
+      }
       if (node.super_only) {
         return { on: this.isSuper, source: this.isSuper ? 'admin' : null, locked: true };
       }

@@ -47,7 +47,7 @@ func (h *PermissionHandler) GetUserEffectivePermissions(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
-	set, err := h.resolver.Resolve(c.Request().Context(), userID)
+	set, err := h.resolver.ResolveFresh(c.Request().Context(), userID)
 	if err != nil {
 		return err
 	}
@@ -67,6 +67,9 @@ func buildPermissionsResponse(set services.PermissionSet) models.MyPermissionsRe
 			Source: set.Source(k),
 		})
 	}
+	if (set.IsAdmin() || set.IsSuperAdmin()) && set.Has(services.KeyGuideReviewer) {
+		perms = append(perms, models.MyPermissionItem{Key: services.KeyGuideReviewer, Value: "allow", Source: set.Source(services.KeyGuideReviewer)})
+	}
 	denied := set.Denies()
 	if set.Mode() == "admin" {
 		// PermissionSet.Has режет super-only ключи для всех, кроме супер-админа,
@@ -77,6 +80,7 @@ func buildPermissionsResponse(set services.PermissionSet) models.MyPermissionsRe
 		denied = append(append([]string{}, denied...), services.SuperOnlyKeys()...)
 	}
 	return models.MyPermissionsResponse{
+		ReviewerAssigned: set.ReviewerAssigned(),
 		Mode:        set.Mode(),
 		Permissions: perms,
 		Denied:      denied,

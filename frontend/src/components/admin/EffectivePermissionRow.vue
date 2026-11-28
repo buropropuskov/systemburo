@@ -4,9 +4,13 @@
     :class="[modifierClass, { 'ep-row--locked': state.locked }]"
     :data-key="node.key"
   >
-    <span class="ep-row__label" :title="node.description || undefined">
-      {{ label || node.display_name }}
-      <small v-if="node.super_only">только Системный администратор</small>
+    <span class="ep-row__label">
+      <HintTooltip :text="hint" touch-open>
+        <span>
+          {{ label || node.display_name }}
+          <small v-if="node.super_only">только Системный администратор</small>
+        </span>
+      </HintTooltip>
     </span>
     <span
       v-if="badge"
@@ -28,8 +32,12 @@
 </template>
 
 <script>
+import HintTooltip from '@/components/ui/HintTooltip.vue';
+import { parseTablePermission } from '@/utils/permissionCatalog';
+
 const SRC_LABELS = {
   role: 'роль',
+  assignment: 'назначение',
   group: 'группа',
   override: 'лично',
   admin: 'админ',
@@ -44,6 +52,7 @@ const SRC_LABELS = {
  */
 export default {
   name: 'EffectivePermissionRow',
+  components: { HintTooltip },
   props: {
     node: { type: Object, required: true },
     // { on: boolean, source: 'role'|'group'|'override'|'admin'|null, locked: boolean }
@@ -57,6 +66,13 @@ export default {
   },
   emits: ['toggle'],
   computed: {
+    hint() {
+      if (this.node.description) return this.node.description;
+      const table = parseTablePermission(this.node);
+      if (table) return `Таблица «${table.tableName}». Доступное действие — ${table.verbTitle.toLowerCase()}.`;
+      if (this.node.category === 'Навигация') return `Открывает раздел «${this.node.display_name}» в меню системы.`;
+      return `${this.node.category}. Доступно пользователю при включении — ${this.node.display_name}.`;
+    },
     modifierClass() {
       return this.modifier ? `ep-row--${this.modifier}` : null;
     },
@@ -147,6 +163,7 @@ export default {
   white-space: nowrap;
 }
 
+.src--assignment,
 .src--role { background: #eef0f6; color: #6b7280; }
 .src--group { background: var(--color-primary-tint); color: var(--accent-text); }
 .src--override { background: #fff4e3; color: #e8870c; }
@@ -190,4 +207,8 @@ export default {
 }
 
 .tgl.locked.on { background: #b9bedd; }
+@media (max-width: 480px) {
+  .ep-row { gap: 6px; }
+  .src { padding-inline: 5px; }
+}
 </style>
