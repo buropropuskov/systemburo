@@ -732,10 +732,13 @@ func centerSearchCondition(raw string, includeUserSearch bool, viewerID int) (st
 	}
 	baseCond, baseArgs := wordSearchCondition(baseCols, []string{"o.name", "c.name"}, raw, false)
 
+	visibleName := func(alias, field string) string {
+		return "(CASE WHEN actor_masks.names ->> " + alias + ".id::text IS NULL THEN " + alias + "." + field + " END)"
+	}
 	if includeUserSearch {
 		userCols := []string{
-			"u.last_name", "u.first_name", "u.middle_name",
-			"ru.last_name", "ru.first_name", "ru.middle_name",
+			visibleName("u", "last_name"), visibleName("u", "first_name"), visibleName("u", "middle_name"),
+			visibleName("ru", "last_name"), visibleName("ru", "first_name"), visibleName("ru", "middle_name"),
 		}
 		userCond, userArgs := match(userCols...)
 		baseCond += " OR " + userCond
@@ -754,7 +757,7 @@ func centerSearchCondition(raw string, includeUserSearch bool, viewerID int) (st
 	platePattern := ""
 	if strings.ContainsAny(raw, "0123456789") {
 		carNumCond += " OR REPLACE(c2.car_number, ' ', '') ILIKE ?"
-		platePattern = "%" + normalize.Plate(raw) + "%"
+		platePattern = "%" + searchEscaper.Replace(normalize.Plate(raw)) + "%"
 	}
 	carSubquery := `EXISTS(
 		SELECT 1 FROM attachments att2
@@ -785,7 +788,8 @@ func centerSearchCondition(raw string, includeUserSearch bool, viewerID int) (st
 	)`
 
 	// --- согласующие: ФИО + комментарий согласующего ---
-	apprIlikeCond, apprIlikeArgs := wordSearchCondition([]string{"au.last_name", "au.first_name", "au.middle_name", "aru.approval_comment"}, []string{"au.last_name", "au.first_name", "au.middle_name"}, raw, false)
+	approverNames := []string{visibleName("au", "last_name"), visibleName("au", "first_name"), visibleName("au", "middle_name")}
+	apprIlikeCond, apprIlikeArgs := wordSearchCondition(append(approverNames, "aru.approval_comment"), approverNames, raw, false)
 	apprSubquery := `EXISTS(
 		SELECT 1 FROM application_responsible_users aru
 		JOIN users au ON au.id = aru.user_id
@@ -845,6 +849,12 @@ func visibleNearPlate(raw string, viewerID int) (string, []interface{}) {
 func applyApplicationFilters(query *gorm.DB, filter ApplicationFilter, includeUserSearch bool, userID, viewerID int) *gorm.DB {
 	if filter.SearchQuery != nil && *filter.SearchQuery != "" {
 		raw := *filter.SearchQuery
+		masks, err := loadNameMaskQuery(query.Statement.Context, query.Session(&gorm.Session{NewDB: true}))
+		if err != nil {
+			query.AddError(err)
+			return query
+		}
+		query = query.Joins("CROSS JOIN (SELECT ?::jsonb AS names) actor_masks", masks.encoded)
 		fullCond, allArgs := centerSearchCondition(raw, includeUserSearch, viewerID)
 		if near, nearArgs := visibleNearPlate(raw, viewerID); near != "" {
 			fullCond += " OR "+near

@@ -232,7 +232,7 @@
                   :style="getColStyle('car_number')"
                   data-label="Номер Т/С"
                 >
-                  {{ item.car_number || '-' }}
+                  <PostPlateLabel :number="item.car_number || '-'" :similar="similarPostIds.has(item.id)" />
                   <PassageStateIndicator v-if="!isFieldVisible('valid_until')" :passage-state="item.passage_state" :expired="passageExpired(item)" />
                 </div>
                 <div
@@ -407,6 +407,7 @@ import StatusBadge from '@/components/ui/StatusBadge.vue';
 import VehicleDetailsModal from './CreateApplication/VehicleDetailsModal.vue';
 import FactPassModal from './FactPassModal.vue';
 import FactTableTitle from './FactTableTitle.vue';
+import PostPlateLabel from './PostPlateLabel.vue';
 import { normalizeFactTableRows } from './factTableRows';
 import { postSearch, factSearchFields } from '@/utils/postSearch';
 import { idFilterSet } from '@/utils/idFilter';
@@ -424,7 +425,7 @@ import { usePermissionsStore } from '@/stores/permissions';
 export default {
   name: 'FactTable',
   mixins: [passageTableIntegration, factTableDetails, postSearch('/cars/fact-for-table/', 'tableId')],
-  components: { RegistrySortButton,
+  components: { PostPlateLabel, RegistrySortButton,
     AppIcon,
     PassageTableHeader,
     LoaderSpinner,
@@ -532,8 +533,9 @@ export default {
 
     sortedData() {
       const data = [...this.filteredData];
-      if (!this.sortField) return data;
       return data.sort((a, b) => {
+        const group = Number(this.similarPostIds.has(a.id)) - Number(this.similarPostIds.has(b.id));
+        if (group || !this.sortField) return group;
         let valueA, valueB;
         switch (this.sortField) {
           case 'organization':
