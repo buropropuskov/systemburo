@@ -1,6 +1,9 @@
 <template>
   <div class="login-history">
-    <div class="lh-filters">
+    <div
+      v-if="!isNarrow"
+      class="lh-filters"
+    >
       <div class="lh-search">
         <AppIcon
           name="search"
@@ -53,9 +56,97 @@
       </button>
     </div>
 
-    <LoginHistoryCards :rows="displayRows" :empty-text="emptyText">
+    <div
+      v-else
+      class="history-tools"
+    >
+      <FilterButton
+        :inert="searchOpen"
+        :active="Boolean(filters.category || apiFrom || apiTo)"
+        @click="showFilters = true"
+      />
+      <input
+        v-if="searchOpen"
+        ref="mobileSearch"
+        v-model="search"
+        class="lk-input history-query"
+        placeholder="Поиск"
+        aria-label="Поиск по истории"
+        @keydown.esc.stop="closeSearch"
+      >
+      <button
+        ref="searchToggle"
+        type="button"
+        class="history-circle"
+        aria-label="Поиск по истории"
+        :aria-expanded="searchOpen"
+        @click="toggleSearch"
+      >
+        <AppIcon
+          name="search"
+          :size="16"
+        />
+      </button>
+      <button
+        type="button"
+        class="history-circle"
+        aria-label="Экспорт в Excel"
+        title="Экспорт в Excel"
+        :disabled="isExporting || !total"
+        @click="exportToExcel"
+      >
+        <AppIcon
+          name="download"
+          :size="16"
+        />
+      </button>
+    </div>
+    <FilterSheet
+      v-if="isNarrow"
+      :show="showFilters"
+      :has-active-filters="hasActiveFilters"
+      @close="showFilters = false"
+      @reset="resetFilters"
+    >
+      <div class="filter-section">
+        <span class="filter-label">Событие</span>
+        <BaseDropdown
+          teleport
+          :model-value="filters.category"
+          :options="categoryOptions"
+          value-key="value"
+          label-key="label"
+          placeholder="Все события"
+          @update:model-value="onCategoryChange"
+        />
+      </div>
+      <div class="filter-section">
+        <span class="filter-label">Период</span>
+        <DateFilter
+          ref="dateFilter"
+          mode="range"
+          :selected-date="selectedDate"
+          :date-range-start="dateRangeStart"
+          :date-range-end="dateRangeEnd"
+          @update:selected-date="updateSelectedDate"
+          @update:date-range-start="updateDateRangeStart"
+          @update:date-range-end="updateDateRangeEnd"
+          @apply="applyDateFilters"
+          @clear="clearDateRange"
+        />
+      </div>
+    </FilterSheet>
+    <LoginHistoryCards
+      :key="page"
+      :class="{ 'history-pages': totalPages > 1 }"
+      :rows="displayRows"
+      :empty-text="emptyText"
+    >
       <template #badge="{ event }">
-        <span class="lh-badge" :class="eventBadge(event.event_type).cls">{{ eventBadge(event.event_type).label }}</span>
+        <span
+          class="lh-badge"
+          :class="eventBadge(event.event_type).cls"
+        >{{ eventBadge(event.event_type).label }}</span>
       </template>
     </LoginHistoryCards>
     <div class="lh-table-wrap">
@@ -208,6 +299,7 @@
         <span><i class="lh-dot lh-dot--warn" />Блокировка</span>
       </div>
       <Pager
+        :class="{ single: totalPages === 1 }"
         class="lh-pager"
         :page="page"
         :total-pages="totalPages"
@@ -217,7 +309,8 @@
       >
         <template #lead>
           <span
-            v-if="isLiveHead"
+            v-if="isLiveHead || (isNarrow && totalPages > 1)"
+            :class="{ 'lh-live--inactive': !isLiveHead }"
             class="lh-live"
             title="Список обновляется автоматически"
           ><i class="lh-live__dot" />в реальном времени</span>
@@ -228,6 +321,9 @@
 </template>
 
 <script>
+import FilterButton from './ui/FilterButton.vue'
+import FilterSheet from './ui/FilterSheet.vue'
+import { useNarrowScreen } from '@/composables/useNarrowScreen'
 import LoginHistoryCards from './LoginHistoryCards.vue'
 import BaseDropdown from './ui/BaseDropdown.vue'
 import { downloadExcelSheet } from '@/utils/excelSheet';
@@ -270,7 +366,7 @@ function toYMD(d) {
 
 export default {
   name: 'UserLoginHistory',
-  components: { LoginHistoryCards, AppIcon, BaseDropdown, DateFilter, Pager },
+  components: { FilterSheet, FilterButton, LoginHistoryCards, AppIcon, BaseDropdown, DateFilter, Pager },
   props: {
     username: {
       type: String,
@@ -281,8 +377,13 @@ export default {
       default: '',
     },
   },
+  setup() {
+    return useNarrowScreen(640)
+  },
   data() {
     return {
+      showFilters: false,
+      searchOpen: false,
       items: [],
       total: 0,
       page: 1,
@@ -387,6 +488,15 @@ export default {
     }
   },
   methods: {
+    closeSearch() {
+      this.searchOpen = false
+      this.$nextTick(() => this.$refs.searchToggle?.focus())
+    },
+    toggleSearch() {
+      if (this.searchOpen) return this.closeSearch()
+      this.searchOpen = true
+      this.$nextTick(() => this.$refs.mobileSearch?.focus())
+    },
     formatDateTime,
     deviceParts(ua) {
       return parseUserAgent(ua)
@@ -860,5 +970,101 @@ export default {
     flex-direction: column;
     align-items: flex-start;
   }
+}
+
+.history-tools {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  position: relative;
+}
+
+.history-tools .filter-btn {
+  margin-right: auto;
+}
+
+.history-circle {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.history-query {
+  position: absolute;
+  left: 0;
+  right: 92px;
+  width: calc(100% - 92px);
+  height: 36px;
+  min-width: 0;
+  background: var(--surface);
+}
+
+@media (max-width: 640px) {
+  .lh-legend {
+    display: none;
+  }
+
+  .lh-footer {
+    align-items: stretch;
+  }
+
+  .lh-pager {
+    white-space: nowrap;
+    gap: 5px;
+  }
+
+  .lh-pager :deep(.pager__total) {
+    margin-right: auto;
+  }
+
+  .lh-live {
+    font-size: 0;
+    gap: 0;
+  }
+
+  .lh-live__dot {
+    flex: none;
+  }
+
+  .lh-pager.single .lh-live {
+    font-size: 11.5px;
+    gap: 5px;
+  }
+
+  .lh-pager.single :deep(.pager__total) {
+    margin-left: auto;
+    margin-right: 0;
+  }
+
+  .lh-pager.single :deep(.pager__btn),.lh-pager.single :deep(.pager__page) {
+    display: none;
+  }
+
+  .history-pages {
+    height: clamp(160px, 42svh, 400px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .lh-pager :deep(.pager__page) {
+    min-width: 6.5ch;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .lh-pager :deep(.pager__btn) {
+    min-width: 0;
+    padding-inline: 8px;
+    white-space: nowrap;
+  }
+  .lh-live--inactive { visibility: hidden; }
 }
 </style>
