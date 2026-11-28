@@ -57,6 +57,7 @@ const (
 
 // PermissionSet -- финальный набор прав юзера.
 type PermissionSet struct {
+	reviewerAssigned bool
 	allowAll  bool                // super-admin: всё разрешено
 	adminAll  bool                // admin: всё, кроме super-only и личных deny
 	inactive  bool                // отсутствующая или архивная учётка
@@ -76,6 +77,10 @@ func (s *PermissionSet) Has(key string) bool {
 	if s.banned || s.inactive {
 		return false
 	}
+	if key == KeyGuideReviewer {
+		_, ok := s.allows[key]
+		return ok
+	}
 	if s.allowAll {
 		return true
 	}
@@ -90,6 +95,9 @@ func (s *PermissionSet) Has(key string) bool {
 	_, ok := s.allows[key]
 	return ok
 }
+
+// ReviewerAssigned reports a current approval assignment independently of personal overrides.
+func (s *PermissionSet) ReviewerAssigned() bool { return s.reviewerAssigned }
 
 // IsBanned сообщает, что юзер заблокирован.
 func (s *PermissionSet) IsBanned() bool { return s.banned }
@@ -245,9 +253,14 @@ func permissionsChangedEvent(userID int) realtime.Event {
 
 // computeSet -- основная логика без кэша. Вынесена для тестируемости.
 func (r *PermissionResolver) computeSet(ctx context.Context, userID int) (PermissionSet, error) {
-	var user models.User
-	if err := r.db.WithContext(ctx).
-		Select("id, role_id, is_super_admin, is_admin, is_active, is_banned, ban_reason").
+	var user struct {
+		models.User
+		ReviewerAssigned bool
+	}
+	if err := r.db.WithContext(ctx).Model(&models.User{}).
+		Select(`id, role_id, is_super_admin, is_admin, is_active, is_banned, ban_reason,
+			(EXISTS (SELECT 1 FROM organization_users WHERE user_id = users.id AND required_approval)
+			 OR EXISTS (SELECT 1 FROM companies_users WHERE user_id = users.id AND required_approval)) AS reviewer_assigned`).
 		First(&user, userID).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return PermissionSet{inactive: true}, nil
@@ -269,20 +282,29 @@ func (r *PermissionResolver) computeSet(ctx context.Context, userID int) (Permis
 	if !user.IsActive {
 		return PermissionSet{inactive: true}, nil
 	}
+	allows := make(map[string]string)
+	if user.ReviewerAssigned {
+		allows[KeyGuideReviewer] = "assignment"
+	}
 	if user.IsSuperAdmin {
-		return PermissionSet{allowAll: true}, nil
+		return PermissionSet{allowAll: true, allows: allows, reviewerAssigned: user.ReviewerAssigned}, nil
 	}
 
 	// Администратор: всё кроме super-only и личных deny-override. Роль/группы не нужны.
 	if user.IsAdmin {
-		denies, err := r.loadDenyOverrides(ctx, userID)
+		var overrides []models.UserPermissionOverride
+		err := r.db.WithContext(ctx).Where("user_id = ? AND (value = ? OR permission_key = ?)", userID, "deny", KeyGuideReviewer).Find(&overrides).Error
 		if err != nil {
 			return PermissionSet{}, err
 		}
-		return PermissionSet{adminAll: true, denies: denies}, nil
+		denies := make(map[string]struct{})
+		for _, override := range overrides {
+			applyGrant(override.PermissionKey, override.Value, SourceOverride, allows, denies)
+		}
+		resolveReviewerGuide(allows, denies)
+		return PermissionSet{adminAll: true, allows: allows, denies: denies, reviewerAssigned: user.ReviewerAssigned}, nil
 	}
 
-	allows := make(map[string]string)
 	denies := make(map[string]struct{})
 
 	// Принимающие получают исправление учёта по умолчанию. Это исходный
@@ -343,22 +365,16 @@ func (r *PermissionResolver) computeSet(ctx context.Context, userID int) (Permis
 		delete(allows, k)
 	}
 
-	return PermissionSet{allows: allows, denies: denies}, nil
+	resolveReviewerGuide(allows, denies)
+	return PermissionSet{allows: allows, denies: denies, reviewerAssigned: user.ReviewerAssigned}, nil
 }
 
-// loadDenyOverrides загружает личные deny-override юзера (для admin-режима).
-func (r *PermissionResolver) loadDenyOverrides(ctx context.Context, userID int) (map[string]struct{}, error) {
-	var overrides []models.UserPermissionOverride
-	if err := r.db.WithContext(ctx).
-		Where("user_id = ? AND value = ?", userID, "deny").
-		Find(&overrides).Error; err != nil {
-		return nil, fmt.Errorf("failed to load deny overrides: %w", err)
+func resolveReviewerGuide(allows map[string]string, denies map[string]struct{}) {
+	_, guideDenied := denies[KeyGuideReviewer]
+	_, approvalDenied := denies[KeyActionApproveApplication]
+	if guideDenied || (approvalDenied && allows[KeyGuideReviewer] == "assignment") {
+		delete(allows, KeyGuideReviewer)
 	}
-	denies := make(map[string]struct{}, len(overrides))
-	for _, o := range overrides {
-		denies[o.PermissionKey] = struct{}{}
-	}
-	return denies, nil
 }
 
 // collectRoleGrants добавляет собственные точечные grants роли (source=role).

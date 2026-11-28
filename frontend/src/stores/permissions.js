@@ -94,6 +94,7 @@ export const usePermissionsStore = defineStore('permissions', {
      * @returns {boolean}
      */
     hasPermission: (state) => (key) => {
+      if (key === 'guide.reviewer') return state.effective[key]?.value === 'allow'
       switch (state.mode) {
         case 'super':
           return true

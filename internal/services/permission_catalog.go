@@ -123,6 +123,7 @@ const (
 	KeyGuideUser  = "guide.user"
 	KeyGuideAdmin = "guide.admin"
 	KeyGuideGuard = "guide.guard"
+	KeyGuideReviewer = "guide.reviewer"
 )
 
 // Категории-заголовки для группировки в UI.
@@ -272,6 +273,7 @@ func staticCatalog() []CatalogNode {
 		// GET /guide/sections отдаёт только разделы, на которые есть право (guide_service.ListForUser).
 		{Key: KeyGuideUser, DisplayName: "Руководство пользователя", Category: CatOverview},
 		{Key: KeyGuideGuard, DisplayName: "Руководство охранника", Category: CatOverview},
+		{Key: KeyGuideReviewer, DisplayName: "Руководство согласующего", Category: CatOverview, Description: "В окне «Руководство» открывает вкладку «Согласующий» и скачивание её PDF."},
 		{Key: KeyGuideAdmin, DisplayName: "Руководство администратора", Category: CatOverview},
 	}
 }

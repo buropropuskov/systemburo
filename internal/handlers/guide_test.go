@@ -188,6 +188,16 @@ func TestGuideSections_FollowApplicationAssignments(t *testing.T) {
 		UserID: user.ID, PermissionKey: services.KeyActionApproveApplication, Value: "deny",
 	}).Error)
 	check(false, false)
+
+	guide := models.UserPermissionOverride{UserID: user.ID, PermissionKey: services.KeyGuideReviewer, Value: "allow"}
+	require.NoError(t, db.Create(&guide).Error)
+	check(false, true)
+	require.NoError(t, db.Model(&guide).Update("value", "deny").Error)
+	check(false, false)
+	require.NoError(t, db.Where("user_id = ? AND permission_key = ?", user.ID, services.KeyActionApproveApplication).Delete(&models.UserPermissionOverride{}).Error)
+	check(false, false)
+	require.NoError(t, db.Delete(&guide).Error)
+	check(false, true)
 }
 
 // Правка lead+items раздела сохраняется и видна в последующем ответе; пустые элементы

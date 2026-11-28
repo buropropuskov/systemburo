@@ -11,6 +11,7 @@ type MyPermissionItem struct {
 // mode определяет трактовку: super -> всё (тумблеры readonly), admin -> всё кроме
 // denied и super-only, normal -> только permissions, banned -> ничего.
 type MyPermissionsResponse struct {
+	ReviewerAssigned bool `json:"reviewer_assigned,omitempty"`
 	Mode        string             `json:"mode"`
 	Permissions []MyPermissionItem `json:"permissions"`
 	Denied      []string           `json:"denied"`
