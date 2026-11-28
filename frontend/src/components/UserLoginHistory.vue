@@ -53,6 +53,11 @@
       </button>
     </div>
 
+    <LoginHistoryCards :rows="displayRows" :empty-text="emptyText">
+      <template #badge="{ event }">
+        <span class="lh-badge" :class="eventBadge(event.event_type).cls">{{ eventBadge(event.event_type).label }}</span>
+      </template>
+    </LoginHistoryCards>
     <div class="lh-table-wrap">
       <table class="lh-table">
         <thead>
@@ -188,7 +193,7 @@
               colspan="5"
               class="lh-empty"
             >
-              {{ loading ? 'Загрузка…' : (search ? 'На этой странице ничего не найдено' : 'Записей о входах нет') }}
+              {{ emptyText }}
             </td>
           </tr>
         </tbody>
@@ -223,6 +228,7 @@
 </template>
 
 <script>
+import LoginHistoryCards from './LoginHistoryCards.vue'
 import BaseDropdown from './ui/BaseDropdown.vue'
 import { downloadExcelSheet } from '@/utils/excelSheet';
 import Pager from './ui/Pager.vue'
@@ -264,7 +270,7 @@ function toYMD(d) {
 
 export default {
   name: 'UserLoginHistory',
-  components: { AppIcon, BaseDropdown, DateFilter, Pager },
+  components: { LoginHistoryCards, AppIcon, BaseDropdown, DateFilter, Pager },
   props: {
     username: {
       type: String,
@@ -337,6 +343,9 @@ export default {
     },
     // Схлопывает подряд идущие refresh (≥2) в одну раскрываемую группу; любое иное
     // событие обрывает группу. Одиночный refresh остаётся обычной строкой.
+    emptyText() {
+      return this.loading ? 'Загрузка…' : (this.search ? 'На этой странице ничего не найдено' : 'Записей о входах нет')
+    },
     displayRows() {
       const out = []
       let run = []
@@ -840,6 +849,9 @@ export default {
 }
 
 @media (max-width: 640px) {
+  .lh-table-wrap { display: none; }
+  .login-history, .lh-search { min-width: 0; }
+
   .lh-export {
     margin-left: 0;
   }
