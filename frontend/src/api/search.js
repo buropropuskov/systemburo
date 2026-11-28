@@ -7,7 +7,7 @@ import { apiRequest } from './client';
  * набор групп у разных людей разный -- интерфейс не должен рассчитывать на
  * фиксированный список.
  *
- * @param {string} query поисковый запрос, от 3 символов
+ * @param {string} query поисковый запрос, от одного символа
  * @param {object} [options]
  * @param {AbortSignal} [options.signal] отмена устаревшего запроса
  * @param {number} [options.limit] результатов на раздел

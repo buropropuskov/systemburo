@@ -849,7 +849,7 @@ func visibleNearPlate(raw string, viewerID int) (string, []interface{}) {
 func applyApplicationFilters(query *gorm.DB, filter ApplicationFilter, includeUserSearch bool, userID, viewerID int) *gorm.DB {
 	if filter.SearchQuery != nil && *filter.SearchQuery != "" {
 		raw := *filter.SearchQuery
-		masks, err := loadNameMaskQuery(query.Statement.Context, query.Session(&gorm.Session{NewDB: true}))
+		masks, err := loadNameMaskQuery(query.Statement.Context, query.Session(&gorm.Session{NewDB: true, Initialized: true}))
 		if err != nil {
 			query.AddError(err)
 			return query

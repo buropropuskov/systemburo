@@ -1,7 +1,7 @@
 import { ref, shallowRef, onBeforeUnmount } from 'vue';
 import { globalSearch } from '@/api/search';
 
-/** Ниже этой длины запрос не уходит: короче трёх символов сервер его и не примет. */
+/** Непустой запрос можно искать с первого символа. */
 export const MIN_QUERY_LENGTH = 1;
 /** Пауза после ввода. Столько же ждут фильтры «Доступных мне». */
 const DEBOUNCE_MS = 300;

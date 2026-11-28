@@ -34,7 +34,7 @@ func searchTableRows[T any](ctx context.Context, db *gorm.DB, rows []T, raw, fie
 		Pos int
 		Similar bool
 	}
-	query := "SELECT pos, NOT COALESCE(matches, FALSE) AS similar FROM (SELECT pos, ("+cond+") AS matches, ("+near+") AS similar FROM jsonb_array_elements(?::jsonb) WITH ORDINALITY AS src(r,pos)) found WHERE matches OR similar ORDER BY matches DESC NULLS LAST, pos"
+	query := "SELECT pos, NOT COALESCE(matches, FALSE) AS similar FROM (SELECT pos, ("+cond+") AS matches, ("+near+") AS near_match FROM jsonb_array_elements(?::jsonb) WITH ORDINALITY AS src(r,pos)) found WHERE matches OR near_match ORDER BY matches DESC NULLS LAST, pos"
 	args = append(args, nearArgs...)
 	args = append(args, string(payload))
 	if err := db.WithContext(ctx).Raw(query, args...).Scan(&hits).Error; err != nil {
