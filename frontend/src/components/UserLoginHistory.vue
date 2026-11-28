@@ -299,7 +299,8 @@
         <span><i class="lh-dot lh-dot--warn" />Блокировка</span>
       </div>
       <Pager
-        :class="{ single: totalPages === 1 }"
+        :class="{ single: totalPages === 1, 'lh-pager--long': totalPages >= 100 }"
+        :style="{ '--page-label-width': (2 * String(totalPages).length + 3) + 'ch' }"
         class="lh-pager"
         :page="page"
         :total-pages="totalPages"
@@ -1013,6 +1014,7 @@ export default {
   }
 
   .lh-footer {
+    container-type: inline-size;
     align-items: stretch;
   }
 
@@ -1055,7 +1057,7 @@ export default {
   }
 
   .lh-pager :deep(.pager__page) {
-    min-width: 6.5ch;
+    min-width: max(6.5ch, var(--page-label-width));
     text-align: center;
     font-variant-numeric: tabular-nums;
   }
@@ -1066,5 +1068,27 @@ export default {
     white-space: nowrap;
   }
   .lh-live--inactive { visibility: hidden; }
+}
+
+@container (max-width: 330px) {
+  .lh-pager--long :deep(.pager__btn) {
+    width: 36px;
+    height: 36px;
+    flex: none;
+    padding: 0;
+    font-size: 0;
+  }
+  .lh-pager--long :deep(.pager__btn)::after {
+    content: '';
+    display: inline-block;
+    width: 7px;
+    height: 7px;
+    border-top: 1.5px solid currentColor;
+    border-left: 1.5px solid currentColor;
+    transform: rotate(-45deg);
+  }
+  .lh-pager--long :deep(.pager__btn:last-child)::after {
+    transform: rotate(135deg);
+  }
 }
 </style>
