@@ -31,6 +31,7 @@ type SearchTarget struct {
 // может: они зашифрованы в БД, а их выдача в поиске означала бы канал к персональным
 // данным шире, чем у листинга сущности (152-ФЗ).
 type SearchItem struct {
+	SimilarPlate bool `json:"similar_plate,omitempty"`
 	ID           int              `json:"id"`
 	Type         SearchEntityType `json:"type"`
 	Title        string           `json:"title"`
@@ -81,6 +82,7 @@ type searchRequest struct {
 // структуру со встроенной анонимной структурой молча не заполняет её поля, и запрос
 // возвращает нули при зелёной сборке.
 type searchRow struct {
+	SimilarPlate bool
 	ID       int    `gorm:"column:id"`
 	Title    string `gorm:"column:title"`
 	Subtitle string `gorm:"column:subtitle"`

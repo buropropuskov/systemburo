@@ -33,6 +33,7 @@ func (uniqueCarSearchProvider) Search(ctx context.Context, db *gorm.DB, req sear
 		args = append(args, "%"+normalize.Plate(req.Raw)+"%")
 	}
 
+	cond, args, nearOnly, rankArgs := searchWithNearPlate(cond, args, "uc.number", req.Raw)
 	rows := make([]searchRow, 0, req.Limit+1)
 	// Запрос строится на соединении транзакции: порог нечёткого сравнения выставляется
 	// через SET LOCAL и живёт только внутри неё.
@@ -45,7 +46,7 @@ func (uniqueCarSearchProvider) Search(ctx context.Context, db *gorm.DB, req sear
 			Select(`uc.id AS id,
 				COALESCE(uc.number, '') AS title,
 				CONCAT_WS(' · ', NULLIF(uc.mark, ''), COALESCE(o.name, c.name)) AS subtitle,
-				`+matchRankExpr("uc.number"), req.Raw, req.Raw).
+				`+nearOnly+` AS similar_plate, `+matchRankExpr("uc.number"), append(rankArgs, req.Raw, req.Raw)...).
 			Where(cond, args...)
 
 		q = applyRegistryScope(q, "uc", req)
@@ -53,7 +54,7 @@ func (uniqueCarSearchProvider) Search(ctx context.Context, db *gorm.DB, req sear
 		// Ступенчатый CASE вместо similarity(): выражение дешёвое и не требует своего
 		// индекса, а строк после отбора по GIN немного. Тонкая ранжировка -- в Go.
 		return q.
-			Order("match_rank, uc.id DESC").
+			Order("similar_plate, match_rank, uc.id DESC").
 			Limit(req.Limit + 1).
 			Scan(&rows).Error
 	})

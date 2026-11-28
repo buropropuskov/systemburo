@@ -217,8 +217,7 @@ func TestSearch_NoPersonalDataLeak(t *testing.T) {
 	assert.False(t, strings.Contains(body, "passport"), "в ответе не должно быть паспортных полей: %s", body)
 }
 
-// Порог в три символа -- условие работоспособности, а не косметика: более короткий
-// шаблон не покрывается индексом и уводит запрос в полный скан по всем разделам сразу.
+// Пустая строка отклоняется, короткий фрагмент разрешён.
 func TestSearch_ShortQuery_BadRequest(t *testing.T) {
 	e, db, cleanup := testutil.SetupTestApp(t)
 	defer cleanup()
@@ -230,10 +229,10 @@ func TestSearch_ShortQuery_BadRequest(t *testing.T) {
 	token, _ := testutil.LoginUser(t, e, "search_short", "password123")
 	h := testutil.AuthHeader(token)
 
-	for _, q := range []string{"", "ро"} {
-		rec := testutil.GET(t, e, "/search?q="+q, h)
-		assert.Equal(t, http.StatusBadRequest, rec.Code, "запрос %q должен отклоняться", q)
-	}
+	rec := testutil.GET(t, e, "/search?q=", h)
+	assert.Equal(t, http.StatusBadRequest, rec.Code)
+	rec = testutil.GET(t, e, "/search?q=ро", h)
+	assert.Equal(t, http.StatusOK, rec.Code)
 }
 
 // Опечатка в коде раздела -- ошибка запроса, а не молчаливо пустая выдача: иначе

@@ -307,6 +307,7 @@
                   data-label="Номер Т/С"
                 >
                   {{ displayCarNumber(item.car_number) }}
+                  <small v-if="similarPostIds.has(item.id)">Похожие номера</small>
                   <PassageStateIndicator v-if="!isFieldInDom('valid_until')" :passage-state="item.passage_state" :expired="passageExpired(item)" />
                 </div>
                 <div
@@ -518,6 +519,7 @@ import { carsTablePeriodDetails } from '@/components/entityPeriodParentMixins';
 import { apiRequest } from '@/api/client'
 import { getSystemTables } from '@/api/system-tables'
 import { fetchJson } from '@/api/fetchJson'
+import { postSearch } from '@/utils/postSearch';
 import { buildSearchVariants, matchesSearch } from '@/utils/searchVariants'
 import { idFilterSet } from '@/utils/idFilter';
 import { readEnlarged, writeEnlarged } from '@/utils/enlargedRows';
@@ -575,7 +577,7 @@ const MOBILE_CARD_FIELDS = [
 ];
 
 export default {
-    mixins: [carsTablePeriodDetails, passageTableIntegration],
+    mixins: [carsTablePeriodDetails, passageTableIntegration, postSearch('/cars/active-for-table/', 'tableId')],
   name: 'CarsTable',
   components: { RegistrySortButton,
     PassageTableHeader,
@@ -677,7 +679,9 @@ export default {
   computed: {
     displayItems() {
       let filtered = this.itemsData.filter(i => !this.pendingDeleteIds.includes(i.id));
-      if (this.searchQuery) {
+      if (this.postMatches) {
+        filtered = filtered.filter(item => this.postMatches.has(item.id));
+      } else if (this.searchQuery) {
         const variants = buildSearchVariants(this.searchQuery);
         filtered = filtered.filter(item => {
           const searchFields = [
@@ -748,6 +752,7 @@ export default {
           return 0;
         });
       }
+      if (this.similarPostIds.size) filtered.sort((a, b) => Number(this.similarPostIds.has(a.id)) - Number(this.similarPostIds.has(b.id)));
       return filtered;
     },
     carsOnTerritory() {

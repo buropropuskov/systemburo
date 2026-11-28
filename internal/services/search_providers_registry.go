@@ -71,6 +71,7 @@ func rowsToItems(t SearchEntityType, entity string, rows []searchRow) []SearchIt
 			ID:       r.ID,
 			Type:     t,
 			Title:    r.Title,
+			SimilarPlate: r.SimilarPlate,
 			Subtitle: r.Subtitle,
 			Target:   SearchTarget{Entity: entity, ID: r.ID},
 		})

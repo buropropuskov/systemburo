@@ -535,6 +535,7 @@ import { employeeDocumentFields } from '@/utils/employeeDocuments';
 import passageTableIntegration from './passageTableIntegration';
 import { peopleTablePeriodDetails } from '@/components/entityPeriodParentMixins';
 import { apiRequest } from '@/api/client';
+import { postSearch } from '@/utils/postSearch';
 import { buildSearchVariants, matchesSearch } from '@/utils/searchVariants';
 import { idFilterSet } from '@/utils/idFilter';
 import { useDeletionsStore } from '@/stores/deletions';
@@ -586,7 +587,7 @@ const MOBILE_CARD_FIELDS = [
 ];
 
 export default {
-    mixins: [peopleTablePeriodDetails, passageTableIntegration],
+    mixins: [peopleTablePeriodDetails, passageTableIntegration, postSearch('/employees/active-for-table/', 'currentTableId')],
   name: 'PeopleTable',
   components: { RegistrySortButton,
     PassageTableHeader,
@@ -712,7 +713,9 @@ export default {
     displayItems() {
       let filtered = this.itemsData.filter(i => !this.pendingDeleteIds.includes(i.id));
 
-      if (this.searchQuery) {
+      if (this.postMatches) {
+        filtered = filtered.filter(item => this.postMatches.has(item.id));
+      } else if (this.searchQuery) {
         const variants = buildSearchVariants(this.searchQuery);
         filtered = filtered.filter(item => {
           const searchFields = [

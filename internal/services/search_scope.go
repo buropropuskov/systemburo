@@ -58,42 +58,6 @@ func matchRankExprAny(cols ...string) string {
 // условий, а осмысленный запрос длиннее шести слов в этой системе не встречается.
 const searchMaxWords = 6
 
-// multiWordCondition строит условие поиска по набору колонок с разбором запроса на слова.
-//
-// Человек вводит «В 543 НЕ 654 Мерседес» или «Иванов Иван», а номер с маркой и фамилия с
-// именем лежат в разных колонках. Поиск строки целиком не находит ничего: такой
-// последовательности символов нет ни в одном поле. Поэтому каждое слово ищется отдельно
-// по всем колонкам, а между словами стоит И: запись подходит, если каждое слово нашлось
-// хоть где-то.
-//
-// Требование «все слова» существенно. С ИЛИ запрос из двух слов возвращал бы объединение
-// двух поисков -- по «Мерседес Запорожец» приехал бы весь Мерседес, хотя такой записи нет.
-func multiWordCondition(cols []string, raw string) (string, []interface{}) {
-	words := strings.Fields(raw)
-	if len(words) > searchMaxWords {
-		words = words[:searchMaxWords]
-	}
-	// Одно слово -- обычное условие, без лишней вложенности скобок.
-	if len(words) <= 1 {
-		return ilikePatternsArgs(cols, buildSearchVariantsFor(raw))
-	}
-
-	parts := make([]string, 0, len(words))
-	args := make([]interface{}, 0, len(words)*len(cols)*2)
-	for _, w := range words {
-		cond, wordArgs := ilikePatternsArgs(cols, buildSearchVariantsFor(w))
-		if cond == "" {
-			continue
-		}
-		parts = append(parts, "("+cond+")")
-		args = append(args, wordArgs...)
-	}
-	if len(parts) == 0 {
-		return ilikePatternsArgs(cols, buildSearchVariantsFor(raw))
-	}
-	return strings.Join(parts, " AND "), args
-}
-
 // buildSearchVariantsFor -- варианты запроса для сквозного поиска.
 //
 // Отличается от buildSearchVariants (application_helpers.go) тем, что не добавляет
@@ -177,48 +141,6 @@ func withTrigramThreshold(ctx context.Context, db *gorm.DB, fn func(tx *gorm.DB)
 	})
 }
 
-// fuzzyWordCondition добавляет к точному поиску нечёткое сравнение по тем же колонкам.
-//
-// Оператор %>> (а не функция strict_word_similarity) взят намеренно: только он
-// опирается на GIN-индекс. Функция от concat_ws индексом не покрывается ни при каких
-// индексах и заставляет просматривать таблицу целиком — с запросом на каждый введённый
-// символ это недопустимо.
-//
-// Возвращает пустую строку, если нечётко сравнивать нечего: все слова короткие.
-func fuzzyWordCondition(cols []string, raw string) (string, []interface{}) {
-	words := strings.Fields(raw)
-	if len(words) > searchMaxWords {
-		words = words[:searchMaxWords]
-	}
-
-	parts := make([]string, 0, len(words))
-	args := make([]interface{}, 0, len(words)*len(cols))
-	for _, w := range words {
-		if utf8.RuneCountInString(w) < searchFuzzyMinWordLen {
-			continue
-		}
-		// Похожесть считается и по транслитерированным формам слова (#2414): иначе
-		// опечатка в кириллице доходит только до кириллической записи, а до латинской
-		// нет - «Сергев» не встречает «Sergeev», «Тратория» не встречает «Trattoria».
-		forms := append([]string{w}, normalize.Translit(w)...)
-		colParts := make([]string, 0, len(cols)*len(forms))
-		for _, f := range forms {
-			for _, c := range cols {
-				colParts = append(colParts, c+" %>> ?")
-				args = append(args, f)
-			}
-		}
-		parts = append(parts, "("+strings.Join(colParts, " OR ")+")")
-	}
-	if len(parts) == 0 {
-		return "", nil
-	}
-	// Между словами И, как и у точного поиска: запись подходит, когда похоже каждое слово.
-	return strings.Join(parts, " AND "), args
-}
-
-// searchCondition -- полное условие поиска по набору колонок: точное вхождение или
-// нечёткое совпадение. Опечатку ловит вторая ветка, точный фрагмент -- первая.
 func searchCondition(cols []string, raw string) (string, []interface{}) {
 	return searchConditionFuzzyIn(cols, cols, raw)
 }
@@ -234,10 +156,66 @@ func searchCondition(cols []string, raw string) (string, []interface{}) {
 // Потери смысла нет: в длинном тексте ищут точный фрагмент, а не приблизительный. У
 // коротких полей -- номера, фамилии, названия -- нечёткое сравнение остаётся.
 func searchConditionFuzzyIn(cols, fuzzyCols []string, raw string) (string, []interface{}) {
-	cond, args := multiWordCondition(cols, raw)
-	fuzzyCond, fuzzyArgs := fuzzyWordCondition(fuzzyCols, raw)
-	if fuzzyCond == "" {
-		return cond, args
+	return wordSearchCondition(cols, fuzzyCols, raw, true)
+}
+
+var searchEscaper = strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`)
+
+// wordSearchCondition requires every word to match. Non-indexed readers use an
+// explicit threshold so their result is independent of the pooled connection.
+func wordSearchCondition(cols, fuzzyCols []string, raw string, indexed bool) (string, []interface{}) {
+	words := strings.Fields(raw)
+	if len(words) == 0 || utf8.RuneCountInString(raw) > searchMaxQueryLen {
+		return "FALSE", nil
 	}
-	return "(" + cond + ") OR (" + fuzzyCond + ")", append(args, fuzzyArgs...)
+	var clauses []string
+	var args []interface{}
+	for index, word := range words {
+		forms := buildSearchVariantsFor(word)
+		literal := make([]string, len(forms))
+		for i, form := range forms {
+			literal[i] = searchEscaper.Replace(form)
+		}
+		exact, values := ilikePatternsArgs(cols, literal)
+		parts := []string{exact}
+		args = append(args, values...)
+		if index < searchMaxWords && utf8.RuneCountInString(word) >= searchFuzzyMinWordLen {
+			for _, col := range fuzzyCols {
+				for _, form := range forms {
+					if indexed {
+						parts = append(parts, col+" %>> ?")
+					} else {
+						parts = append(parts, "strict_word_similarity(?, "+col+") >= "+searchTrigramThreshold)
+					}
+					args = append(args, form)
+				}
+			}
+		}
+		clauses = append(clauses, "("+strings.Join(parts, " OR ")+")")
+	}
+	return strings.Join(clauses, " AND "), args
+}
+
+// Match a single mistyped digit in the three-digit vehicle serial, excluding
+// the region code. Only fixed SQL field expressions are supplied by callers.
+func searchWithNearPlate(cond string, args []interface{}, plate, raw string) (string, []interface{}, string, []interface{}) {
+	near, nearArgs := nearPlateCondition(plate, raw)
+	if len(nearArgs) == 0 {
+		return cond, args, "FALSE", nil
+	}
+	return "("+cond+") OR "+near, append(append([]interface{}{}, args...), nearArgs...), "NOT COALESCE(("+cond+"), FALSE)", args
+}
+
+func nearPlateCondition(col, raw string) (string, []interface{}) {
+	if len(raw) != 3 || strings.Trim(raw, "0123456789") != "" {
+		return "FALSE", nil
+	}
+	parts := make([]string, 0, 3)
+	args := make([]interface{}, 0, 3)
+	for i := range raw {
+		pattern := raw[:i]+"[0-9]"+raw[i+1:]
+		parts = append(parts, "upper(replace("+col+", ' ', '')) ~ ?")
+		args = append(args, "^[А-ЯA-Z]"+pattern+"[А-ЯA-Z]{2}[0-9]{2,3}$")
+	}
+	return "("+strings.Join(parts, " OR ")+")", args
 }

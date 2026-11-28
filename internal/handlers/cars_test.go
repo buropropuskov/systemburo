@@ -166,6 +166,22 @@ func TestGetActiveCarsForTable_ScopedByTargetTable(t *testing.T) {
 	assert.Equal(t, http.StatusOK, rec.Code)
 	inB := testutil.ParseSlice(t, rec)
 	assert.Empty(t, inB, "машина не видна в непривязанной таблице")
+
+	for _, check := range []struct {
+		query string
+		similar bool
+	}{{"002", false}, {"003", true}} {
+		path := fmt.Sprintf("/cars/active-for-table/%d?q=%s", tblA.ID, check.query)
+		rec = testutil.GET(t, e, path, testutil.AuthHeader(token))
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		rows := testutil.ParseSlice(t, rec)
+		require.Len(t, rows, 1)
+		assert.Equal(t, "B002BB799", rows[0]["car_number"])
+		assert.Equal(t, check.similar, rows[0]["similar_plate"] == true)
+		rec = testutil.GET(t, e, fmt.Sprintf("/cars/active-for-table/%d?q=%s", tblB.ID, check.query), testutil.AuthHeader(token))
+		require.Equal(t, http.StatusOK, rec.Code)
+		assert.Empty(t, testutil.ParseSlice(t, rec))
+	}
 }
 
 // Подача заявки с выбранным «Проезд» пишет car_target_tables, и машина видна только

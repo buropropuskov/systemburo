@@ -408,6 +408,7 @@ import VehicleDetailsModal from './CreateApplication/VehicleDetailsModal.vue';
 import FactPassModal from './FactPassModal.vue';
 import FactTableTitle from './FactTableTitle.vue';
 import { normalizeFactTableRows } from './factTableRows';
+import { postSearch } from '@/utils/postSearch';
 import { buildSearchVariants, matchesSearch } from '@/utils/searchVariants';
 import { idFilterSet } from '@/utils/idFilter';
 import { formatDateRu, passTimeMinutes } from '@/utils/datetime';
@@ -423,7 +424,7 @@ import { usePermissionsStore } from '@/stores/permissions';
 
 export default {
   name: 'FactTable',
-  mixins: [passageTableIntegration, factTableDetails],
+  mixins: [passageTableIntegration, factTableDetails, postSearch('/cars/fact-for-table/', 'tableId')],
   components: { RegistrySortButton,
     AppIcon,
     PassageTableHeader,
@@ -503,7 +504,9 @@ export default {
     filteredData() {
       let filtered = [...this.factData];
       const variants = buildSearchVariants(this.searchQuery);
-      if (variants.length) {
+      if (this.postMatches) {
+        filtered = filtered.filter(item => this.postMatches.has(item.id));
+      } else if (variants.length) {
         filtered = filtered.filter(item => {
           const haystack = [
             item.organization_name,

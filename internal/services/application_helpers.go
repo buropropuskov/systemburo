@@ -718,143 +718,138 @@ func applyOwnApplicationFilters(query *gorm.DB, filter ApplicationFilter, userID
 	return query
 }
 
+func centerSearchCondition(raw string, includeUserSearch bool, viewerID int) (string, []interface{}) {
+	match := func(cols ...string) (string, []interface{}) { return wordSearchCondition(cols, cols, raw, false) }
+	// --- поля заявки и организаций ---
+	baseCols := []string{
+		"a.application_number",
+		"COALESCE(o.name, c.name, '')",
+		"c.name",
+		"a.message",
+		"a.status",
+		"a.confirmation",
+		"a.responsible_comment",
+	}
+	baseCond, baseArgs := wordSearchCondition(baseCols, []string{"o.name", "c.name"}, raw, false)
+
+	if includeUserSearch {
+		userCols := []string{
+			"u.last_name", "u.first_name", "u.middle_name",
+			"ru.last_name", "ru.first_name", "ru.middle_name",
+		}
+		userCond, userArgs := match(userCols...)
+		baseCond += " OR " + userCond
+		baseArgs = append(baseArgs, userArgs...)
+	}
+
+	// --- вложения: машины ---
+	// Госномер ищем по всем вариантам (включая normalize.Plate для омоглифов/нулей);
+	// марку - по тексту. EXISTS чтобы не размножать строки заявки.
+	// Марка ищется по обеим колонкам: mark_name -- снимок имени марки, он появился
+	// позже и заполнен у единиц записей, а в остальных марка лежит в устаревшей
+	// car_brand. По одной mark_name заявка по марке своей машины не находилась.
+	carNumCond, carNumArgs := match("c2.car_number", "c2.mark_name", "c2.car_brand", "c2.unload_place")
+	// Слитно/раздельно: сравниваем номер без пробелов с нормализованным запросом,
+	// чтобы "А 777 АА" находился по "А777АА" и наоборот (только если в запросе есть цифры).
+	platePattern := ""
+	if strings.ContainsAny(raw, "0123456789") {
+		carNumCond += " OR REPLACE(c2.car_number, ' ', '') ILIKE ?"
+		platePattern = "%" + normalize.Plate(raw) + "%"
+	}
+	carSubquery := `EXISTS(
+		SELECT 1 FROM attachments att2
+		JOIN cars c2 ON c2.attachment_id = att2.id
+		WHERE att2.application_id = a.id AND ? AND (` + carNumCond + `)
+	)`
+
+	// --- вложения: сотрудники ---
+	empIlikeCond, empIlikeArgs := match("e.last_name", "e.first_name", "e.middle_name", "e.position")
+	empSubquery := `EXISTS(
+		SELECT 1 FROM attachments att3
+		JOIN employees e ON e.attachment_id = att3.id
+		WHERE att3.application_id = a.id AND ? AND (
+			` + empIlikeCond + `
+		)
+	)`
+
+	// --- вложения: места разгрузки ---
+	upCond, upArgs := match("up.name")
+	// car_unload_places связывает МАШИНУ (car_id) с местом, а не вложение напрямую:
+	// attachments -> cars -> car_unload_places -> unload_places.
+	upSubquery := `EXISTS(
+		SELECT 1 FROM attachments att4
+		JOIN cars c4 ON c4.attachment_id = att4.id
+		JOIN car_unload_places cup ON cup.car_id = c4.id
+		JOIN unload_places up ON up.id = cup.unload_place_id
+		WHERE att4.application_id = a.id AND ? AND (` + upCond + `)
+	)`
+
+	// --- согласующие: ФИО + комментарий согласующего ---
+	apprIlikeCond, apprIlikeArgs := wordSearchCondition([]string{"au.last_name", "au.first_name", "au.middle_name", "aru.approval_comment"}, []string{"au.last_name", "au.first_name", "au.middle_name"}, raw, false)
+	apprSubquery := `EXISTS(
+		SELECT 1 FROM application_responsible_users aru
+		JOIN users au ON au.id = aru.user_id
+		WHERE aru.application_id = a.id AND (
+			` + apprIlikeCond + `
+		)
+	)`
+
+	// --- вложения: работы (items) ---
+	// Наименование работ в items-вложениях ("Заявка на работы") хранится в items.name.
+	itemCond, itemArgs := match("it.name")
+	itemSubquery := `EXISTS(
+		SELECT 1 FROM attachments att5
+		JOIN items it ON it.attachment_id = att5.id
+		WHERE att5.application_id = a.id AND ? AND (` + itemCond + `)
+	)`
+
+	// --- вложения: наименование вложения ---
+	// Имя вложения редактируется пользователем при подаче (#883) и хранится в
+	// attachments.attachment_display_name; ищем по нему и по служебному attachment_name.
+	attNameCond, attNameArgs := match("att6.attachment_display_name", "att6.attachment_name")
+	attNameSubquery := `EXISTS(
+		SELECT 1 FROM attachments att6
+		WHERE att6.application_id = a.id AND ? AND (` + attNameCond + `)
+	)`
+
+	fullCond := baseCond + " OR " + carSubquery + " OR " + empSubquery +
+		" OR " + upSubquery + " OR " + apprSubquery + " OR " + itemSubquery +
+		" OR " + attNameSubquery
+
+	allArgs := append(baseArgs, attachmentVisibility(viewerID, "att2.id"))
+	allArgs = append(allArgs, carNumArgs...)
+	if platePattern != "" {
+		allArgs = append(allArgs, platePattern)
+	}
+	allArgs = append(allArgs, attachmentVisibility(viewerID, "att3.id"))
+	allArgs = append(allArgs, empIlikeArgs...)
+	allArgs = append(allArgs, attachmentVisibility(viewerID, "att4.id"))
+	allArgs = append(allArgs, upArgs...)
+	allArgs = append(allArgs, apprIlikeArgs...)
+	allArgs = append(allArgs, attachmentVisibility(viewerID, "att5.id"))
+	allArgs = append(allArgs, itemArgs...)
+	allArgs = append(allArgs, attachmentVisibility(viewerID, "att6.id"))
+	allArgs = append(allArgs, attNameArgs...)
+
+	return fullCond, allArgs
+}
+
+func visibleNearPlate(raw string, viewerID int) (string, []interface{}) {
+	near, args := nearPlateCondition("cp.car_number", raw)
+	if len(args) == 0 {
+		return "", nil
+	}
+	return "EXISTS (SELECT 1 FROM attachments ap JOIN cars cp ON cp.attachment_id = ap.id WHERE ap.application_id = a.id AND ? AND "+near+")", append([]interface{}{attachmentVisibility(viewerID, "ap.id")}, args...)
+}
+
 func applyApplicationFilters(query *gorm.DB, filter ApplicationFilter, includeUserSearch bool, userID, viewerID int) *gorm.DB {
 	if filter.SearchQuery != nil && *filter.SearchQuery != "" {
 		raw := *filter.SearchQuery
-		variants := buildSearchVariants(raw)
-
-		// --- поля заявки и организаций ---
-		baseCols := []string{
-			"a.application_number",
-			"COALESCE(o.name, c.name, '')",
-			"c.name",
-			"a.message",
-			"a.status",
-			"a.confirmation",
-			"a.responsible_comment",
+		fullCond, allArgs := centerSearchCondition(raw, includeUserSearch, viewerID)
+		if near, nearArgs := visibleNearPlate(raw, viewerID); near != "" {
+			fullCond += " OR "+near
+			allArgs = append(allArgs, nearArgs...)
 		}
-		baseCond, baseArgs := ilikePatternsArgs(baseCols, variants)
-
-		if includeUserSearch {
-			userCols := []string{
-				"u.last_name", "u.first_name", "u.middle_name",
-				"ru.last_name", "ru.first_name", "ru.middle_name",
-			}
-			userCond, userArgs := ilikePatternsArgs(userCols, variants)
-			baseCond += " OR " + userCond
-			baseArgs = append(baseArgs, userArgs...)
-		}
-
-		// --- вложения: машины ---
-		// Госномер ищем по всем вариантам (включая normalize.Plate для омоглифов/нулей);
-		// марку - по тексту. EXISTS чтобы не размножать строки заявки.
-		// Марка ищется по обеим колонкам: mark_name -- снимок имени марки, он появился
-		// позже и заполнен у единиц записей, а в остальных марка лежит в устаревшей
-		// car_brand. По одной mark_name заявка по марке своей машины не находилась.
-		carNumCond, carNumArgs := ilikePatternsArgs([]string{"c2.car_number", "c2.mark_name", "c2.car_brand", "c2.unload_place"}, variants)
-		// Слитно/раздельно: сравниваем номер без пробелов с нормализованным запросом,
-		// чтобы "А 777 АА" находился по "А777АА" и наоборот (только если в запросе есть цифры).
-		platePattern := ""
-		if strings.ContainsAny(raw, "0123456789") {
-			carNumCond += " OR REPLACE(c2.car_number, ' ', '') ILIKE ?"
-			platePattern = "%" + normalize.Plate(raw) + "%"
-		}
-		carSubquery := `EXISTS(
-			SELECT 1 FROM attachments att2
-			JOIN cars c2 ON c2.attachment_id = att2.id
-			WHERE att2.application_id = a.id AND ? AND (` + carNumCond + `)
-		)`
-
-		// --- вложения: сотрудники ---
-		// Та же оговорка, что в реестре сотрудников: функция от concat_ws индексом не
-		// покрывается и даёт полный просмотр таблицы. Индексируемая форма -- оператор
-		// %>> по отдельным колонкам с порогом через SET LOCAL, так сделан сквозной поиск
-		// (search_scope.go). Здесь оставлено прежнее поведение: замена меняет разбор
-		// многословных запросов, а Центр открывают по кнопке, не на каждый символ.
-		// ФИО ищем ILIKE + trigramm similarity для опечаток. strict_word_similarity (не word_),
-		// иначе порог 0.3 ловит общие триграммы: "Карбышев"/"Зубарев"/"Арбатская" давали
-		// word_similarity('арбуз',...) >= 0.33 (ложно), а strict даёт <0.24. При strict@0.3
-		// реальные опечатки ("арбус"/"арбз"/"орбуз") остаются >=0.33, мусор отсекается.
-		empIlikeCond, empIlikeArgs := ilikePatternsArgs(
-			[]string{"e.last_name", "e.first_name", "e.middle_name", "e.position"},
-			variants,
-		)
-		empSubquery := `EXISTS(
-			SELECT 1 FROM attachments att3
-			JOIN employees e ON e.attachment_id = att3.id
-			WHERE att3.application_id = a.id AND ? AND (
-				` + empIlikeCond + `
-				OR strict_word_similarity(?, concat_ws(' ', e.last_name, e.first_name, e.middle_name)) > 0.3
-			)
-		)`
-
-		// --- вложения: места разгрузки ---
-		upCond, upArgs := ilikePatternsArgs([]string{"up.name"}, variants)
-		// car_unload_places связывает МАШИНУ (car_id) с местом, а не вложение напрямую:
-		// attachments -> cars -> car_unload_places -> unload_places.
-		upSubquery := `EXISTS(
-			SELECT 1 FROM attachments att4
-			JOIN cars c4 ON c4.attachment_id = att4.id
-			JOIN car_unload_places cup ON cup.car_id = c4.id
-			JOIN unload_places up ON up.id = cup.unload_place_id
-			WHERE att4.application_id = a.id AND ? AND (` + upCond + `)
-		)`
-
-		// --- согласующие: ФИО + комментарий согласующего ---
-		// strict_word_similarity для опечаток в фамилии согласующего (диктовка охранником),
-		// без ложных срабатываний на общих триграммах (см. блок сотрудников выше).
-		apprIlikeCond, apprIlikeArgs := ilikePatternsArgs(
-			[]string{"au.last_name", "au.first_name", "au.middle_name", "aru.approval_comment"},
-			variants,
-		)
-		apprSubquery := `EXISTS(
-			SELECT 1 FROM application_responsible_users aru
-			JOIN users au ON au.id = aru.user_id
-			WHERE aru.application_id = a.id AND (
-				` + apprIlikeCond + `
-				OR strict_word_similarity(?, concat_ws(' ', au.last_name, au.first_name, au.middle_name)) > 0.3
-			)
-		)`
-
-		// --- вложения: работы (items) ---
-		// Наименование работ в items-вложениях ("Заявка на работы") хранится в items.name.
-		itemCond, itemArgs := ilikePatternsArgs([]string{"it.name"}, variants)
-		itemSubquery := `EXISTS(
-			SELECT 1 FROM attachments att5
-			JOIN items it ON it.attachment_id = att5.id
-			WHERE att5.application_id = a.id AND ? AND (` + itemCond + `)
-		)`
-
-		// --- вложения: наименование вложения ---
-		// Имя вложения редактируется пользователем при подаче (#883) и хранится в
-		// attachments.attachment_display_name; ищем по нему и по служебному attachment_name.
-		attNameCond, attNameArgs := ilikePatternsArgs([]string{"att6.attachment_display_name", "att6.attachment_name"}, variants)
-		attNameSubquery := `EXISTS(
-			SELECT 1 FROM attachments att6
-			WHERE att6.application_id = a.id AND ? AND (` + attNameCond + `)
-		)`
-
-		fullCond := baseCond + " OR " + carSubquery + " OR " + empSubquery +
-			" OR " + upSubquery + " OR " + apprSubquery + " OR " + itemSubquery +
-			" OR " + attNameSubquery
-
-		allArgs := append(baseArgs, attachmentVisibility(viewerID, "att2.id"))
-		allArgs = append(allArgs, carNumArgs...)
-		if platePattern != "" {
-			allArgs = append(allArgs, platePattern)
-		}
-		allArgs = append(allArgs, attachmentVisibility(viewerID, "att3.id"))
-		allArgs = append(allArgs, empIlikeArgs...)
-		allArgs = append(allArgs, raw) // для word_similarity сотрудников
-		allArgs = append(allArgs, attachmentVisibility(viewerID, "att4.id"))
-		allArgs = append(allArgs, upArgs...)
-		allArgs = append(allArgs, apprIlikeArgs...)
-		allArgs = append(allArgs, raw) // для word_similarity согласующих
-		allArgs = append(allArgs, attachmentVisibility(viewerID, "att5.id"))
-		allArgs = append(allArgs, itemArgs...)
-		allArgs = append(allArgs, attachmentVisibility(viewerID, "att6.id"))
-		allArgs = append(allArgs, attNameArgs...)
-
 		query = query.Where(fullCond, allArgs...)
 	}
 

@@ -190,7 +190,7 @@
             v-else-if="tooShort"
             class="gsp__hint"
           >
-            Введите хотя бы {{ MIN_QUERY_LENGTH }} символа
+            Введите поисковый запрос
           </p>
           <p
             v-else-if="nothingFound"
@@ -337,10 +337,12 @@ export default {
           key: `${it.type}-${it.id}`,
           title: it.title,
           subtitle: it.subtitle,
+          similarPlate: it.similar_plate,
           icon: SEARCH_TARGETS[it.target?.entity]?.icon || 'search',
           to: this.routeFor(it),
         }));
-        push(g.type, g.title, items);
+        push(g.type, g.title, items.filter(it => !it.similarPlate));
+        push(g.type + '-similar', 'Похожие номера', items.filter(it => it.similarPlate));
       }
       return groups;
     },

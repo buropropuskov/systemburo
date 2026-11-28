@@ -1133,7 +1133,11 @@ export default {
         // когда бакет периода меняется в уже отсортированном списке -> учитывает сортировку.
         applicationGroups() {
             const sortedByDate = !this.sortField || this.sortField === 'date';
-            return groupApplicationsByPeriod(this.sortedApplications, sortedByDate);
+            const exact = this.sortedApplications.filter(app => !app.similar_plate);
+            const similar = this.sortedApplications.filter(app => app.similar_plate);
+            const groups = groupApplicationsByPeriod(exact, sortedByDate);
+            if (similar.length) groups.push({ key: 'similar-plates', label: 'Похожие номера', apps: similar });
+            return groups;
         },
         sortedApplications() {
             const applications = [...this.filteredApplications];
