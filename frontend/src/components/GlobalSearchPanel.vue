@@ -210,7 +210,7 @@ import SkeletonLine from '@/components/ui/SkeletonLine.vue';
 import { usePermission } from '@/composables/usePermission';
 import { useGlobalSearch, MIN_QUERY_LENGTH } from '@/composables/useGlobalSearch';
 import { ADMIN_GROUPS, MAIN_SECTIONS } from '@/constants/navSections';
-import { buildSearchVariants, matchesSearch } from '@/utils/searchVariants';
+import { buildSearchVariants, matchesSearch, matchesSearchFuzzy } from '@/utils/searchVariants';
 import { SEARCH_TARGETS } from '@/constants/searchTargets';
 
 /** Сколько строк раздела видно до раскрытия. Пять - столько, чтобы читалось разом. */
@@ -222,6 +222,17 @@ import { hasModalAbove, isEscapeHandled, subscribeModalStack } from '@/utils/mod
 /** Сколько разделов меню показывать: список длинный, а нужен обычно первый же. */
 const SECTIONS_LIMIT = 5;
 const PIN_STORAGE_KEY = 'globalSearch.pinned';
+
+function matchingMenuItems(items, variants) {
+  const exact = [];
+  const similar = [];
+  for (const item of items) {
+    const terms = [item.label, ...(item.keywords || [])];
+    if (terms.some(term => matchesSearch(term, variants))) exact.push(item);
+    else if (terms.some(term => matchesSearchFuzzy(term, variants))) similar.push(item);
+  }
+  return exact.concat(similar);
+}
 
 export default {
   name: 'GlobalSearchPanel',
@@ -269,10 +280,8 @@ export default {
       if (!raw) return [];
       const variants = buildSearchVariants(raw);
 
-      return SEARCH_ACTIONS
-        .filter((a) => !a.permission || this.can(a.permission))
-        .filter((a) => matchesSearch(a.label, variants)
-          || a.keywords.some((k) => matchesSearch(k, variants)))
+      const allowed = SEARCH_ACTIONS.filter(a => !a.permission || this.can(a.permission));
+      return matchingMenuItems(allowed, variants)
         .map((a) => ({
           key: a.key,
           title: a.label,
@@ -291,10 +300,8 @@ export default {
       const variants = buildSearchVariants(raw);
 
       const all = [...MAIN_SECTIONS, ...ADMIN_GROUPS.flatMap((g) => g.items)];
-      return all
-        .filter((s) => (!s.permission || this.can(s.permission))
-          && (matchesSearch(s.label, variants)
-            || (s.keywords || []).some((k) => matchesSearch(k, variants))))
+      const allowed = all.filter(s => !s.permission || this.can(s.permission));
+      return matchingMenuItems(allowed, variants)
         .slice(0, SECTIONS_LIMIT)
         .map((s) => ({
           // Вкладка внутри страницы делит путь с родителем, поэтому ключ строки
