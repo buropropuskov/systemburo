@@ -240,6 +240,7 @@
               v-model="consentGiven"
               label="Подтверждаю, что добавляемые лица уведомлены об обработке персональных данных и сведения переданы правомерно"
               test-id="supplement-consent-checkbox"
+              :modal-z-index="EXISTING_MODAL_Z_INDEX"
             />
             <div class="supp-modal__actions">
               <button

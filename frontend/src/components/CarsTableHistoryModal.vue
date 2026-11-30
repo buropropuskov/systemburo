@@ -298,6 +298,7 @@ import { useDeletionsStore } from '@/stores/deletions';
 import LoaderSpinner from '@/components/ui/LoaderSpinner.vue';
 import AppIcon from '@/components/icons/AppIcon.vue';
 import { buildPassageJournalBlob, saveJournalBlob } from '@/utils/passageJournalExport';
+import { exportFilename } from '@/utils/reportDownload';
 import { formatMoscow, formatMoscowDateTime } from '@/utils/serverTime';
 
 export default {
@@ -662,7 +663,7 @@ export default {
           // итоги за период, и молчание превратило бы часть журнала в «всё, что было».
           note: truncated ? `${rows.length} из ${total} (предел выгрузки ${PASSAGE_EXPORT_LIMIT})` : '',
         });
-        saveJournalBlob(blob, `Istoriya_viezdov_${this.formattedCurrentDateTime.replace(/[.:,]/g, '-')}.xlsx`);
+        saveJournalBlob(blob, exportFilename(['История проездов'], this.formattedCurrentDateTime, 'xlsx'));
 
         if (truncated) {
           useDeletionsStore().notify({

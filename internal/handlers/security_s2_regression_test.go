@@ -143,7 +143,7 @@ func TestSecurityS2_BannedOwnApplicationsOnly(t *testing.T) {
 			return next(c)
 		}
 	}
-	h := handlers.NewApplicationHandler(w.svc, services.NewPermissionResolver(w.db))
+	h := handlers.NewApplicationHandler(w.svc, services.NewPermissionResolver(w.db), nil)
 	e.GET("/api/applications/:id", h.GetApplicationByID, inject)
 	e.GET("/api/applications/:id/details", h.GetApplicationDetails, inject)
 	for _, suffix := range []string{"", "/details"} {
@@ -308,7 +308,7 @@ func TestSecurityS2_AvailableScopeRejectsRevokedJWTSuper(t *testing.T) {
 			return next(c)
 		}
 	}
-	h := handlers.NewApplicationHandler(w.svc, resolver)
+	h := handlers.NewApplicationHandler(w.svc, resolver, nil)
 	e.GET("/api/applications/available-attachments", h.GetAvailableAttachments, inject)
 	baseline := httptest.NewRecorder()
 	e.ServeHTTP(baseline, httptest.NewRequest(http.MethodGet, "/api/applications/available-attachments", nil))

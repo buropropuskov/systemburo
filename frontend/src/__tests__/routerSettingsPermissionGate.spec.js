@@ -11,15 +11,20 @@ import { reactive } from 'vue';
 
 const authState = reactive({ isAuthenticated: true, isSuperAdmin: false, userTypeCode: 'user', token: 'tok' });
 let settingsAllowed = true;
+let newApplicationAllowed = false;
 
 vi.mock('@/stores/pdConsent', () => ({ usePDConsentStore: () => ({ refresh: vi.fn().mockResolvedValue(undefined) }) }));
 vi.mock('@/stores/auth', () => ({ useAuthStore: () => authState }));
 vi.mock('@/stores/maintenance', () => ({ useMaintenanceStore: () => ({ enabled: false }) }));
+vi.mock('@/components/CreateApplication/CreateApplication.vue', () => ({
+  default: { name: 'CreateApplication', render: () => null },
+}));
 vi.mock('@/stores/permissions', () => ({
-  // Остальные ключи разрешены всегда - разграничивает тест именно page.admin.settings,
-  // а не общий доступ в Админку.
   usePermissionsStore: () => ({
-    hasPermission: (key) => (key === 'page.admin.settings' ? settingsAllowed : true),
+    hasPermission: (key) => ({
+      'page.admin.settings': settingsAllowed,
+      'page.new_application': newApplicationAllowed,
+    })[key] ?? true,
     fetchPermissions: vi.fn(),
     isStale: false,
     loaded: true,
@@ -62,5 +67,25 @@ describe('router: гейт /admin/settings правом page.admin.settings (#7)
     await router.push('/admin/settings').catch(() => {});
 
     expect(router.currentRoute.value.name).toBe('AdminSettings');
+  });
+});
+
+describe('router: единое право формы подачи заявки', () => {
+  beforeEach(async () => {
+    authState.isAuthenticated = true;
+    authState.isSuperAdmin = false;
+    newApplicationAllowed = false;
+    await router.push('/personal-cabinet');
+  });
+
+  it.each(['/new-application', '/submit-form'])('проверяет право для %s', async (path) => {
+    await router.push(path);
+    expect(router.currentRoute.value.name).toBe('Forbidden');
+    expect(router.currentRoute.value.query.permission).toBe('page.new_application');
+
+    newApplicationAllowed = true;
+    await router.push(path);
+    expect(router.currentRoute.value.name).toBe('NewApplication');
+    expect(router.currentRoute.value.path).toBe('/new-application');
   });
 });

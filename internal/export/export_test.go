@@ -168,6 +168,36 @@ func TestToXLSX_EmptyRows_NoFilterButValidFile(t *testing.T) {
 	}
 }
 
+func TestToXLSXMulti_PrintHeadersHaveSheetScope(t *testing.T) {
+	first := sampleTable()
+	second := Table{Title: "Пост O'Брайен", Headers: []string{"Организация"}, Rows: [][]string{{"Учебная организация"}}}
+	data, err := ToXLSXMulti([]Table{first, second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, err := excelize.OpenReader(bytes.NewReader(data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = f.Close() }()
+	want := map[string]string{
+		first.Title:  "'Снимок таблицы'!$4:$4",
+		second.Title: "'Пост O''Брайен'!$3:$3",
+	}
+	for _, definedName := range f.GetDefinedName() {
+		if definedName.Name != "_xlnm.Print_Titles" {
+			continue
+		}
+		if ref, ok := want[definedName.Scope]; !ok || ref != definedName.RefersTo {
+			t.Fatalf("unexpected print title: %+v", definedName)
+		}
+		delete(want, definedName.Scope)
+	}
+	if len(want) != 0 {
+		t.Fatalf("missing print titles: %v", want)
+	}
+}
+
 // sheetXML достаёт разметку первого листа из готового файла. Автофильтр excelize
 // обратно не отдаёт ни одним геттером, а xlsx - это zip, поэтому читаем описание
 // листа напрямую: проверка не зависит от версии библиотеки.

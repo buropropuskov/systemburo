@@ -1,20 +1,25 @@
-/** Имя файла выгрузки и само скачивание - общее для xlsx, pdf и png. */
+/** Общие имена отчётов и скачивание сформированных файлов. */
 import { formatMoscowDateTime } from '@/utils/serverTime';
 
-function exportStamp() {
-  return formatMoscowDateTime().replace(/[.: ]/g, '-');
+export function exportFilename(parts, formattedDateTime, extension) {
+  const names = parts.map(part => Array.from(String(part ?? '')
+    .replace(/[\\/:"*?<>|\p{Cc}\p{Cf}]+/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .replace(/^[. ]+|[. ]+$/g, ''))
+    .slice(0, 70).join('').trim()).filter(Boolean);
+  const [date, time] = formattedDateTime.split(' ');
+  const stamp = time ? date + '_' + time.replace(/:/g, '-') : date;
+  return [...names, stamp].join('_') + '.' + extension;
 }
 
 export function downloadFileName(opts, ext) {
-  // Имя уезжает в почту, архиваторы и на чужие файловые системы, поэтому оставляем
-  // только буквы, цифры, дефис и подчёркивание: кавычки-ёлочки из названия разреза
-  // переживают не всякую из них (#2324).
-  const safe = (opts.title || 'аналитика')
+  const title = (opts.title || 'аналитика')
     .replace(/\s+/g, '_')
     .replace(/[^\p{L}\p{N}_-]+/gu, '')
     .replace(/_{2,}/g, '_')
     .replace(/^_|_$/g, '');
-  return `Отчёт_${safe || 'аналитика'}_${exportStamp()}.${ext}`;
+  const stamp = formatMoscowDateTime().replaceAll('.', '-');
+  return exportFilename(['Отчёт', title || 'аналитика'], stamp, ext);
 }
 
 export function downloadBlob(blob, filename) {

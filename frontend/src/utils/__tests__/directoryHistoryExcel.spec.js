@@ -29,7 +29,7 @@ describe('directoryHistoryExcel - пресет истории справочни
   it('передаёт листу строки, подписи и внешнюю рамку', async () => {
     await downloadDirectoryHistory({
       sheetName: 'Istoriya_RF',
-      filename: 'Istoriya_grazhdanstva_RF_12-09-2026.xlsx',
+      filenameParts: ['История гражданства', 'РФ / проверка: архив'],
       rows: [['12.09.2026 10:00', 'Иванов И.И.', 'Изменено', 'Название', 'update', 7]],
       author: 'Сидоров С.С.',
       formedAt: '12.09.2026 12:00',
@@ -37,7 +37,7 @@ describe('directoryHistoryExcel - пресет истории справочни
 
     expect(downloadExcelSheet).toHaveBeenCalledTimes(1);
     const [spec, filename] = downloadExcelSheet.mock.calls[0];
-    expect(filename).toBe('Istoriya_grazhdanstva_RF_12-09-2026.xlsx');
+    expect(filename).toBe('История гражданства_РФ проверка архив_12.09.2026_12-00.xlsx');
     expect(spec).toMatchObject({
       sheetName: 'Istoriya_RF',
       header: DIRECTORY_HISTORY_HEADER,

@@ -62,6 +62,22 @@ func TestPDFColWidths_KeepsMinimumForNarrowColumns(t *testing.T) {
 	}
 }
 
+func TestPDFColWidths_StaysWithinPageWithManyColumns(t *testing.T) {
+	table := Table{Headers: make([]string, 28)}
+	for i := range table.Headers {
+		table.Headers[i] = "Столбец"
+	}
+	const available = 277.0
+	widths := pdfColWidths(newTestPDF(), table, available)
+	total := 0.0
+	for _, width := range widths {
+		total += width
+	}
+	if total < available-0.1 || total > available+0.1 {
+		t.Fatalf("ширина таблицы = %.2f, доступно %.2f", total, available)
+	}
+}
+
 // Широкая таблица не должна терять данные: справка о человеке идёт в официальный
 // ответ, и «Мякотных С…» вместо фамилии там недопустимо. Проверяем всю лестницу -
 // ширина по содержимому, подбор шрифта, перенос внутри ячейки.

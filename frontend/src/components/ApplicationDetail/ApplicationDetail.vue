@@ -78,10 +78,7 @@
             <h3 class="detail-title">
               Заявка <CopyableNumber data-testid="app-detail-number" :value="applicationData.application_number" />
             </h3>
-            <div class="detail-datetime">
-              {{ formatDateTime(applicationData.sending_datetime) }}
-              <span class="weekday">{{ weekdayName(applicationData.sending_datetime) }}</span>
-            </div>
+            <ApplicationDetailDate :value="applicationData.sending_datetime" />
             <!-- Кнопка пересылки (рядом с датой): fade при появлении/скрытии -->
             <transition name="fade">
               <button
@@ -240,6 +237,7 @@
                   </button>
                 </transition>
                 <BaseDropdown
+                  v-if="can('page.new_application')"
                   class="duplicate-dropdown"
                   data-testid="ob-detail-duplicate"
                   :options="duplicatePresets"
@@ -714,7 +712,7 @@ import Badge from '@/components/ui/Badge.vue'
 import BaseDropdown from '@/components/ui/BaseDropdown.vue'
 import CopyableNumber from '@/components/ui/CopyableNumber.vue'
 import { sanitizeHtml } from '@/utils/sanitize'
-import { weekdayName, formatDateTime } from '@/utils/datetime'
+import { formatDateTime } from '@/utils/datetime'
 import { setModalOpen, releaseModal, isTopModal, isEscapeHandled, markEscapeHandled } from '@/utils/modalStack'
 import { setBodyScrollLock, releaseBodyScrollLock } from '@/utils/bodyScrollLock'
 /** Слой панели заявки - то же значение, что у неё в стилях (.application-detail). */
@@ -727,6 +725,7 @@ const DETAIL_STACK_LAYER = 10002
 const DETAIL_CLOSE_MS = 200
 import ApplicationBasicInfo from './ApplicationBasicInfo.vue'
 import ApplicationMessageModal from './ApplicationMessageModal.vue'
+import ApplicationDetailDate from './ApplicationDetailDate.vue'
 import ApplicationParticipantsModal from './ApplicationParticipantsModal.vue'
 import ApplicationParticipantCard from './ApplicationParticipantCard.vue'
 import DirectoryModeration from '@/components/directory/DirectoryModeration.vue'
@@ -763,6 +762,7 @@ export default {
         CopyableNumber,
         ApplicationBasicInfo,
         ApplicationMessageModal,
+        ApplicationDetailDate,
         ApplicationParticipantsModal,
         ApplicationParticipantCard,
         DirectoryModeration,
@@ -1949,8 +1949,6 @@ export default {
 
         formatDateTime,
 
-        weekdayName,
-
         getUserDisplayName(user) {
             return formatPublicUserName(user);
         },
@@ -2463,21 +2461,6 @@ export default {
     color: var(--text);
     margin: 0;
     line-height: 1.2;
-}
-
-.detail-datetime {
-    font-size: 15px;
-    color: var(--text-muted);
-    line-height: 1.2;
-    font-weight: 500;
-    display: flex;
-    align-items: center;
-    gap: 5px;
-}
-
-.weekday {
-    font-size: 15px;
-    color: var(--text-muted);
 }
 
 .forward-btn {

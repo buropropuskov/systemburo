@@ -2,6 +2,8 @@
   <div
     ref="root"
     class="recipients-row"
+    role="group"
+    aria-label="Получатели"
   >
     <span class="recipients-label">Получатели:</span>
 
@@ -43,6 +45,8 @@
         <button
           class="recipients-extra__btn"
           type="button"
+          :aria-label="`Показать скрытых получателей: ${overflowChips.length}`"
+          :aria-expanded="showOverflow"
           @click="toggleOverflow"
         >
           {{ isPhone ? `Ещё ${overflowChips.length}` : `+${overflowChips.length}` }}
@@ -147,12 +151,33 @@
         </transition>
       </div>
     </div>
-    <div v-if="!isPhone" ref="measure" class="recipients-measure" aria-hidden="true" inert>
-      <span v-for="chip in allChips.slice(0, desktopLimit)" :key="chip.key" class="recipient-chip">
-        <button type="button" class="recipient-chip__name-trigger">{{ shortName(chip.name) }}</button>
-        <button v-if="chip.removable" type="button" class="recipient-chip__remove">×</button>
+    <div
+      ref="measure"
+      class="recipients-measure"
+      aria-hidden="true"
+      inert
+    >
+      <span
+        v-for="chip in allChips"
+        :key="chip.key"
+        class="recipient-chip"
+      >
+        <button
+          type="button"
+          class="recipient-chip__name-trigger"
+        >{{ shortName(chip.name) }}</button>
+        <button
+          v-if="chip.removable"
+          type="button"
+          class="recipient-chip__remove"
+        >×</button>
       </span>
-      <button v-if="allChips.length" type="button" class="recipients-extra__btn">+{{ allChips.length }}
+      <button
+        v-if="allChips.length"
+        type="button"
+        class="recipients-extra__btn"
+      >
+        {{ isPhone ? `Ещё ${allChips.length}` : `+${allChips.length}` }}
         <span class="recipients-chevron" />
       </button>
     </div>
@@ -165,9 +190,8 @@ import { formatShortName, formatPublicUserName } from '@/utils/formatName'
 import { getViewportZoom } from '@/utils/viewportScale'
 
 const BUREAU_RECIPIENT_NAME = 'Бюро пропусков'
-const MAX_VISIBLE = 4
-// На телефоне в строку помещается один получатель, остальные - под кнопкой «Ещё N».
-const MAX_VISIBLE_NARROW = 1
+const INITIAL_DESKTOP_COUNT = 4
+const INITIAL_PHONE_COUNT = 1
 
 export default {
   name: 'ApplicationRecipientsRow',
@@ -194,8 +218,7 @@ export default {
       isPhone: false,
       popoverStyle: null,
       hintedChip: null,
-      desktopLimit: MAX_VISIBLE,
-      fittedCount: MAX_VISIBLE
+      fittedCount: null
     }
   },
   computed: {
@@ -218,7 +241,7 @@ export default {
       return [...approverChips, ...readerChips]
     },
     maxVisible() {
-      return this.isPhone ? MAX_VISIBLE_NARROW : this.fittedCount
+      return this.fittedCount ?? (this.isPhone ? INITIAL_PHONE_COUNT : INITIAL_DESKTOP_COUNT)
     },
     visibleChips() {
       return this.allChips.slice(0, this.maxVisible)
@@ -280,7 +303,7 @@ export default {
     if (typeof ResizeObserver !== 'undefined') {
       this.fitObserver = new ResizeObserver(this.scheduleFit)
       this.fitObserver.observe(this.$refs.root)
-      this.fitObserver.observe(this.$refs.root.querySelector('.recipients-label'))
+      this.fitObserver.observe(this.$refs.root.querySelector('.recipients-chips'))
     }
     document.fonts?.ready.then(() => {
       if (this.$refs.root) this.scheduleFit()
@@ -313,14 +336,13 @@ export default {
       const measure = this.$refs.measure
       if (!row?.clientWidth || !measure) return
 
-      const label = row.querySelector('.recipients-label')
       const rail = row.querySelector('.recipients-chips')
       const add = this.$refs.addRef
       const gap = parseFloat(getComputedStyle(rail).columnGap)
-      const rowGap = parseFloat(getComputedStyle(row).columnGap)
-      const width = el => el?.getBoundingClientRect().width ?? 0
+      const zoom = getViewportZoom()
+      const width = el => (el?.getBoundingClientRect().width ?? 0) / zoom
       // Измерительная строка сохраняет полные размеры даже у скрытых чипов.
-      const available = width(row) - width(label) - rowGap - width(add) - (add ? gap : 0)
+      const available = width(rail) - width(add) - (add ? gap : 0)
       const more = measure.querySelector('.recipients-extra__btn')
       let chipWidth = 0
       let count = 0
@@ -522,17 +544,11 @@ export default {
   white-space: nowrap;
 }
 
-@media (min-width: 768px) {
-  .recipients-row,
-  .recipients-chips { flex-wrap: nowrap; }
-  .recipients-chips { min-width: 0; flex: 1 1 0; }
-  .recipients-chips > :is(.recipient-chip, .recipients-extra, .recipients-add) { flex: none; }
-}
 .recipients-row {
   display: flex;
   align-items: center;
   gap: 10px;
-  flex-wrap: wrap;
+  min-width: 0;
 }
 
 .recipients-label {
@@ -546,8 +562,11 @@ export default {
   display: flex;
   align-items: center;
   gap: 8px;
-  flex-wrap: wrap;
+  flex: 1 1 0;
+  min-width: 0;
 }
+
+.recipients-chips > :is(.recipient-chip, .recipients-extra, .recipients-add) { flex: none; }
 
 .recipient-chip {
   position: relative;
@@ -655,6 +674,9 @@ export default {
   font-size: 0.75rem;
   color: var(--text-muted);
   font-style: italic;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .recipients-extra,
@@ -803,28 +825,16 @@ export default {
   transform: translateY(-6px);
 }
 @media (max-width: 767.98px) {
-  /* Строка должна оставаться одной строкой: получатель, «Ещё N», плюс. */
   .recipients-row {
-    flex-wrap: nowrap;
-    gap: 8px;
-    /* Без ограничения строка растёт по содержимому и распирает страницу. */
-    width: 100%;
-    max-width: 100%;
-    min-width: 0;
+    gap: 4px;
   }
 
   .recipients-chips {
-    flex: 1 1 auto;
-    flex-wrap: nowrap;
-    min-width: 0;
+    gap: 4px;
   }
 
-  /* Чип отдаёт ширину первым: на узком экране имя ужимается многоточием,
-     а «Ещё N» и плюс остаются целыми. */
   .recipient-chip {
-    flex: 0 1 auto;
-    min-width: 72px;
-    padding: 6px 10px;
+    padding: 6px 8px;
   }
 
   .recipient-chip__name {
@@ -851,15 +861,16 @@ export default {
   /* Одна ширина независимо от числа: «Ещё 2» и «Ещё 12» не двигают соседей. */
   .recipients-extra__btn {
     min-height: 32px;
-    width: 84px;
+    min-width: 60px;
+    padding: 4px 6px;
     justify-content: center;
     white-space: nowrap;
     flex-shrink: 0;
   }
 
   .recipients-add__btn {
-    width: 36px;
-    height: 36px;
+    width: 32px;
+    height: 32px;
     padding: 0;
     justify-content: center;
     font-size: 1.1rem;
@@ -883,5 +894,9 @@ export default {
   .recipients-add-item {
     min-height: 40px;
   }
+}
+
+@media (max-width: 639.98px) {
+  .recipients-label { display: none; }
 }
 </style>

@@ -177,7 +177,7 @@ export const onboardingSteps = [
     element: '[data-testid="header-button-submit-app"]',
     title: 'Подать заявку',
     description: 'Быстрый переход к оформлению новой заявки на пропуск - кнопка доступна из любого раздела.',
-    requires: 'header.create_application',
+    requires: 'page.new_application',
   },
   {
     id: 'header-search',

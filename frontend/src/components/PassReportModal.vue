@@ -224,8 +224,8 @@ import { getPassReportLive, listPassReports } from '@/api/pass-reports';
 import { useDeletionsStore } from '@/stores/deletions';
 import { downloadExcelSheet } from '@/utils/excelSheet';
 import AppIcon from '@/components/icons/AppIcon.vue';
-import { moscowParts, serverNow } from '@/utils/serverTime';
-import { formatDateTime } from '@/utils/datetime';
+import { formatMoscowDateTime, moscowParts } from '@/utils/serverTime';
+import { exportFilename } from '@/utils/reportDownload';
 
 const MONTHS = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
 
@@ -400,7 +400,7 @@ export default {
 
         // Штамп выгрузки - московский и по серверным часам: файл уходит из бюро
         // наружу, и время в нём должно совпадать с временем отметок внутри отчёта.
-        const stamp = formatDateTime(serverNow());
+        const stamp = formatMoscowDateTime();
         await downloadExcelSheet({
           sheetName: 'Otchet_po_prohodam',
           header: ['Дата', 'Охранник', 'Машины: заехало', 'Машины: выехало', 'Люди: зашло', 'Люди: вышло'],
@@ -411,7 +411,7 @@ export default {
             ['Отчёт сформировал:', (this.currentUserName || '').trim() || 'Пользователь'],
             ['Дата формирования:', stamp],
           ],
-        }, `Otchet_po_prohodam_${stamp.replace(/[.:\s]/g, '-')}.xlsx`);
+        }, exportFilename(['Отчёт по проходам'], stamp, 'xlsx'));
       } catch (e) {
         useDeletionsStore().notify({ prefix: 'Не удалось выгрузить отчёт: ', bold: e.message || 'ошибка', type: 'error' });
       } finally {

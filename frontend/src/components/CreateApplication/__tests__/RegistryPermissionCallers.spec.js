@@ -60,3 +60,26 @@ vi.mock('@/services/applicationCommand', () => ({
     resetApplicationCommand: vi.fn(async () => {}),
     recoverApplicationCommand: vi.fn(async () => null),
 }));
+
+describe('Выбор машин компании', () => {
+  it.each([[true, false], [false, true]])('без обоих прав не запрашивает привязку: %s/%s', async (read, company) => {
+    usePermissionsStore().effective = {
+      'entity.cars.read': { value: read ? 'allow' : 'deny' },
+      'section.registry.company': { value: company ? 'allow' : 'deny' },
+    };
+    await ExistingCarsModal.methods.loadCompanyOwnership.call({});
+    expect(apiRequest).not.toHaveBeenCalled();
+  });
+
+  it.each([true, false])('берёт привязку текущего пользователя из реестра: %s', async (hasCompany) => {
+    usePermissionsStore().effective = {
+      'entity.cars.read': { value: 'allow' },
+      'section.registry.company': { value: 'allow' },
+    };
+    apiRequest.mockResolvedValueOnce({ ok: true, json: async () => ({ has_company: hasCompany }) });
+    const vm = { hasCompany: false, companyLookup: null };
+    await ExistingCarsModal.methods.loadCompanyOwnership.call(vm);
+    expect(apiRequest).toHaveBeenCalledWith('/unique-cars/ownership-info', expect.objectContaining({ signal: expect.any(AbortSignal) }));
+    expect(ExistingCarsModal.computed.canChooseCompanyCars.call(vm)).toBe(hasCompany);
+  });
+});

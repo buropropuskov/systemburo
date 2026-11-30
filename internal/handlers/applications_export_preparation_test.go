@@ -59,7 +59,7 @@ func TestApplicationsExportPreparationDoesNotExpireWorkbookDelivery(t *testing.T
 			c := e.NewContext(request, writer)
 			c.Set("username", "synthetic-export-viewer")
 			c.Set("user_id", 1)
-			err := NewApplicationHandler(service, nil).ExportApplications(c)
+			err := NewApplicationHandler(service, nil, nil).ExportApplications(c)
 			if fail {
 				require.ErrorIs(t, err, service.err)
 			} else {

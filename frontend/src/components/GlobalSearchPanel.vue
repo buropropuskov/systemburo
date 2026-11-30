@@ -395,6 +395,7 @@ export default {
     },
   },
   mounted() {
+    if (this.show) this.$refs.input?.focus();
     const updatePriority = () => { this.modalAboveSearch = hasModalAbove(0); };
     this.modalStackOff = subscribeModalStack(updatePriority);
     updatePriority();

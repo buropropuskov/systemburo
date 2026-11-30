@@ -261,6 +261,7 @@ import { useOverlayClose } from '@/composables/useOverlayClose';
 import { useSwipeDismiss } from '@/composables/useSwipeDismiss';
 import { useDeletionsStore } from '@/stores/deletions';
 import { downloadExcelSheet } from '@/utils/excelSheet';
+import { exportFilename } from '@/utils/reportDownload';
 import LoaderSpinner from './ui/LoaderSpinner.vue';
 import DateFilter from './DateFilter.vue';
 import AppIcon from '@/components/icons/AppIcon.vue';
@@ -650,7 +651,7 @@ export default {
             ['Дата формирования:', this.formattedCurrentDateTime],
           ],
           outerBorder: true,
-        }, `Istoriya_avtomobilya_${this.safeCarNumber}_${this.formattedCurrentDateTime.replace(/[.:,]/g, '-')}.xlsx`);
+        }, exportFilename(['История автомобиля', this.safeCarNumber], this.formattedCurrentDateTime, 'xlsx'));
       } catch {
         useDeletionsStore().notify({ bold: 'Ошибка при экспорте в Excel', type: 'error' });
       } finally {

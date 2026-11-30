@@ -420,6 +420,7 @@ import { useNarrowScreen } from '@/composables/useNarrowScreen';
 import AppIcon from '@/components/icons/AppIcon.vue';
 import { formatMoscowDateTime } from '@/utils/serverTime';
 import { downloadExcelSheet } from '@/utils/excelSheet';
+import { exportFilename } from '@/utils/reportDownload';
 import { usePermissionsStore } from '@/stores/permissions';
 
 export default {
@@ -1084,7 +1085,6 @@ export default {
 
       const isCars = this.tableType === 'cars';
       const sheetName = isCars ? 'Fakt_Avtomobili' : 'Fakt_Lyudi';
-      // Штамп выгрузки московский и по серверным часам (#2298).
       const dateStr = formatMoscowDateTime();
 
       await downloadExcelSheet({
@@ -1125,7 +1125,7 @@ export default {
           ['Дата формирования:', dateStr],
         ],
         outerBorder: true,
-      }, `${sheetName}_${dateStr.replace(/[.:,\s]/g, '-')}.xlsx`);
+      }, exportFilename([isCars ? 'Автомобили по факту' : 'Люди по факту'], dateStr, 'xlsx'));
     },
   }
 };

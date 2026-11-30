@@ -5,6 +5,7 @@
   >
     <input
       type="checkbox"
+      :aria-label="inputLabel"
       :checked="modelValue"
       :disabled="disabled"
       @change="$emit('update:modelValue', $event.target.checked)"
@@ -27,6 +28,7 @@ export default {
   props: {
     modelValue: { type: Boolean, default: false },
     disabled: { type: Boolean, default: false },
+    inputLabel: { type: String, default: undefined },
   },
   emits: ['update:modelValue'],
 };

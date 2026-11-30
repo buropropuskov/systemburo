@@ -80,7 +80,6 @@ describe.each([
 
 describe.each([
   ['сотрудники', 'ExistingEmployeesModal.vue'],
-  ['машины', 'ExistingCarsModal.vue'],
 ])('%s - разметка флажка', (_имя, файл) => {
   const разметка = () => readFileSync(resolve(__dirname, '..', файл), 'utf8').split('<script')[0];
 
@@ -100,4 +99,10 @@ describe.each([
       readFileSync(resolve(__dirname, '../../../assets/responsive-tables.css'), 'utf8'),
     ).toMatch(/\.range-select-row input\[type="checkbox"\]\s*\{[^}]*pointer-events:\s*none/);
   });
+});
+
+it('тумблер машин использует штатное переключение, а ячейка обрабатывает Shift', () => {
+  const template = readFileSync(resolve(__dirname, '..', 'ExistingCarsModal.vue'), 'utf8').split('<script')[0];
+  expect(template).toMatch(/select-cell" @click\.stop="handleSelectCellClick/);
+  expect(template).toMatch(/<ToggleSwitch[^>]*@update:model-value="handleRowClick\(car\)"/);
 });

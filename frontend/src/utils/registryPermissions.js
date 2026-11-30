@@ -1,5 +1,10 @@
 export { canReadRegistryHistory } from './registryHistoryPermissions';
 
+export function canSeeCompanyRegistry(permissions, entity, hasCompany) {
+  return Boolean(hasCompany) && permissions.hasPermission('entity.' + entity + '.read')
+    && permissions.hasPermission('section.registry.company');
+}
+
 const sameID = (a, b) => Number.isSafeInteger(a) && a > 0 && a === b;
 
 // Совпадает с серверным registryReadScope.contains; не даёт права редактирования.

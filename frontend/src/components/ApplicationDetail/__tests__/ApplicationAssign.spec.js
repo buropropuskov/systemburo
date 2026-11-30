@@ -1,6 +1,7 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { mount } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
+import { useDeletionsStore } from '@/stores/deletions';
 
 import ApplicationAttachmentDetail from '../ApplicationAttachmentDetail.vue';
 import { assignElementTables, assignCarUnloadPlaces } from '@/api/applicationAssignments';
@@ -37,6 +38,11 @@ describe('ApplicationAttachmentDetail — доназначение мест пр
   beforeEach(() => {
     setActivePinia(createPinia());
     vi.clearAllMocks();
+  });
+
+  afterEach(() => {
+    const toasts = useDeletionsStore();
+    for (const { id } of toasts.items) toasts.dismiss(id);
   });
 
   it('без права назначать кнопки нет', () => {
@@ -81,6 +87,7 @@ describe('ApplicationAttachmentDetail — доназначение мест пр
       mode: 'replace',
     });
     expect(wrapper.emitted('assignments-changed')).toHaveLength(1);
+    expect(useDeletionsStore().items).toEqual([expect.objectContaining({ type: 'success', prefix: 'Посты обновлены' })]);
     expect(wrapper.vm.assign.open).toBe(false);
   });
 
@@ -103,6 +110,7 @@ describe('ApplicationAttachmentDetail — доназначение мест пр
       placeIds: [5, 6],
       mode: 'replace',
     });
+    expect(useDeletionsStore().items).toEqual([expect.objectContaining({ type: 'success', prefix: 'Места разгрузки обновлены' })]);
   });
 
   it('ошибка бэка показывается и окно остаётся открытым', async () => {
@@ -113,6 +121,26 @@ describe('ApplicationAttachmentDetail — доназначение мест пр
 
     expect(wrapper.emitted('assignments-changed')).toBeUndefined();
     expect(wrapper.vm.assign.open).toBe(true);
+    expect(useDeletionsStore().items).toEqual([expect.objectContaining({
+      type: 'error',
+      title: 'Не удалось обновить посты',
+      prefix: 'Заявка в статусе «Завершено»: менять места нельзя',
+    })]);
+  });
+
+  it('технический ответ при сохранении мест даёт понятное сообщение', async () => {
+    assignCarUnloadPlaces.mockRejectedValueOnce(new Error('Unexpected token <html>'));
+    const wrapper = mountList({ canAssign: true });
+    await wrapper.findAll('[data-testid="attachment-assign-open"]')[0].trigger('click');
+    await wrapper.vm.applyAssign([5]);
+
+    expect(wrapper.vm.assign.open).toBe(true);
+    expect(wrapper.vm.assign.submitting).toBe(false);
+    expect(useDeletionsStore().items).toEqual([expect.objectContaining({
+      type: 'error',
+      title: 'Не удалось обновить места разгрузки',
+      bold: 'Обновите страницу и проверьте результат.',
+    })]);
   });
 
   it('«Назначить всем» есть у обеих колонок машин', () => {

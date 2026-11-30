@@ -127,7 +127,7 @@ describe('requires (шаги, зависящие от прав)', () => {
   it('permission-зависимые цели шапки помечены своим правом', () => {
     const byId = (id) => onboardingSteps.find((s) => s.id === id);
     expect(byId('header-feedback').requires).toBe('header.report_problem');
-    expect(byId('header-submit').requires).toBe('header.create_application');
+    expect(byId('header-submit').requires).toBe('page.new_application');
   });
 
   it('requires не путается с optional - у этих шагов элемент есть всегда, когда право есть', () => {
@@ -591,8 +591,12 @@ describe('шаги, добавленные срезом S4 (#1740)', () => {
     expect(byId('detail-supplement').requires).toBe('action.supplement.application');
   });
 
+  it('дублирование требует доступа к форме новой заявки', () => {
+    expect(byId('detail-duplicate').requires).toBe('page.new_application');
+  });
+
   it('остальные новые шаги прав не требуют - их элементы правами не закрыты', () => {
-    NEW_IDS.filter((id) => id !== 'detail-supplement')
+    NEW_IDS.filter((id) => !['detail-supplement', 'detail-duplicate'].includes(id))
       .forEach((id) => expect(byId(id).requires, id).toBeUndefined());
   });
 });

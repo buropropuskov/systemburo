@@ -301,6 +301,7 @@ import { setBodyScrollLock, releaseBodyScrollLock } from '@/utils/bodyScrollLock
 import { useSwipeDismiss } from '@/composables/useSwipeDismiss';
 import { useDeletionsStore } from '@/stores/deletions';
 import { downloadExcelSheet } from '@/utils/excelSheet';
+import { exportFilename } from '@/utils/reportDownload';
 import DateFilter from '../DateFilter.vue';
 import AppIcon from '@/components/icons/AppIcon.vue';
 import { formatMoscow, formatMoscowDateTime } from '@/utils/serverTime';
@@ -674,7 +675,7 @@ export default {
             ['Дата формирования:', this.formattedCurrentDateTime],
           ],
           outerBorder: true,
-        }, `Istoriya_sotrudnika_${this.safeFileName}_${this.formattedCurrentDateTime.replace(/[.:,]/g, '-')}.xlsx`);
+        }, exportFilename(['История сотрудника', this.safeFileName], this.formattedCurrentDateTime, 'xlsx'));
       } catch {
         useDeletionsStore().notify({ bold: 'Ошибка при экспорте в Excel', type: 'error' });
       } finally {

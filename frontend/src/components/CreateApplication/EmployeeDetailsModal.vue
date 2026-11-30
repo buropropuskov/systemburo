@@ -506,6 +506,7 @@ import AddToBlacklistModal from '@/components/admin/blacklist/AddToBlacklistModa
 import { usePermissionsStore } from '@/stores/permissions';
 import { useDeletionsStore } from '@/stores/deletions';
 import { downloadExcelSheet } from '@/utils/excelSheet';
+import { exportFilename } from '@/utils/reportDownload';
 import { getModalActionPermission } from '@/constants/detailModalActions';
 import { checkPersonBlacklist, createPersonBlacklist } from '@/api/blacklist';
 import AppIcon from '@/components/icons/AppIcon.vue';
@@ -958,7 +959,7 @@ export default {
                         ['Дата формирования:', stamp],
                     ],
                     outerBorder: true,
-                }, `Istoriya_${fullName}.xlsx`);
+                }, exportFilename(['История проходов сотрудника', fullName], stamp, 'xlsx'));
             } catch {
                 useDeletionsStore().notify({ bold: 'Ошибка при экспорте в Excel', type: 'error' });
             } finally {

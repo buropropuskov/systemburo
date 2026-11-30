@@ -287,6 +287,7 @@ import {
   fetchPassagePage,
 } from '@/utils/passageJournal';
 import { buildPassageJournalBlob, saveJournalBlob } from '@/utils/passageJournalExport';
+import { exportFilename } from '@/utils/reportDownload';
 import { useOverlayClose } from '@/composables/useOverlayClose';
 import { setBodyScrollLock, releaseBodyScrollLock } from '@/utils/bodyScrollLock';
 import { useSwipeDismiss } from '@/composables/useSwipeDismiss';
@@ -631,7 +632,7 @@ export default {
           // итоги за период, и молчание превратило бы часть журнала в «всё, что было».
           note: truncated ? `${rows.length} из ${total} (предел выгрузки ${PASSAGE_EXPORT_LIMIT})` : '',
         });
-        saveJournalBlob(blob, `Istoriya_prokhodov_tabl_${this.tableId}_${this.formattedCurrentDateTime.replace(/[.:,]/g, '-')}.xlsx`);
+        saveJournalBlob(blob, exportFilename(['История проходов', `Таблица № ${this.tableId}`], this.formattedCurrentDateTime, 'xlsx'));
 
         if (truncated) {
           useDeletionsStore().notify({

@@ -114,7 +114,7 @@ describe('ApplicationDetail — гейтинг центр-действий (ср
     });
 
     it('режим заявителя (mode=user) без права: панель и «Продублировать» остаются (гейт согласования не трогает user-режим)', async () => {
-      seedPerms({ allow: [] });
+      seedPerms({ allow: ['page.new_application'] });
       const w = mountDetail({ mode: 'user' });
       await makeResponsible(w);
       expect(actionBar(w).exists()).toBe(true);
@@ -123,12 +123,20 @@ describe('ApplicationDetail — гейтинг центр-действий (ср
   });
 
   it('explicit denial also blocks voting in a personal application', async () => {
-    seedPerms({ deny: ['action.approve.application'] });
+    seedPerms({ allow: ['page.new_application'], deny: ['action.approve.application'] });
     const w = mountDetail({ mode: 'user' });
     await makeResponsible(w);
     expect(w.getComponent({ name: 'ApplicationActionBar' }).props('approvalAllowed')).toBe(false);
     expect(comment(w).exists()).toBe(false);
     expect(duplicate(w).exists()).toBe(true);
+    w.unmount();
+  });
+
+  it('скрывает «Продублировать / продлить» без доступа к форме новой заявки', () => {
+    seedPerms({ allow: ['header.create_application'] });
+    const w = mountDetail({ mode: 'user' });
+    expect(actionBar(w).exists()).toBe(true);
+    expect(duplicate(w).exists()).toBe(false);
     w.unmount();
   });
 

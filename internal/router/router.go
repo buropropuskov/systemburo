@@ -451,8 +451,8 @@ func Setup(e *echo.Echo, d Dependencies) {
 	utm.GET("/:id/blocking-users", userTypes.GetBlockingUsers)
 	utm.POST("/:id/reassign-users", userTypes.ReassignUsers)
 
-	// Гражданства. Список и история — для всех авторизованных (дропдаун гражданств
-	// в форме заявки); изменяющие операции — админ справочников (page.admin.directories).
+	// Список гражданств нужен форме заявки. История и изменения требуют доступа
+	// к разделу справочников (page.admin.directories).
 	csg := protected.Group("/citizenships")
 	csg.GET("", cs.GetAll)
 	csg.POST("", cs.Create, requireDirectories)
@@ -462,7 +462,7 @@ func Setup(e *echo.Echo, d Dependencies) {
 	// Групповые операции (статический bulk приоритетнее param :id в Echo).
 	csg.POST("/bulk/archive", cs.BulkArchive, requireDirectories)
 	csg.POST("/bulk/restore", cs.BulkRestore, requireDirectories)
-	csg.GET("/:id/history", cs.GetHistory)
+	csg.GET("/:id/history", cs.GetHistory, requireDirectories)
 	csg.POST("/clear-default", cs.ClearDefaults, requireDirectories)
 
 	// Форматы номерных знаков
@@ -476,7 +476,7 @@ func Setup(e *echo.Echo, d Dependencies) {
 	// Групповые операции (статический bulk приоритетнее param :id в Echo).
 	lpfGroup.POST("/bulk/archive", lpf.BulkArchive, requireDirectories)
 	lpfGroup.POST("/bulk/restore", lpf.BulkRestore, requireDirectories)
-	lpfGroup.GET("/:id/history", lpf.GetHistory)
+	lpfGroup.GET("/:id/history", lpf.GetHistory, requireDirectories)
 
 	// Марки автомобилей (#185) - справочник с историчностью.
 	marksGroup := protected.Group("/marks")
@@ -490,7 +490,7 @@ func Setup(e *echo.Echo, d Dependencies) {
 	// Групповые операции (статический bulk приоритетнее param :id в Echo).
 	marksGroup.POST("/bulk/archive", marks.BulkArchive, requireDirectories)
 	marksGroup.POST("/bulk/restore", marks.BulkRestore, requireDirectories)
-	marksGroup.GET("/:id/history", marks.GetHistory)
+	marksGroup.GET("/:id/history", marks.GetHistory, requireDirectories)
 
 	// Чёрный список машин (#443). POST/DELETE/restore защищены page.admin.blacklist.
 	// GET списка/истории и /check открыты любым авторизованным: фронт рендерит
@@ -663,22 +663,22 @@ func Setup(e *echo.Echo, d Dependencies) {
 
 	// Места разгрузки
 	upg := protected.Group("/unload-places")
-	// Чтение мест разгрузки нужно форме заявки (дропдаун, слоты, окна) - открыто;
-	// любое изменение справочника - только админ (page.admin.directories).
+	// Список мест, слоты и окна нужны форме заявки. История, обратные привязки
+	// и изменение справочника требуют доступа к разделу администрирования.
 	upg.GET("", up.GetAll)
 	upg.POST("", up.Create, requireDirectories)
 	upg.GET("/:id", up.GetByID)
 	upg.PUT("/:id", up.Update, requireDirectories)
 	upg.DELETE("/:id", up.Delete, requireDirectories)
 	upg.POST("/:id/restore", up.Restore, requireDirectories)
-	upg.GET("/:id/usage", up.GetUsage)
+	upg.GET("/:id/usage", up.GetUsage, requireDirectories)
 	upg.POST("/:id/detach-all", up.DetachAll, requireDirectories)
 	upg.DELETE("/:id/organizations/:org_id", up.DetachOrganization, requireDirectories)
 	upg.DELETE("/:id/companies/:company_id", up.DetachCompany, requireDirectories)
 	// Групповые операции (статический bulk приоритетнее param :id в Echo).
 	upg.POST("/bulk/archive", up.BulkArchive, requireDirectories)
 	upg.POST("/bulk/restore", up.BulkRestore, requireDirectories)
-	upg.GET("/:id/history", up.GetHistory)
+	upg.GET("/:id/history", up.GetHistory, requireDirectories)
 	upg.GET("/:id/time-slots", up.GetTimeSlots)
 	upg.POST("/:id/time-slots", up.AddTimeSlot, requireDirectories)
 	upg.PUT("/:place_id/time-slots/:slot_id", up.UpdateTimeSlot, requireDirectories)
@@ -942,9 +942,10 @@ func Setup(e *echo.Echo, d Dependencies) {
 
 	// Заявки
 	apg := protected.Group("/applications", echomw.BodyLimit(applicationsBodyLimit))
+	requireNewApplication := mw.RequirePermissionV2(permResolver, denialLog, services.KeyPageNewApplication)
 	apg.GET("", app.GetApplications)
-	apg.POST("", operationBudget(app.CreateApplication))
-	apg.POST("/submit-complete-application", operationBudget(app.SubmitCompleteApplication))
+	apg.POST("", operationBudget(app.CreateApplication), requireNewApplication)
+	apg.POST("/submit-complete-application", operationBudget(app.SubmitCompleteApplication), requireNewApplication)
 	apg.POST("/operations/status", app.ApplicationOperationStatus, mw.SmallAuthBodyBudget)
 
 	// Файлы заявки (#1721). Черновики лежат до подачи, поэтому загрузка и удаление

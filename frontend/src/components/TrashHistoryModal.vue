@@ -165,6 +165,7 @@
 import { getTrashHistory } from '@/api/trash';
 import { useDeletionsStore } from '@/stores/deletions';
 import { downloadExcelSheet } from '@/utils/excelSheet';
+import { exportFilename } from '@/utils/reportDownload';
 import AppIcon from '@/components/icons/AppIcon.vue';
 import { formatMoscow, formatMoscowDateTime } from '@/utils/serverTime';
 
@@ -326,7 +327,7 @@ export default {
             ['Отчёт сформировал:', this.currentUserDisplayName],
             ['Дата формирования:', this.formattedCurrentDateTime],
           ],
-        }, `istoriya_korziny_${this.tableDisplayName}_${this.formattedCurrentDateTime.replace(/[.:,\s]/g, '-')}.xlsx`);
+        }, exportFilename(['История корзины', this.tableDisplayName], this.formattedCurrentDateTime, 'xlsx'));
       } catch {
         useDeletionsStore().notify({ prefix: 'Не удалось ', bold: 'выгрузить историю корзины', type: 'error' });
       } finally {

@@ -228,6 +228,7 @@
 import { useOverlayClose } from '@/composables/useOverlayClose';
 import { useDeletionsStore } from '@/stores/deletions';
 import { downloadExcelSheet } from '@/utils/excelSheet';
+import { exportFilename } from '@/utils/reportDownload';
 import { formatDateTime } from '@/utils/datetime';
 import LoaderSpinner from '@/components/ui/LoaderSpinner.vue';
 import AppIcon from '@/components/icons/AppIcon.vue';
@@ -556,7 +557,7 @@ export default {
             ['Дата формирования:', this.formattedCurrentDateTime],
           ],
           outerBorder: true,
-        }, `Istoriya_chs_${this.safeEntityLabel}_${this.formattedCurrentDateTime.replace(/[.:,]/g, '-')}.xlsx`);
+        }, exportFilename(['История чёрного списка', this.safeEntityLabel], this.formattedCurrentDateTime, 'xlsx'));
       } catch {
         useDeletionsStore().notify({ prefix: 'Не удалось ', bold: 'выгрузить историю', type: 'error' });
       } finally {

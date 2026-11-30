@@ -4,6 +4,7 @@
       v-if="showChrome"
       :is-buropropuskov="isBuropropuskov"
       @logout="logout"
+      @update:unread-count="menuUnreadCount = $event"
     />
     <div
       id="main-content"
@@ -11,6 +12,7 @@
     >
       <TheHeader
         v-if="showChrome"
+        :menu-unread-count="menuUnreadCount"
         class="theheader"
       />
       <router-view
@@ -39,7 +41,7 @@
     <DeleteNotifications />
     <OnboardingTour v-if="isAuthenticated && !consentBlocking && !passwordChangeBlocking" />
     <GlobalSearchPanel
-      v-if="isAuthenticated"
+      v-if="isAuthenticated && searchRequested"
       :show="searchOpen"
       :query="searchQuery"
       @update:query="searchQuery = $event"
@@ -80,7 +82,6 @@ import ScrollTopButton from './components/ScrollTopButton.vue';
 import ConfirmDialog from './components/ConfirmDialog.vue';
 import DirtyConfirmModal from './components/DirtyConfirmModal.vue';
 import PassageRevertModal from './components/PassageRevertModal.vue';
-import GlobalSearchPanel from './components/GlobalSearchPanel.vue';
 import OnboardingTour from './components/onboarding/OnboardingTour.vue';
 import ImpersonationBanner from './components/ImpersonationBanner.vue';
 import BanOverlay from './components/BanOverlay.vue';
@@ -97,7 +98,7 @@ export default {
     DirtyConfirmModal,
     PassageRevertModal,
     DeleteNotifications: defineAsyncComponent(() => import('./components/DeleteNotifications.vue')),
-    GlobalSearchPanel,
+    GlobalSearchPanel: defineAsyncComponent(() => import('./components/GlobalSearchPanel.vue')),
     OnboardingTour,
     ImpersonationBanner,
     BanOverlay,
@@ -106,6 +107,7 @@ export default {
   },
   data() {
     return {
+      menuUnreadCount: 0,
       // Функция отписки от real-time сигнала бана (scope user:<id>); null пока не подписаны.
       banEventOff: null,
       // userId, на который сейчас стоит подписка бана; держит её синхронной с токеном.
@@ -113,6 +115,7 @@ export default {
       // Панель поиска: признак открытия и строка запроса. Живут в корне -- панель
       // открывают кнопкой из шапки, а показывается она поверх всей страницы.
       searchOpen: false,
+      searchRequested: false,
       searchQuery: '',
       // Панель поиска раскрыл онбординг-тур (reveal), а не пользователь -
       // только такую тур и закроет за собой.
@@ -219,6 +222,9 @@ export default {
     }
   },
   watch: {
+    searchOpen(open) {
+      if (open) this.searchRequested = true;
+    },
     // Держим подписку бана синхронной с залогиненным юзером: смена/сброс токена
     // (логин/logout/истечение сессии/смена юзера в той же вкладке) -> пере-подписка.
     banScopeUserId() {

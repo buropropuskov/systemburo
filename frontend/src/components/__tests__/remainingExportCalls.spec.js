@@ -50,7 +50,7 @@ describe('остальные выгрузки переведены на общи
   // Выгрузка корзины ширин не задавала - общий лист не должен их придумывать сам.
   it('выгрузка корзины остаётся без заданных ширин', () => {
     const text = readFileSync(join(process.cwd(), 'src/views/TrashView.vue'), 'utf8');
-    const call = text.slice(text.indexOf('await downloadExcelSheet({'), text.indexOf('}, `korzina_'));
+    const call = text.slice(text.indexOf('await downloadExcelSheet({'), text.indexOf("}, exportFilename(['Корзина'"));
     expect(call).not.toContain('widths:');
     expect(call).not.toContain('autoWidths');
   });

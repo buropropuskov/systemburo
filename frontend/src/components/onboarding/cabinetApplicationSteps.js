@@ -117,6 +117,7 @@ export const cabinetApplicationSteps = [
   {
     id: 'detail-duplicate',
     route: '/personal-cabinet',
+    requires: 'page.new_application',
     element: '[data-testid="ob-detail-duplicate"]',
     title: 'Продублировать / продлить',
     description:

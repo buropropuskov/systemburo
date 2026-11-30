@@ -71,6 +71,8 @@ func resolveApplication(bctx *BlankContext, path string) string {
 	switch path {
 	case "application.application_number":
 		return derefStr(app.ApplicationNumber)
+	case blankSubmissionRevisionField:
+		return savedBlankRevision(bctx.documentRevisions.submission)
 	case "application.sending_datetime":
 		if app.SendingDatetime == nil {
 			return ""
@@ -470,6 +472,8 @@ func validateBlankEntityPeriods(bctx *BlankContext) error {
 
 func resolveEmployee(bctx *BlankContext, e *models.Employee, path string, rowIdx int) string {
 	switch path {
+	case blankEmployeeRevisionField:
+		return savedBlankRevision(bctx.documentRevisions.employees[e.ID])
 	case "employee.row_number":
 		return strconv.Itoa(rowIdx + 1)
 	case "employee.last_name":

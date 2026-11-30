@@ -27,6 +27,10 @@ export function pluralRu(count, forms) {
     return forms[2];
 }
 
+export function unreadBadgeLabel(count) {
+    return count > 99 ? '99+' : String(count);
+}
+
 /**
  * Число со склонённым существительным: «2 машины».
  * @param {number} count

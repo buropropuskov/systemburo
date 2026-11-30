@@ -296,6 +296,22 @@ func TestGetApplications_Archive_IncludesRefused_ExcludesInWork(t *testing.T) {
 			require.Equal(t, http.StatusForbidden, result.Code)
 		}
 	}
+
+	var denials []models.AccessDenial
+	require.EventuallyWithT(t, func(collect *assert.CollectT) {
+		assert.NoError(collect, db.Where("user_id = ? AND permission_key = ?", adminID, services.KeyCenterArchive).
+			Find(&denials).Error)
+		assert.Len(collect, denials, 4)
+	}, 2*time.Second, 20*time.Millisecond)
+	resources := make([]string, 0, len(denials))
+	for _, denial := range denials {
+		assert.Equal(t, models.DenialReasonPermission, denial.Reason)
+		resources = append(resources, denial.Resource)
+	}
+	assert.ElementsMatch(t, []string{
+		"GET /api/applications", "GET /api/applications",
+		"GET /api/applications/export", "GET /api/applications/export",
+	}, resources)
 }
 
 // Правила архива, завязанные на сроки вложений и момент отзыва (#1097 follow-up).

@@ -332,6 +332,9 @@ var nonDataFieldSuffixes = []string{
 }
 
 func isNonDataListField(fieldPath string) bool {
+	if fieldPath == blankEmployeeRevisionField {
+		return true
+	}
 	for _, suffix := range nonDataFieldSuffixes {
 		if strings.HasSuffix(fieldPath, suffix) {
 			return true

@@ -77,9 +77,14 @@ function mountTable() {
 
 describe('CarsTable - экспорт выбранных строк (#1194 S6)', () => {
   let items;
+  let downloadNames;
 
   beforeEach(() => {
     setActivePinia(createPinia());
+    downloadNames = [];
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function () {
+      downloadNames.push(this.download);
+    });
     addRowSpy.mockReset();
     apiRequest.mockReset();
     apiRequest.mockImplementation((url) => {
@@ -100,6 +105,8 @@ describe('CarsTable - экспорт выбранных строк (#1194 S6)', 
       baseItem({ id: 3, car_number: 'А3' }),
     ];
   });
+
+  afterEach(() => vi.restoreAllMocks());
 
   async function mountWithSelection(selectedRowIndexes) {
     const wrapper = mountTable();
@@ -147,8 +154,18 @@ describe('CarsTable - экспорт выбранных строк (#1194 S6)', 
     const carNumbers = dataRows.map((call) => call[0][2]);
     expect(carNumbers).toEqual(['А1', 'А3']);
     expect(carNumbers).not.toContain('А2');
+    expect(downloadNames).toHaveLength(1);
+    expect(downloadNames[0]).toMatch(/^Выбранные автомобили_\d{2}\.\d{2}\.\d{4}_\d{2}-\d{2}-\d{2}\.xlsx$/);
 
     expect(notify).toHaveBeenCalledWith(expect.objectContaining({ prefix: 'Выгружено строк: ', bold: '2' }));
+  });
+
+  it('полная выгрузка получает русское имя файла', async () => {
+    usePermissionsStore().mode = 'super';
+    const wrapper = await mountWithSelection([]);
+    await wrapper.vm.exportToExcel();
+    expect(downloadNames).toHaveLength(1);
+    expect(downloadNames[0]).toMatch(/^Автомобили_\d{2}\.\d{2}\.\d{4}_\d{2}-\d{2}-\d{2}\.xlsx$/);
   });
 
   it('пустое выделение (нет совпадений в displayItems) не строит книгу', async () => {

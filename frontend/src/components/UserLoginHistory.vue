@@ -328,6 +328,8 @@ import { useNarrowScreen } from '@/composables/useNarrowScreen'
 import LoginHistoryCards from './LoginHistoryCards.vue'
 import BaseDropdown from './ui/BaseDropdown.vue'
 import { downloadExcelSheet } from '@/utils/excelSheet';
+import { exportFilename } from '@/utils/reportDownload';
+import { formatMoscowDateTime } from '@/utils/serverTime';
 import Pager from './ui/Pager.vue'
 import DateFilter from './DateFilter.vue'
 import { getUserAuthEvents } from '@/api/users'
@@ -625,6 +627,7 @@ export default {
     },
     async buildWorkbook(rows) {
       // Внешней рамки у истории входов не было и нет: файл читают как ленту событий.
+      const formedAt = formatMoscowDateTime()
       await downloadExcelSheet({
         sheetName: `Vhody_${this.safeUsername()}`,
         header: ['Дата и время', 'Событие', 'Результат', 'IP-адрес', 'Устройство', 'Детали'],
@@ -639,9 +642,9 @@ export default {
         widths: [20, 22, 12, 18, 26, 40],
         info: [
           ['Отчёт сформировал:', this.currentUserName || 'Пользователь'],
-          ['Дата формирования:', formatDateTime(new Date().toISOString())],
+          ['Дата формирования:', formedAt],
         ],
-      }, `Istoriya_vhodov_${this.safeUsername()}.xlsx`)
+      }, exportFilename(['История входов', this.username || 'учётная запись'], formedAt, 'xlsx'))
     },
     safeUsername() {
       return (this.username || 'user').replace(/[\\/:"*?<>|]/g, '_').replace(/\s+/g, '_')

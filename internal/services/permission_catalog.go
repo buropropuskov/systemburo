@@ -49,8 +49,7 @@ const (
 	// super-only), точечно снимается личным deny-override у конкретного человека.
 	KeyPageAdminSettings = "page.admin.settings"
 
-	KeyHeaderReportProblem     = "header.report_problem"
-	KeyHeaderCreateApplication = "header.create_application"
+	KeyHeaderReportProblem = "header.report_problem"
 
 	KeyCenterArchive            = "center.archive"
 	KeyCenterApplicationHistory = "center.application_history"
@@ -165,7 +164,8 @@ func staticCatalog() []CatalogNode {
 	return []CatalogNode{
 		// Навигация
 		{Key: KeyPageCenter, DisplayName: "Центр заявок", Category: CatNavigation},
-		{Key: KeyPageNewApplication, DisplayName: "Новая заявка", Category: CatNavigation},
+		{Key: KeyPageNewApplication, DisplayName: "Новая заявка", Category: CatNavigation,
+			Description: "Открывает форму через меню «Новая заявка», кнопку «Подать заявку» в шапке и прямую ссылку. Разрешает отправить новую заявку."},
 		{Key: KeyPageAvailable, DisplayName: "Доступные мне", Category: CatNavigation},
 		{Key: KeyPageTables, DisplayName: "Таблицы", Category: CatNavigation},
 		{Key: KeyPageEmployees, DisplayName: "Сотрудники", Category: CatNavigation},
@@ -194,7 +194,6 @@ func staticCatalog() []CatalogNode {
 
 		// Шапка
 		{Key: KeyHeaderReportProblem, DisplayName: "Кнопка «Сообщить о проблеме»", Category: CatHeader},
-		{Key: KeyHeaderCreateApplication, DisplayName: "Кнопка «Подать заявку»", Category: CatHeader},
 
 		// Центр заявок
 		{Key: KeyCenterArchive, DisplayName: "Раздел «Архив»", Category: CatCenter},

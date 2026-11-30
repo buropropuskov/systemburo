@@ -357,10 +357,9 @@
           />
         </div>
 
-        <!-- Обновить: на десктопе живёт в шапке ТАБЛИЦЫ (как исторически), здесь -
-             только мобильный вариант, иконкой без текста (шапка таблицы на мобилке
-             скрыта, иначе обновить нечем). Стоит перед «Фильтром» и одной с ним высоты. -->
+        <!-- На мобильной ширине шапка таблицы скрыта, обновление остаётся в ряду действий. -->
         <RefreshButton
+          aria-label="Обновить"
           :loading="refreshing"
           @refresh="fetchApplications"
         />
@@ -2285,7 +2284,7 @@ export default {
 .header-row2 {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 8px;
 }
 
 /* Группа [Обновить][Фильтр] прижата вправо; отступ от дропдаума даёт auto на
@@ -2294,17 +2293,16 @@ export default {
     margin-left: auto;
 }
 
-/* Переключатель Активные/Архив: ширина фиксирована, чтобы пилюля не прыгала при
-   смене значения (подписи разной длины). 132px - чуть больше самой длинной подписи
-   («Активные» со стрелкой занимает 127px). Контейнер - флекс (.center__tabs),
-   поэтому самому дропдауну нужен flex:1, иначе он ужимается по тексту. */
+/* Ширина зависит от места в ряду и остаётся одинаковой при смене режима. */
 .center__tabs--mobile {
-    min-width: 132px;
+    flex: 1 1 132px;
+    min-width: 0;
     max-width: 132px;
 }
 
 .center__tabs--mobile :deep(.base-dropdown) {
     flex: 1;
+    min-width: 0;
 }
 
 /* Мобилка: оверлей поиска - поверх первого ряда, растёт справа налево (clip-path в
@@ -2396,40 +2394,25 @@ export default {
     stroke-width: 2.1;
 }
 
-/* Мобилка: «Обновить» во втором ряду шапки Центра - только иконка, без подписи
-   (эталон «Обзор и новости»), высотой с кнопку «Фильтр» рядом (34px).
-   Ширина больше высоты и форма-пилюля (как у «Фильтра»): во время перезарядки
-   кнопка показывает три точки шириной 27px, в кружке 34px они упирались в рамку.
-   На десктопе кнопка живёт в шапке таблицы. */
+/* Мобильные кнопки занимают одинаковое место при обычной работе и загрузке. */
 @media (max-width: 899.98px) {
-    .header-row2 :deep(.refresh-btn) {
-        /* Ширина 45px - как у кнопки-иконки «Обновить» на «Обзор и новости»
-           (NewsAndReview): фиксирована под самое широкое состояние - три точки
-           перезарядки, иначе кнопка дёргается при переходе иконка<->точки. */
-        width: 45px;
-        height: 34px;
+    .header-row2 :deep(.refresh-btn),
+    .header-row2 .export-btn {
+        flex: 0 0 36px;
+        width: 36px;
+        height: 36px;
         padding: 0;
         justify-content: center;
         border-radius: var(--radius-pill);
         box-sizing: border-box;
     }
 
-    .header-row2 :deep(.refresh-btn__text) {
-        display: none;
+    .header-row2 .filter-btn:not(.export-btn) {
+        padding-inline: 10px;
     }
 
-    /* Выгрузка реестра (#1832) сворачивается в иконку тем же приёмом и той же
-       геометрией, что «Обновить» слева: с подписями «Обновить», «Выгрузить» и
-       «Фильтр» плюс дропдаун на 132px ряд не влезает в 390px и начинает жать
-       кнопки. Подпись не удаляем, а прячем визуально - она остаётся программе
-       чтения с экрана. */
-    .header-row2 .export-btn {
-        width: 45px;
-        height: 34px;
-        padding: 0;
-        gap: 0;
-        justify-content: center;
-        box-sizing: border-box;
+    .header-row2 :deep(.refresh-btn__text) {
+        display: none;
     }
 
     .header-row2 .export-btn__text {
@@ -3470,15 +3453,11 @@ export default {
         border-bottom: 1px solid var(--color-border);
     }
 
-    /* Дропдаун Активные/Архив и кнопка Фильтр - одной высоты (34px). */
-    .header-row2 .filter-btn {
-        height: 34px;
-    }
-
     .center__tabs--mobile :deep(.base-dropdown__button) {
-        min-height: 34px;
+        min-height: 36px;
+        gap: 8px;
+        padding-inline: 8px;
     }
-
     .table-toolbar {
         padding: 6px 8px;
     }

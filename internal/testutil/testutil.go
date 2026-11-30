@@ -472,7 +472,7 @@ func setupTestApp(t *testing.T, withConsentGate, withPasswordGate bool, gates *S
 	pushHandler := handlers.NewPushHandler(pushService)
 	requestLogsHandler := handlers.NewRequestLogsHandler(requestLogsService, auditRecorder)
 	employeesHistoryHandler := handlers.NewEmployeesHistoryHandler(employeesHistoryService, elementScopes, permissionResolver)
-	applicationHandler := handlers.NewApplicationHandler(applicationService, permissionResolver)
+	applicationHandler := handlers.NewApplicationHandler(applicationService, permissionResolver, accessDenialService)
 	applicationFileHandler := handlers.NewApplicationFileHandler(
 		applicationFileService, applicationService,
 		10*1024*1024, 10, 30*1024*1024,

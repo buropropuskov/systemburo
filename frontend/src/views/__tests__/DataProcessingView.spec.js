@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { afterEach, describe, it, expect, vi, beforeEach } from 'vitest';
 import { mount, flushPromises } from '@vue/test-utils';
 import { setActivePinia, createPinia } from 'pinia';
 
@@ -26,6 +26,7 @@ vi.mock('@/api/pdConsent', () => ({
 import DataProcessingView from '../DataProcessingView.vue';
 
 describe('DataProcessingView', () => {
+  afterEach(() => window.history.replaceState(null, '', window.location.pathname));
   beforeEach(() => {
     setActivePinia(createPinia());
     getConsentGate.mockReset().mockResolvedValue({ required: false, version: 1, text: '', document: null });
@@ -44,6 +45,26 @@ describe('DataProcessingView', () => {
     expect(wrapper.text()).toContain('Документ ещё не загружен');
     expect(wrapper.find('.dp-pdf').exists()).toBe(false);
     expect(fetchDataProcessingBlob).not.toHaveBeenCalled();
+  });
+
+  it('показывает только текст запрошенной редакции без файла другого документа', async () => {
+    window.history.replaceState(null, '', '#revision=4&hash=current');
+    getConsentGate.mockResolvedValue({ version: 4, hash: 'current', text: '<p>Текст редакции</p>' });
+    const wrapper = mount(DataProcessingView);
+    await flushPromises();
+    expect(wrapper.get('h1').text()).toContain('редакция № 4');
+    expect(wrapper.get('article').text()).toBe('Текст редакции');
+    expect(getDataProcessingMeta).not.toHaveBeenCalled();
+  });
+
+  it('не подменяет запрошенный текст обновлённым текстом с тем же номером', async () => {
+    window.history.replaceState(null, '', '#revision=4&hash=original');
+    getConsentGate.mockResolvedValue({ version: 4, hash: 'updated', text: '<p>Новый текст</p>' });
+    const wrapper = mount(DataProcessingView);
+    await flushPromises();
+    expect(wrapper.text()).toContain('Эта редакция недоступна');
+    expect(wrapper.text()).not.toContain('Новый текст');
+    expect(getDataProcessingMeta).not.toHaveBeenCalled();
   });
 
   // #1567: когда администратор задал текст согласия, страница показывает именно его -

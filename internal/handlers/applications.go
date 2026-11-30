@@ -14,13 +14,14 @@ import (
 
 // ApplicationHandler HTTP-обработчики для работы с заявками.
 type ApplicationHandler struct {
-	service  services.ApplicationService
-	resolver *services.PermissionResolver
+	service   services.ApplicationService
+	resolver  *services.PermissionResolver
+	denialLog *services.AccessDenialService
 }
 
 // NewApplicationHandler создаёт экземпляр обработчика заявок.
-func NewApplicationHandler(service services.ApplicationService, resolver *services.PermissionResolver) *ApplicationHandler {
-	return &ApplicationHandler{service: service, resolver: resolver}
+func NewApplicationHandler(service services.ApplicationService, resolver *services.PermissionResolver, denialLog *services.AccessDenialService) *ApplicationHandler {
+	return &ApplicationHandler{service: service, resolver: resolver, denialLog: denialLog}
 }
 
 // canOverrideOrganization сообщает, вправе ли вызывающий указать организацию или компанию,
@@ -70,6 +71,18 @@ func (h *ApplicationHandler) bindApplicationListFilter(c *echo.Context) (service
 			}
 			canViewArchive := permissions.Has(services.KeyCenterArchive)
 			if archive && !canViewArchive {
+				if h.denialLog != nil {
+					userID, key := GetUserID(c), services.KeyCenterArchive
+					ip, userAgent := c.RealIP(), c.Request().UserAgent()
+					h.denialLog.Log(services.LogParams{
+						UserID:        &userID,
+						Resource:      c.Request().Method + " " + c.Path(),
+						PermissionKey: &key,
+						Reason:        models.DenialReasonPermission,
+						IPAddress:     &ip,
+						UserAgent:     &userAgent,
+					})
+				}
 				return filter, echo.NewHTTPError(http.StatusForbidden, "Нет доступа к архиву заявок")
 			}
 			filter.IncludeArchive = searchBoth && canViewArchive

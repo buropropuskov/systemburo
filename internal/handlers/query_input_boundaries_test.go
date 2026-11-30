@@ -31,7 +31,7 @@ func requireInput400(t *testing.T, err error) {
 
 // Nil dependencies prove input validation completes before any DB/service call.
 func TestQueryInput_ApplicationAndTrashInvalidDatesBeforeSQL(t *testing.T) {
-	app := handlers.NewApplicationHandler(nil, nil)
+	app := handlers.NewApplicationHandler(nil, nil, nil)
 	trash := handlers.NewTrashHandler(nil, nil)
 	for _, query := range []string{"date_from=2026-02-29", "date_to=bad", "date_from=2026-10-08&date_to=2026-10-07"} {
 		for _, action := range []func(*echo.Context) error{app.GetApplications, app.GetUserApplications, app.GetAttachableApplications, trash.List} {
@@ -75,6 +75,6 @@ func TestQueryInput_PaginationOverflowBeforeSQL(t *testing.T) {
 	requireInput400(t, err)
 	c := echo.New().NewContext(httptest.NewRequest(http.MethodGet, fmt.Sprintf("/?page=%d&per_page=20", maxInt), nil), httptest.NewRecorder())
 	c.Set("username", "synthetic")
-	requireInput400(t, handlers.NewApplicationHandler(nil, nil).GetApplications(c))
+	requireInput400(t, handlers.NewApplicationHandler(nil, nil, nil).GetApplications(c))
 	requireInput400(t, handlers.NewRequestLogsHandler(nil, nil).GetLogs(c))
 }

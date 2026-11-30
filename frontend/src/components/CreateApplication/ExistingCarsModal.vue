@@ -24,7 +24,7 @@
           />
           <!-- Заголовок модалки -->
           <div class="modal-header">
-            <h3>Выбор существующих автомобилей</h3>
+            <h3>Выбор автомобилей</h3>
             <div class="header-right">
               <SearchComponent
                 v-model="searchQuery"
@@ -60,7 +60,7 @@
                 Организация
               </button>
               <button
-                v-if="userCompanyId"
+                v-if="canChooseCompanyCars"
                 class="filter-tab"
                 :class="{ 'filter-tab--active': currentFilter === 'company' }"
                 @click="switchFilter('company')"
@@ -120,20 +120,9 @@
                   :title="carRowTitle(car)"
                   @click="handleRowClick(car, $event)"
                 >
-                  <!-- Клик ловит ячейка, а не сам флажок: тот выключен из событий
-                       (pointer-events), поэтому браузер его не переключает и состояние
-                       целиком идёт из данных. Иначе нативное переключение и откат
-                       preventDefault расходились с :checked - строка выделялась, а
-                       галочка не появлялась (#2399). -->
-                  <div
-                    class="table-cell select-cell"
-                    @click.stop="handleRowClick(car, $event)"
-                  >
-                    <input
-                      type="checkbox"
-                      :checked="isCarSelected(car)"
-                      :disabled="isCarDisabled(car)"
-                    >
+                  <div class="table-cell select-cell" @click.stop="handleSelectCellClick(car, $event)">
+                    <ToggleSwitch :model-value="isCarSelected(car)" :disabled="isCarDisabled(car)"
+                      :input-label="car.number" @update:model-value="handleRowClick(car)" />
                   </div>
                   <div class="table-cell number-cell">
                     {{ car.id }}
@@ -210,6 +199,8 @@ import { setModalOpen, releaseModal, isTopModal, isEscapeHandled, markEscapeHand
 import { apiRequest } from '@/api/client'
 import { usePermissionsStore } from '@/stores/permissions'
 import { itemsInRange, mergeSelection } from '@/utils/rangeSelection'
+import { canSeeCompanyRegistry } from '@/utils/registryPermissions'
+import ToggleSwitch from '@/components/ui/ToggleSwitch.vue'
 import SearchComponent from '@/components/SearchComponent.vue'
 import LoaderSpinner from '@/components/ui/LoaderSpinner.vue'
 import { ref } from 'vue'
@@ -220,6 +211,7 @@ import { isSameVehicle, vehicleFromCatalog } from '@/utils/applicationDuplicates
 export default {
     name: 'ExistingCarsModal',
     components: {
+        ToggleSwitch,
         SearchComponent,
         LoaderSpinner
     },
@@ -233,10 +225,6 @@ export default {
             default: () => []
         },
         userOrganizationId: {
-            type: Number,
-            default: null
-        },
-        userCompanyId: {
             type: Number,
             default: null
         },
@@ -275,6 +263,8 @@ export default {
     data() {
         return {
             filteredCars: [],
+            hasCompany: false,
+            companyLookup: null,
             displayedCars: [],
             tempSelectedCars: [],
             // Якорь диапазона и снимок выбора на момент его установки (#2399).
@@ -283,6 +273,11 @@ export default {
             currentFilter: 'all',
             loadingCars: false,
             searchQuery: ''
+        }
+    },
+    computed: {
+        canChooseCompanyCars() {
+            return this.hasCompany && canSeeCompanyRegistry(usePermissionsStore(), 'cars', this.hasCompany)
         }
     },
     watch: {
@@ -296,7 +291,10 @@ export default {
                 // Флаг ЧС приходит в самих строках реестра (is_blacklisted) - сервер
                 // считает его сам, список ЧС в браузер больше не выгружается.
                 this.loadCarsByFilter('all')
+                this.loadCompanyOwnership()
             } else {
+                this.companyLookup?.abort()
+                this.hasCompany = false
                 releaseBodyScrollLock(this);
                 this.tempSelectedCars = []
                 this.searchQuery = ''
@@ -308,6 +306,7 @@ export default {
         document.addEventListener('keydown', this.handleKeydown)
     },
     beforeUnmount() {
+        this.companyLookup?.abort()
         releaseModal(this);
         document.removeEventListener('keydown', this.handleKeydown)
         releaseBodyScrollLock(this);
@@ -317,6 +316,21 @@ export default {
             if (e.key !== 'Escape' || !this.visible || isEscapeHandled(e) || !isTopModal(this)) return
             markEscapeHandled(e)
             this.$emit('close')
+        },
+
+        async loadCompanyOwnership() {
+            if (!canSeeCompanyRegistry(usePermissionsStore(), 'cars', true)) return
+            const lookup = new AbortController()
+            this.companyLookup = lookup
+            try {
+                const response = await apiRequest('/unique-cars/ownership-info', { signal: lookup.signal, silent: true })
+                const owner = response.ok ? await response.json() : null
+                if (!lookup.signal.aborted) this.hasCompany = Boolean(owner?.has_company)
+            } catch {
+                if (!lookup.signal.aborted) this.hasCompany = false
+            } finally {
+                if (this.companyLookup === lookup) this.companyLookup = null
+            }
         },
 
         async loadCarsByFilter(filterType) {
@@ -419,15 +433,16 @@ export default {
         },
 
         switchFilter(filter) {
+            if (filter === 'company' && !this.canChooseCompanyCars) return
             this.currentFilter = filter
             this.loadCarsByFilter(filter)
         },
 
-        /**
-         * Обычный клик переключает строку и ставит якорь, Shift+клик берёт всё от якоря
-         * до этой строки в порядке отображения (#2399). Слияние идёт со снимком на
-         * момент якоря, поэтому повторный Shift переопределяет диапазон, а не копит его.
-         */
+        handleSelectCellClick(car, event) {
+            if (!event.shiftKey) return
+            event.preventDefault()
+            this.handleRowClick(car, event)
+        },
         handleRowClick(car, event) {
             if (this.isCarDisabled(car)) return
 
@@ -750,17 +765,8 @@ export default {
     color: var(--text-muted);
 }
 
-.table-cell input[type="checkbox"] {
-    width: 16px;
-    height: 16px;
-    cursor: pointer;
-    accent-color: var(--accent-text);
-    margin: 0;
-}
-
-.table-row--disabled input[type="checkbox"] {
-    cursor: not-allowed;
-    opacity: 0.6;
+.table-cell.plate-cell {
+    font-weight: 650;
 }
 
 .status-badge {
@@ -971,12 +977,12 @@ export default {
         display: none;
     }
 
-    /* Все четыре пилюли встают в один ряд без прокрутки - «Мои» обрезало краем. */
     .filter-tab {
         flex: 0 0 auto;
         min-height: 36px;
         padding: 8px 14px;
         font-size: 13px;
+        white-space: nowrap;
         scroll-snap-align: start;
     }
 
@@ -1059,67 +1065,28 @@ export default {
     }
 
     .table-row.rt-row {
-        position: relative;
-        flex-direction: row !important;
-        flex-wrap: wrap;
+        display: grid !important;
+        box-sizing: border-box;
+        grid-template-columns: 36px minmax(0, 1fr) auto;
+        grid-template-areas: "toggle plate status" "toggle mark status";
+        gap: 3px 12px;
         align-items: center;
-        gap: 2px 8px;
-        height: auto !important;
         min-height: 56px;
-        padding: 10px 100px 10px 46px !important;
-        font-size: 14px;
+        padding: 10px 12px !important;
     }
 
     .table-cell {
-        width: auto !important;
-        min-width: 0 !important;
-        flex: 0 1 auto;
+        width: auto;
+        min-width: 0;
         padding: 0;
     }
 
-    .select-cell {
-        position: absolute;
-        left: 12px;
-        top: 50%;
-        transform: translateY(-50%);
-    }
-
-    /* Внутренний идентификатор записи на карточке не нужен. */
-    .number-cell {
-        display: none;
-    }
-
-    .plate-cell {
-        font-weight: 600;
-        font-size: 15px;
-    }
-
-    .mark-cell {
-        flex-basis: 100%;
-        color: var(--text-muted);
-        font-size: 13px;
-    }
-
-    .status-cell {
-        position: absolute;
-        right: 12px;
-        top: 50%;
-        transform: translateY(-50%);
-    }
-
-    /* Чекбокс под палец: сам 24px, зона клика расширена псевдоэлементом. */
-    /* 24px выглядели крупно рядом с текстом строки - зону клика держит ::before. */
-    .table-cell input[type="checkbox"] {
-        position: relative;
-        width: 19px;
-        height: 19px;
-    }
-
-    .table-cell input[type="checkbox"]::before {
-        content: '';
-        position: absolute;
-        inset: -8px;
-    }
+    .select-cell { grid-area: toggle; }
+    .number-cell { display: none; }
+    .status-cell { grid-area: status; }
+    .plate-cell, .mark-cell { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .plate-cell { grid-area: plate; font-size: 15px; }
+    .mark-cell { grid-area: mark; color: var(--text-muted); font-size: 13px; }
 }
 
 @media (max-width: 767.98px) {

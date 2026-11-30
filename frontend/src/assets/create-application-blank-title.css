@@ -14,37 +14,50 @@
     width: fit-content;
 }
 
-.create__blank-title--header { flex: 0 0 auto; max-width: 45%; }
-@media (min-width: 768px) {
-    .create__header-top {
-        display: grid;
-        grid-template-columns: minmax(0, max-content) minmax(280px, 1fr) minmax(0, 26%);
-    }
-    .create__header-left { display: contents; }
-    .create__title h3 {
-        margin: 0;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-    }
-    .create__blank-title--header {
-        max-width: 100%;
-        justify-self: end;
-        margin: 0;
-    }
-    .create__blank-title--inline { display: none; }
+.create__header-top {
+    display: grid;
+    grid-template-columns: minmax(0, max-content) minmax(280px, 1fr) minmax(0, 26%);
+    align-items: center;
+    gap: 16px;
 }
 
+.create__header-left { display: contents; }
+.create__title h3 {
+    margin: 0;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.create__blank-title--header {
+    justify-self: end;
+    margin: 0;
+}
+.create__blank-title--inline { display: none; }
+
 @media (max-width: 767.98px) {
-    .create__blank-title--inline {
+    .create__header-top {
+        grid-template-columns: minmax(0, 0.8fr) minmax(100px, 34%) minmax(0, 1.2fr);
+        gap: 6px;
+        width: 100%;
+    }
+    .create__title h3 {
+        font-size: clamp(13px, 2.6vw, 18px);
+    }
+    .create__blank-title--header {
+        font-size: clamp(13px, 2.5vw, 17px);
+        padding: 4px 8px;
+    }
+    .create__blank-sticky--stuck .create__blank-title--inline {
         display: block;
-        align-self: center;
+        position: absolute;
+        top: 0;
+        align-self: flex-start;
         margin: 0;
         text-align: center;
         font-size: 22px;
         padding: 8px 24px;
-        /* Сама пилюля - плотный белый: при закреплении она выделяется на
-           полупрозрачной подложке обёртки, а не сливается/просвечивает. */
+        /* Плашка читабельна поверх формы в обеих темах. */
         background: var(--surface);
     }
 }
