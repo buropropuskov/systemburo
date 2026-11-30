@@ -1273,13 +1273,13 @@ export default {
             this.messageClamped = !!el && el.scrollHeight > el.clientHeight + 2;
         },
 
-        handleActionCompleted({ success, message, type }) {
+        handleActionCompleted({ success, message, type, refresh = success }) {
             const resolvedType = type || (success ? 'success' : 'error');
             // ActionBar шлёт ошибку как "Ошибка: ...", а карточка тоста уже даёт заголовок
             // "Ошибка" - снимаем префикс, чтобы не дублировать.
             const text = resolvedType === 'error' ? String(message ?? '').replace(/^Ошибка:\s*/, '') : message;
             useDeletionsStore().notify({ bold: text, type: resolvedType });
-            if (success) {
+            if (refresh) {
                 // loadApplicationDetails тянет за собой и раунды дополнения: решение по
                 // раунду меняет и его статус, и состав вложения (#1685).
                 this.loadApplicationDetails(this.applicationData);

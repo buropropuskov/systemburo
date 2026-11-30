@@ -175,7 +175,7 @@
                       v-if="processing"
                       class="button-loading"
                     />
-                    <span v-else>{{ approvingCompletesConfirmation ? 'Согласовать и принять' : 'Согласовать' }}</span>
+                    <span v-else>{{ canAcceptAfterApproval ? 'Согласовать и принять' : 'Согласовать' }}</span>
                   </button>
                   <button
                     class="reject-btn"
@@ -547,6 +547,7 @@
 <script>
 import { apiRequest } from '@/api/client'
 import { readApiError } from '@/utils/apiError'
+import { APPROVAL_RECORDED_IN_WORK, requestApplicationAcceptance } from './applicationAcceptance'
 import { useUiStore } from '@/stores/ui'
 import { useNarrowScreen } from '@/composables/useNarrowScreen'
 import BaseModal from '@/components/ui/BaseModal.vue'
@@ -741,16 +742,15 @@ export default {
             return true;
         },
 
-        // Завершит ли голос текущего пользователя согласование целиком (заявка станет
-        // "Согласовано" -> её можно сразу принять в работу). Зеркало бэкенд-логики
-        // updateConfirmationBasedOnApprovals: все обязательные approved / при отсутствии
-        // обязательных - хотя бы один approved; заявка без согласующих - принять можно.
-        // По этому решаем: комбо-кнопка "Согласовать и принять" vs просто "Согласовать".
         // У заявки нет ни одного согласующего: согласовывать некому, и решение принимающего
         // заменяет согласование. Такому принимающему показываем ту же комбо-кнопку, что и
         // совмещённой роли, а голос за него не отправляем - записи согласующего нет.
         hasNoApprovers() {
             return !Array.isArray(this.responsibleUsers) || this.responsibleUsers.length === 0;
+        },
+
+        canAcceptAfterApproval() {
+            return this.application.status !== 'В работе' && this.approvingCompletesConfirmation;
         },
 
         approvingCompletesConfirmation() {
@@ -1022,13 +1022,14 @@ export default {
                 }
 
                 if (action === 'accept') {
-                    // Принять в работу можно, только если голос текущего пользователя реально
-                    // завершает согласование; иначе только согласовываем (бэк всё равно отобьёт
-                    // accept до завершения согласования - барьер там authoritative).
-                    if (this.approvingCompletesConfirmation) {
-                        await this.acceptApplication();
+                    if (this.canAcceptAfterApproval) {
+                        await this.acceptApplication(true);
                     } else {
-                        this.$emit('action-completed', { success: true, message: 'Ваш голос учтён. Заявка ожидает согласования остальных обязательных согласующих.', type: 'success' });
+                        const message = this.application.status === 'В работе'
+                            ? APPROVAL_RECORDED_IN_WORK
+                            : 'Ваш голос учтён. Заявка ожидает согласования остальных обязательных согласующих.';
+                        this.$emit('comment-clear');
+                        this.$emit('action-completed', { success: true, message, type: 'success' });
                     }
                 } else {
                     await this.rejectApplication();
@@ -1056,22 +1057,10 @@ export default {
             }
         },
 
-        async acceptApplication() {
-            const response = await apiRequest(`/applications/${this.application.id}/take-to-work`, {
-                method: "POST",
-                body: JSON.stringify({
-                    action: 'accept',
-                    comment: this.actionComment || null
-                })
-            });
-
-            if (response.ok) {
-                this.$emit('comment-clear');
-                this.$emit('action-completed', { success: true, message: 'Заявка принята в работу', type: 'success' });
-            } else {
-                const errorText = readApiError(await response.text(), 'Не удалось выполнить действие', response.status);
-                this.$emit('action-completed', { success: false, message: `Ошибка: ${errorText}`, type: 'error' });
-            }
+        async acceptApplication(voteSaved = false) {
+            const result = await requestApplicationAcceptance(this.application.id, this.actionComment || null, voteSaved);
+            if (result.success || voteSaved) this.$emit('comment-clear');
+            this.$emit('action-completed', result);
         },
 
         async rejectApplication() {

@@ -123,6 +123,18 @@ describe('ApplicationDetail - загрузка раундов дополнени
     expect(getApplicationSupplements).toHaveBeenCalledWith(1);
   });
 
+  it('обновляет карточку после устаревшей попытки принятия', async () => {
+    const w = mountDetail({ supplements_count: 0 });
+    await flushPromises();
+    const reload = vi.spyOn(w.vm, 'loadApplicationDetails');
+
+    w.vm.handleActionCompleted({ success: false, refresh: true, message: 'Заявка уже в работе.', type: 'info' });
+
+    expect(reload).toHaveBeenCalledWith(w.vm.applicationData);
+    expect(w.emitted('application-changed')).toHaveLength(1);
+    w.unmount();
+  });
+
   it('ошибка загрузки уходит в панель человеческим текстом и не роняет карточку', async () => {
     getApplicationSupplements.mockRejectedValue(new Error('Не удалось загрузить дополнения заявки'));
     const w = mountDetail({ supplements_count: 1 });
