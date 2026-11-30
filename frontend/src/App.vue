@@ -61,6 +61,7 @@
 </template>
 
 <script>
+import { defineAsyncComponent } from 'vue'
 import { apiRequest } from '@/api/client'
 import { useAuthStore } from '@/stores/auth'
 import { usePermissionsStore } from '@/stores/permissions'
@@ -79,7 +80,6 @@ import ScrollTopButton from './components/ScrollTopButton.vue';
 import ConfirmDialog from './components/ConfirmDialog.vue';
 import DirtyConfirmModal from './components/DirtyConfirmModal.vue';
 import PassageRevertModal from './components/PassageRevertModal.vue';
-import DeleteNotifications from './components/DeleteNotifications.vue';
 import GlobalSearchPanel from './components/GlobalSearchPanel.vue';
 import OnboardingTour from './components/onboarding/OnboardingTour.vue';
 import ImpersonationBanner from './components/ImpersonationBanner.vue';
@@ -96,7 +96,7 @@ export default {
     ConfirmDialog,
     DirtyConfirmModal,
     PassageRevertModal,
-    DeleteNotifications,
+    DeleteNotifications: defineAsyncComponent(() => import('./components/DeleteNotifications.vue')),
     GlobalSearchPanel,
     OnboardingTour,
     ImpersonationBanner,
