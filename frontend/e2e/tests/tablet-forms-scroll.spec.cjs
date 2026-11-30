@@ -7,8 +7,12 @@ test('tablet application: four attachment categories, full-width fields and long
   await tabletFixtures(page);
   await page.setViewportSize({ width: 1024, height: 768 });
   await page.goto('/new-application');
-  await expect(page.locator('.category')).toHaveCount(4);
-  await page.locator('.category').filter({ hasText: 'Сотрудники' }).getByRole('button', { name: 'Добавить', exact: true }).click();
+  const categories = page.getByRole('navigation', { name: 'Категории вложений' });
+  await expect(categories.getByRole('button')).toHaveCount(4);
+  const people = categories.getByRole('button', { name: /^Сотрудники/ });
+  await people.click();
+  await expect(people).toHaveAttribute('aria-pressed', 'true');
+  await page.getByTestId('ob-blank-list').getByRole('button', { name: 'Добавить', exact: true }).click();
   await expect(page.getByPlaceholder('Введите фамилию', { exact: true })).toBeVisible();
   const visibleRecipients = page.locator('.recipients-chips > .recipient-chip');
   const hiddenRecipients = page.locator('.recipients-popover--overflow .recipient-chip');
@@ -31,6 +35,13 @@ test('tablet application: four attachment categories, full-width fields and long
       const selector = rect('.selector'), form = rect('.create__form'), fields = rect('.data__completion');
       return { selector: selector.width, form: form.width, fields: fields.width, above: selector.bottom <= form.top };
     });
+    await expect.poll(() => page.locator('.selector').evaluate(selector => {
+      const rail = selector.querySelector('.tablet-categories').getBoundingClientRect();
+      const list = selector.querySelector('.category:not([style*="display: none"])').getBoundingClientRect();
+      const divider = getComputedStyle(selector, '::before');
+      return rail.right < list.left && divider.top === '0px' && divider.bottom === '0px'
+        && divider.borderLeftWidth === '1px';
+    })).toBe(true);
     expect(boxes.above).toBe(true);
     expect(Math.abs(boxes.selector - boxes.form)).toBeLessThan(2);
     expect(Math.abs(boxes.fields - boxes.form)).toBeLessThan(3);

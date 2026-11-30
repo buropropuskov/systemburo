@@ -103,10 +103,10 @@ func TestBlankGenerate_SavedDocumentRevisions(t *testing.T) {
 	newConfirmation(appID, 25, newEmployee(attachmentID, "Ожидающий", &pendingID), &pendingID)
 
 	const missing = "Редакция не зафиксирована"
-	require.Equal(t, []string{"№ 22", "Исходный", "№ 22", "Дополненный", "№ 24", "Без снимка", missing, "", ""},
+	require.Equal(t, []string{"Редакция ПД при подаче: № 22", "Исходный", "№ 22", "Дополненный", "№ 24", "Без снимка", missing, "", ""},
 		blank(appID, attachmentID, "B2", "A10", "B10", "A11", "B11", "A12", "B12", "A13", "B13"))
 
 	oldAppID, oldAttachmentID := newAttachment("20261130/102")
 	newEmployee(oldAttachmentID, "Архивный", nil)
-	require.Equal(t, []string{missing, missing}, blank(oldAppID, oldAttachmentID, "B2", "B10"))
+	require.Equal(t, []string{"Редакция ПД при подаче не зафиксирована", missing}, blank(oldAppID, oldAttachmentID, "B2", "B10"))
 }

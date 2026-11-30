@@ -72,7 +72,10 @@ func resolveApplication(bctx *BlankContext, path string) string {
 	case "application.application_number":
 		return derefStr(app.ApplicationNumber)
 	case blankSubmissionRevisionField:
-		return savedBlankRevision(bctx.documentRevisions.submission)
+		if bctx.documentRevisions.submission == "" {
+			return "Редакция ПД при подаче не зафиксирована"
+		}
+		return "Редакция ПД при подаче: " + bctx.documentRevisions.submission
 	case "application.sending_datetime":
 		if app.SendingDatetime == nil {
 			return ""
