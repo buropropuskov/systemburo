@@ -274,6 +274,10 @@ func TestGetApplications_Archive_IncludesRefused_ExcludesInWork(t *testing.T) {
 	require.Equal(t, http.StatusOK, recBlank.Code)
 	require.ElementsMatch(t, active, ids(testutil.ParseSlice(t, recBlank)))
 
+	archiveWorkbook := exportRegistry(t, e, token, "archive=true")
+	require.Contains(t, archiveWorkbook, "20260901/901")
+	require.NotContains(t, archiveWorkbook, "20260901/903")
+
 	adminID := getUserID(t, db, "testadmin")
 	require.NoError(t, db.Model(&models.User{}).Where("id = ?", adminID).
 		Updates(map[string]any{"is_super_admin": false, "is_admin": true}).Error)
@@ -283,6 +287,15 @@ func TestGetApplications_Archive_IncludesRefused_ExcludesInWork(t *testing.T) {
 	recRestricted := testutil.GET(t, e, "/applications?archive=all&search_query=20260901", testutil.AuthHeader(token))
 	require.Equal(t, http.StatusOK, recRestricted.Code)
 	require.ElementsMatch(t, []float64{float64(inWorkID)}, ids(testutil.ParseSlice(t, recRestricted)))
+	workbook := exportRegistry(t, e, token, "archive=all&search_query=20260901")
+	require.Contains(t, workbook, "20260901/903")
+	require.NotContains(t, workbook, "20260901/901")
+	for _, path := range []string{"/applications", "/applications/export"} {
+		for _, suffix := range []string{"", "&search_query=20260901&per_page=10"} {
+			result := testutil.GET(t, e, path+"?archive=true"+suffix, testutil.AuthHeader(token))
+			require.Equal(t, http.StatusForbidden, result.Code)
+		}
+	}
 }
 
 // Правила архива, завязанные на сроки вложений и момент отзыва (#1097 follow-up).

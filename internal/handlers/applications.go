@@ -59,12 +59,20 @@ func (h *ApplicationHandler) bindApplicationListFilter(c *echo.Context) (service
 	if archiveScope := c.QueryParam("archive"); archiveScope != "" {
 		archive := archiveScope == "true"
 		filter.Archive = &archive
-		if archiveScope == "all" && filter.SearchQuery != nil && h.resolver != nil {
+		searchBoth := archiveScope == "all" && filter.SearchQuery != nil
+		if archive || searchBoth {
+			if h.resolver == nil {
+				return filter, echo.NewHTTPError(http.StatusServiceUnavailable, "Проверка доступа временно недоступна")
+			}
 			permissions, err := h.resolver.ResolveFresh(c.Request().Context(), GetUserID(c))
 			if err != nil {
 				return filter, err
 			}
-			filter.IncludeArchive = permissions.Has(services.KeyCenterArchive)
+			canViewArchive := permissions.Has(services.KeyCenterArchive)
+			if archive && !canViewArchive {
+				return filter, echo.NewHTTPError(http.StatusForbidden, "Нет доступа к архиву заявок")
+			}
+			filter.IncludeArchive = searchBoth && canViewArchive
 		}
 	}
 	if activeTodayStr := c.QueryParam("active_today"); activeTodayStr != "" {
