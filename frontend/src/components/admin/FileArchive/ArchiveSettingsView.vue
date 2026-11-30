@@ -62,11 +62,6 @@
       </div>
     </div>
 
-    <p class="asv__hint">
-      Раскладка каталогов и пороги задаются на сервере командой
-      <code>server archive</code>: это настройка хранения, её делает тот, кто
-      разворачивает систему. Здесь показано действующее значение.
-    </p>
   </section>
 </template>
 
@@ -254,19 +249,6 @@ const limitRows = computed(() => {
   margin: 12px 0 0;
   color: var(--text-muted);
   font-size: 12px;
-}
-
-.asv__hint {
-  margin: 16px 0 0;
-  font-size: 12px;
-  color: var(--text-muted);
-}
-
-code {
-  font-family: inherit;
-  padding: 1px 6px;
-  border-radius: 6px;
-  background: var(--surface-2);
 }
 
 @media (max-width: 767.98px) {
