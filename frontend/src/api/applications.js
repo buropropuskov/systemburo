@@ -380,19 +380,6 @@ export async function markQuestionRead(applicationId, questionId) {
  * @returns {Promise<void>} промис завершения скачивания
  */
 export async function downloadApplicationsRegistry(params = {}) {
-  const query = new URLSearchParams(params).toString();
-  const res = await apiRequest(`/applications/export${query ? '?' + query : ''}`);
-  if (!res.ok) throw new Error(`Не удалось выгрузить реестр: ${res.status}`);
-
-  const disposition = res.headers.get('Content-Disposition') || '';
-  const fromHeader = /filename="?([^";]+)"?/.exec(disposition);
-  const blob = await res.blob();
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = fromHeader ? fromHeader[1] : 'applications.xlsx';
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  URL.revokeObjectURL(url);
+  const { downloadRegistryFile } = await import('./applicationsRegistryDownload');
+  return downloadRegistryFile(params);
 }

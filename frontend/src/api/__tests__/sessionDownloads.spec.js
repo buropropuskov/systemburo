@@ -28,6 +28,20 @@ describe('downloads share session handling', () => {
     expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:download')
   })
 
+  it.each([
+    [`attachment; filename="registry.xlsx"; filename*=UTF-8''${encodeURIComponent('Реестр заявок.xlsx')}; size=42`, 'Реестр заявок.xlsx'],
+    [`attachment; filename="registry; Moscow.xlsx"; filename*=UTF-8''%XX`, 'registry; Moscow.xlsx'],
+    [`attachment; filename="registry; filename*=UTF-8''draft.xlsx"`, "registry; filename*=UTF-8''draft.xlsx"],
+    ['attachment', 'Реестр заявок.xlsx'],
+  ])('chooses a usable registry filename from %s', async (header, expected) => {
+    request.mockResolvedValue(new Response('synthetic', { headers: { 'Content-Disposition': header } }))
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click')
+
+    await downloadApplicationsRegistry()
+
+    expect(click.mock.contexts.at(-1).download).toBe(expected)
+  })
+
   it.each(['https://foreign.invalid/api/guide/sections/user/download', '//foreign.invalid/guide', '/api/../users/me'])('rejects an unexpected guide address %s', async (path) => {
     await expect(downloadGuideFile(path)).rejects.toThrow('Некорректный адрес')
     expect(request).not.toHaveBeenCalled()
