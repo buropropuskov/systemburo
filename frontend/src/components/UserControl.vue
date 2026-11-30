@@ -1061,7 +1061,7 @@ import { useUiStore } from '@/stores/ui';
 import { resetUserTour } from './admin/resetUserTour';
 import { TOURS } from '@/components/onboarding/tours';
 import AppIcon from '@/components/icons/AppIcon.vue';
-import { formatMomentDate } from '@/utils/datetime';
+import { consentStateLabel } from '@/utils/consentStateLabel';
 
 // Тик подписей присутствия: раз в секунду, потому что младшая единица подписи -
 // секунды, и на более редком тике «12 с» висело бы неверным до полминуты. Пересчёт
@@ -1887,21 +1887,7 @@ export default {
       }
     },
 
-    /**
-     * Подпись состояния согласия в карточке. Пока запрос выключен, «не дано» ничего
-     * не значит - согласия нет вообще ни у кого, поэтому такое состояние называется
-     * отдельно.
-     * @param {{consent_granted?: boolean, consent_at?: string, consent_required?: boolean}} user
-     * @returns {string}
-     */
-    consentStateLabel(user) {
-      if (user?.consent_granted) {
-        const when = formatMomentDate(user.consent_at);
-        return when ? `Дано ${when}` : 'Дано';
-      }
-      return user?.consent_required ? 'Не дано' : 'Не дано (согласие сейчас не запрашивается)';
-    },
-
+    consentStateLabel,
     formatLogin,
 
     formatUserName(user) {

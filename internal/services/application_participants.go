@@ -279,17 +279,12 @@ func mergeParticipantRows(rows []participantRow) []ApplicationParticipant {
 //     именно взял заявку, а личная почта эту анонимность снимает. Исключение для
 //     администратора относится только к этой маске; отсутствие согласия сильнее.
 func maskParticipants(ctx context.Context, db *gorm.DB, participants []ApplicationParticipant) error {
-	consentMasks, maskErr := loadConsentMasks(ctx, db)
-	if maskErr != nil {
-		return maskErr
+	policy, err := loadUserDisplayPolicy(ctx, db)
+	if err != nil {
+		return err
 	}
-	approverMasks, maskErr := loadApproverMasks(ctx, db)
-	if maskErr != nil {
-		return maskErr
-	}
-	if len(consentMasks) == 0 && len(approverMasks) == 0 {
-		return nil
-	}
+	consentMasks := policy.consent
+	approverMasks := policy.names
 
 	for i := range participants {
 		p := &participants[i]
