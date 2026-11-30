@@ -131,3 +131,44 @@ func TestConsentVisibilityPolicy_ReadError(t *testing.T) {
 	require.ErrorAs(t, err, &httpErr)
 	require.Equal(t, http.StatusServiceUnavailable, httpErr.Code)
 }
+
+func TestBureauServiceRecipientAfterWithdrawal(t *testing.T) {
+	w := setupPassage2667World(t, services.ElementEmployee)
+	office := models.User{Username: "buropropuskov", Password: "x", TypeID: 1, IsActive: true, IsSuperAdmin: true}
+	surname := "Office profile"
+	office.LastName = &surname
+	require.NoError(t, w.db.Create(&office).Error)
+	at := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+	require.NoError(t, w.db.Create(&models.PDConsent{UserID: office.ID, ConsentType: services.ConsentTypePDProcessing, GrantedAt: at, RevokedAt: &at}).Error)
+	var org models.Organization
+	require.NoError(t, w.db.First(&org).Error)
+	require.NoError(t, w.db.Create(&models.OrganizationUser{OrganizationID: org.ID, UserID: office.ID, RequiredApproval: true}).Error)
+	ctx := services.WithSessionIdentity(context.Background(), models.SessionIdentity{EffectiveUserID: office.ID})
+	users, err := services.NewUserService(w.db, nil).GetAll(ctx, true)
+	require.NoError(t, err)
+	found := false
+	for _, u := range users {
+		if u.ID == office.ID {
+			found = true
+			require.False(t, u.PDHidden)
+			require.Equal(t, &surname, u.LastName)
+		}
+	}
+	require.True(t, found)
+	for _, label := range []string{"Бюро пропусков", "Дежурное бюро"} {
+		if label != "Бюро пропусков" {
+			require.NoError(t, w.db.Create(&models.ApplicationApprover{UserID: office.ID, DisplayName: &label}).Error)
+		}
+		recipients, err := services.NewOrganizationService(w.db).GetOrganizationUsers(context.Background(), org.ID)
+		require.NoError(t, err)
+		found = false
+		for _, r := range recipients {
+			if r.ID == office.ID {
+				found = true
+				require.Equal(t, label, r.DisplayLabel)
+				require.Nil(t, r.LastName)
+			}
+		}
+		require.True(t, found)
+	}
+}

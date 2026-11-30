@@ -73,6 +73,7 @@ func consentMasksWithState(ctx context.Context, db *gorm.DB) (map[int]string, bo
 	query := db.WithContext(ctx).
 		Table("users").
 		Select("users.id").
+		Where("NOT (" + bureauServiceAccountSQL + ")").
 		Where(`NOT EXISTS (
 			SELECT 1 FROM pd_consents c
 			WHERE c.user_id = users.id
