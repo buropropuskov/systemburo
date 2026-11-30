@@ -1,3 +1,5 @@
+import { parseContentDispositionFilename } from '@/utils/download';
+
 import { apiRequest, apiRequestRaw } from './client';
 import { unwrapRaw } from './unwrapRaw';
 
@@ -384,13 +386,12 @@ export async function downloadApplicationsRegistry(params = {}) {
   const res = await apiRequest(`/applications/export${query ? '?' + query : ''}`);
   if (!res.ok) throw new Error(`Не удалось выгрузить реестр: ${res.status}`);
 
-  const disposition = res.headers.get('Content-Disposition') || '';
-  const fromHeader = /filename="?([^";]+)"?/.exec(disposition);
+  const filename = parseContentDispositionFilename(res.headers.get('Content-Disposition'), 'Реестр заявок.xlsx');
   const blob = await res.blob();
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = fromHeader ? fromHeader[1] : 'applications.xlsx';
+  a.download = filename;
   document.body.appendChild(a);
   a.click();
   a.remove();

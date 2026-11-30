@@ -2,6 +2,7 @@ package handlers_test
 
 import (
 	"bytes"
+	"mime"
 	"net/http"
 	"strings"
 	"testing"
@@ -32,7 +33,10 @@ func exportRegistry(t *testing.T, e *echo.Echo, token, query string) string {
 	}
 	rec := testutil.GET(t, e, path, testutil.AuthHeader(token))
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-	require.Contains(t, rec.Header().Get("Content-Disposition"), ".xlsx")
+	mediaType, params, err := mime.ParseMediaType(rec.Header().Get("Content-Disposition"))
+	require.NoError(t, err)
+	require.Equal(t, "attachment", mediaType)
+	require.Regexp(t, `^Реестр заявок_\d{2}\.\d{2}\.\d{4}\.xlsx$`, params["filename"])
 
 	f, err := excelize.OpenReader(bytes.NewReader(rec.Body.Bytes()))
 	require.NoError(t, err, "ответ должен быть читаемым xlsx")

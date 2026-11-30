@@ -9,11 +9,28 @@ import { API_BASE_URL } from '@/api/client';
  * @returns {string}
  */
 export function parseContentDispositionFilename(cd, fallback) {
-  const header = cd || '';
-  const utf8Match = header.match(/filename\*=UTF-8''(.+)/i);
-  if (utf8Match) return decodeURIComponent(utf8Match[1]);
-  const basicMatch = header.match(/filename="?([^";]+)"?/);
-  return basicMatch ? basicMatch[1] : fallback;
+  const parameters = (cd || '').matchAll(/(?:^|;)\s*([^;=\s]+)\s*=\s*(?:"((?:\\.|[^"\\])*)"|([^";]*))/g);
+  let basicName = '';
+  for (const [, name, quoted, unquoted] of parameters) {
+    const value = quoted?.replace(/\\(.)/g, '$1') ?? unquoted.trim();
+    switch (name.toLowerCase()) {
+      case 'filename':
+        basicName ||= value;
+        break;
+      case 'filename*': {
+        const encoded = /^UTF-8'[^']*'(\S+)$/i.exec(value);
+        if (!encoded) break;
+        try {
+          const filename = decodeURIComponent(encoded[1]);
+          if (filename.trim()) return filename;
+        } catch {
+          // При повреждённой UTF-8 записи используем обычное имя из заголовка.
+        }
+        break;
+      }
+    }
+  }
+  return basicName || fallback;
 }
 
 /**

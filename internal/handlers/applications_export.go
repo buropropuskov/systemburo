@@ -3,6 +3,7 @@ package handlers
 import (
 	"fmt"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"systemburo/internal/download"
@@ -117,8 +118,11 @@ func (h *ApplicationHandler) ExportApplications(c *echo.Context) error {
 		return err
 	}
 
-	name := fmt.Sprintf("applications-%s.xlsx", time.Now().Format("2006-01-02"))
-	c.Response().Header().Set(echo.HeaderContentDisposition, `attachment; filename="`+name+`"`)
+	now := time.Now().In(services.MoscowLocation())
+	name := "Реестр заявок_" + now.Format("02.01.2006") + ".xlsx"
+	fallback := "applications-" + now.Format("2006-01-02") + ".xlsx"
+	c.Response().Header().Set(echo.HeaderContentDisposition,
+		`attachment; filename="`+fallback+`"; filename*=UTF-8''`+url.PathEscape(name))
 	return c.Blob(http.StatusOK, export.MIMEXLSX, blob)
 }
 
