@@ -646,7 +646,7 @@ export default {
     autoExportHint() {
       // Раздел «Файловый архив» рубильник только показывает: включает его команда
       // server archive on на сервере, и подсказка не должна звать туда, где кнопки нет.
-      if (!this.archiveEnabled) return 'Файловый архив выключен - включается на сервере командой server archive on';
+      if (!this.archiveEnabled) return 'Файловый архив выключен';
       if (!this.hasActiveTemplate) return 'У вложения нет активного Excel-бланка - настройте его во вкладке «Excel-бланк»';
       return '';
     },
