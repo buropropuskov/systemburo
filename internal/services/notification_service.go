@@ -452,6 +452,7 @@ func (s *notificationService) sendPush(ctx context.Context, n *models.Notificati
 		return
 	}
 	payload := genericPushPayload(n.ID)
+	payload.storedEvent = true
 	s.pushSender.Send(ctx, n.UserID, payload)
 }
 

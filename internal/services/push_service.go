@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -73,6 +74,7 @@ const PushShutdownGrace = 5 * time.Second
 // легло в notifications, под предел размера push-сервисов. ApplicationID опционален --
 // фронт открывает заявку по нему, если событие с ней связано.
 type PushPayload struct {
+	storedEvent    bool   // Only internal dispatch of a committed row sets this flag.
 	Title          string `json:"title"`
 	Message        string `json:"message"`
 	Type           string `json:"type"`
@@ -333,6 +335,10 @@ func (s *pushService) Send(ctx context.Context, userID int, payload PushPayload)
 		s.delivery.reportLoss()
 		return
 	}
+	if payload.storedEvent {
+		// The queue retains only the row ID. Resolve its current audience on delivery.
+		body = []byte(strconv.Itoa(payload.NotificationID))
+	}
 	if s.sync {
 		s.delivery.mu.Lock()
 		stopping := s.delivery.stopping
@@ -365,6 +371,24 @@ func (s *pushService) sendBody(ctx context.Context, userID int, message []byte) 
 			slog.Error("push: не удалось определить границу подписок", "user_id", userID, "error", err)
 		}
 		return
+	}
+	if upperID == 0 {
+		return
+	}
+	if notificationID, err := strconv.Atoi(string(message)); err == nil {
+		payload, deliver, err := s.storedNotificationPreview(ctx, userID, notificationID)
+		if err != nil {
+			slog.Error("push: не удалось подготовить уведомление", "notification_id", notificationID, "error", err)
+			return
+		}
+		if !deliver {
+			return
+		}
+		var valid bool
+		message, valid = preparePushMessage(payload)
+		if !valid {
+			return
+		}
 	}
 	lastID := 0
 	for lastID < upperID && ctx.Err() == nil {

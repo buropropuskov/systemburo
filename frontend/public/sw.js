@@ -32,6 +32,10 @@ const TYPE_ICONS = {
   application_pending_acceptance: 'application',
   application_forwarded: 'application',
   application_approval_required: 'approval',
+  application_elements_changed: 'application',
+  application_dates_changed: 'application',
+  application_expiring: 'application',
+  application_withdrawn: 'application',
   application_approval_reminder: 'approval',
   application_status_changed: 'approval',
   application_supplement_ready: 'approval',
@@ -42,6 +46,15 @@ const TYPE_ICONS = {
   user_banned: 'security',
   user_unbanned: 'security',
   login_blocked: 'security',
+  password_rotated: 'security',
+  password_expiring: 'security',
+  password_rotation_report: 'security',
+  directory_entry_pending: 'content',
+  directory_entry_resolved: 'content',
+  maintenance_scheduled: 'content',
+  trash_restored: 'content',
+  archive_quota_warning: 'content',
+  error_spike: 'content',
   news_published: 'content',
   document_published: 'content',
   feedback_created: 'content',
@@ -83,7 +96,7 @@ self.addEventListener('push', (event) => {
   // на живом стенде показала ровно это - уведомления о заявке приходили
   // незаметно, тогда как без тега всплывали нормально. Задумано было «не
   // спамить повторами», а вышло «важное проходит мимо человека».
-  const tag = payload.application_id
+  const legacyTag = payload.application_id
     ? `app-${payload.application_id}-${payload.type || 'event'}`
     : undefined;
   // Две РАЗНЫЕ картинки, и путать их нельзя. icon - крупная, в теле уведомления:
@@ -91,6 +104,9 @@ self.addEventListener('push', (event) => {
   // и повод. badge - монохромный значок в строке состояния Android; там помещается
   // только символ события, а цвет не важен - система красит значок сама, поэтому файл
   // белый на прозрачном.
+  const tag = Number.isSafeInteger(payload.notification_id) && payload.notification_id > 0
+    ? `notification-${payload.notification_id}`
+    : legacyTag;
   const options = {
     body: payload.message || '',
     icon: iconForType(payload.type),

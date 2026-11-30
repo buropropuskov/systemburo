@@ -109,6 +109,16 @@ describe('service worker: показ push-уведомления', () => {
     expect(first.tag).toBe(second.tag);
   });
 
+  it('две самостоятельные записи одного типа по заявке остаются видимыми', () => {
+    const event = { title: 'Изменён срок заявки', type: 'application_dates_changed', application_id: 124 };
+    for (const id of [31, 32, 32]) {
+      sw.listeners.push(pushEvent({ ...event, notification_id: id }));
+    }
+    const tags = sw.showNotification.mock.calls.map(([, options]) => options.tag);
+    expect(tags[0]).not.toBe(tags[1]);
+    expect(tags[2]).toBe(tags[1]);
+  });
+
   it('уведомление без заявки показывается отдельным, без группировки', () => {
     sw.listeners.push(pushEvent({ title: 'Пароль изменён', type: 'password_changed' }));
 
