@@ -144,6 +144,19 @@ const TYPE_LABELS = {
   items: 'Имущество',
 };
 
+function availableZipName(filename, entries) {
+  const key = (name) => name.normalize('NFC').toLowerCase();
+  const dot = filename.lastIndexOf('.');
+  const base = dot > 0 ? filename.slice(0, dot) : filename;
+  const extension = dot > 0 ? filename.slice(dot) : '';
+  let name = filename;
+  for (let counter = 2; entries.has(key(name)); counter++) {
+    name = `${base} (${counter})${extension}`;
+  }
+  entries.add(key(name));
+  return name;
+}
+
 export default {
   name: 'DownloadBlanksModal',
   components: { ToggleSwitch },
@@ -281,15 +294,19 @@ export default {
     async downloadAsZip(ids) {
       const { default: JSZip } = await import('jszip');
       const zip = new JSZip();
+      const entries = new Set();
+      let failed = 0;
       for (const id of ids) {
         try {
           const { blob, filename } = await downloadBlank(this.applicationId, id,
             { withDocuments: this.withDocuments });
-          zip.file(filename, blob);
-        } catch (err) {
-          useDeletionsStore().notify({ prefix: 'Не удалось скачать файл: ', bold: err.message || 'ошибка сервера', type: 'error' });
+          zip.file(availableZipName(filename, entries), blob);
+        } catch {
+          failed++;
         }
       }
+      const saved = ids.length - failed;
+      if (!saved) throw new Error('Не удалось скачать ни одного бланка');
       const content = await zip.generateAsync({ type: 'blob' });
       const info = this.applicationInfo;
       const num = info?.application_number || this.applicationId;
@@ -299,7 +316,12 @@ export default {
       const org = info?.organization_name || '';
       const parts = [num, date, org].filter(Boolean).join('_').replace(/[/\\:*?"<>|]/g, '_');
       saveBlobAs(content, `${parts}.zip`);
-      useDeletionsStore().notify({ prefix: 'Скачано: ', bold: `${ids.length} файлов в ZIP` });
+      useDeletionsStore().notify({
+        prefix: 'Файлов в архиве: ',
+        bold: String(saved),
+        suffix: failed ? `. Не удалось скачать: ${failed}.` : '',
+        type: failed ? 'warning' : 'success',
+      });
     },
     async downloadAll() {
       if (this.downloadingAll) return;

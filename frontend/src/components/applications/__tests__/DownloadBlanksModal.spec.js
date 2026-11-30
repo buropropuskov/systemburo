@@ -153,6 +153,36 @@ describe('DownloadBlanksModal - выбор вложений и скачиван�
     expect(saveBlobAs).toHaveBeenCalledWith(expect.any(Blob), expect.stringMatching(/^20260801-601.*\.zip$/));
   });
 
+  it('сохраняет каждый файл при совпадении имени и показывает фактический состав ZIP', async () => {
+    wrapper = await mountModal();
+    const first = new Blob(['first']);
+    const second = new Blob(['second']);
+    downloadBlank
+      .mockResolvedValueOnce({ blob: first, filename: 'Бланк.xlsx' })
+      .mockResolvedValueOnce({ blob: second, filename: 'бланк.xlsx' })
+      .mockRejectedValueOnce(new Error('Нет файла'));
+    wrapper.vm.selectedIds = [1, 2, 3];
+    await wrapper.vm.downloadSelected();
+
+    expect(zipFile.mock.calls).toEqual([['Бланк.xlsx', first], ['бланк (2).xlsx', second]]);
+    expect(useDeletionsStore().notify).toHaveBeenCalledWith(expect.objectContaining({
+      prefix: 'Файлов в архиве: ', bold: '2', suffix: '. Не удалось скачать: 1.', type: 'warning',
+    }));
+  });
+
+  it('сообщает об ошибке и не скачивает пустой архив', async () => {
+    wrapper = await mountModal();
+    downloadBlank.mockRejectedValue(new Error('Нет файла'));
+    wrapper.vm.selectedIds = [1, 2];
+    await wrapper.vm.downloadSelected();
+
+    expect(zipGenerate).not.toHaveBeenCalled();
+    expect(saveBlobAs).not.toHaveBeenCalled();
+    expect(useDeletionsStore().notify).toHaveBeenCalledWith(expect.objectContaining({
+      prefix: 'Не удалось подготовить архив: ', bold: 'Не удалось скачать ни одного бланка', type: 'error',
+    }));
+  });
+
   it('повторный запуск не создаёт второй архив до окончания первого', async () => {
     wrapper = await mountModal();
     wrapper.vm.selectedIds = [1, 2];
