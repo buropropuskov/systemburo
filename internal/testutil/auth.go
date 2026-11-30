@@ -29,7 +29,7 @@ func AuthHeader(token string) http.Header {
 	return h
 }
 
-// RegisterUser creates a user directly in DB.
+// RegisterUser creates a user directly in DB with the default role normally assigned by account creation.
 // type_id=6 (buropropuskov) дополнительно получает is_super_admin=true,
 // чтобы тесты-сценарии для супер-админа корректно работали с middleware
 // которое после #231 проверяет is_super_admin вместо type_id=6.
@@ -42,6 +42,12 @@ func RegisterUser(t *testing.T, e *echo.Echo, username, password string, typeID,
 		CompanyID:      intPtrOrZero(companyID),
 		TypeID:         typeID,
 		IsSuperAdmin:   typeID == 6,
+	}
+	if !user.IsSuperAdmin {
+		var baseRole models.Role
+		err := cachedDB.Where("code = ? AND is_system = ?", "user", true).First(&baseRole).Error
+		require.NoError(t, err, "failed to load the default test user role")
+		user.RoleID = &baseRole.ID
 	}
 	err := cachedDB.Create(&user).Error
 	require.NoError(t, err, "failed to seed user %s", username)
