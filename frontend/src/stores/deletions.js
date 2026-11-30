@@ -2,6 +2,7 @@ import { defineStore } from 'pinia';
 import { ref } from 'vue';
 import { apiRequest } from '@/api/client';
 import { useUiStore } from '@/stores/ui';
+import { normalizeToastErrorText } from '@/utils/toastErrorText';
 
 /**
  * Стек уведомлений об удалении с отменой (#186).
@@ -61,8 +62,10 @@ export const useDeletionsStore = defineStore('deletions', () => {
   function enqueue({ prefix = '', bold = '', suffix = '', onConfirm, onUndo, showUndo = true, duration, type = 'success', title }) {
     const id = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
     const ms = duration || deleteDuration.value;
-    const resolvedTitle = title === '' ? '' : title || DEFAULT_TITLES[type] || '';
-    items.value.push({ id, title: resolvedTitle, prefix, bold, suffix, progress: 100, showUndo, type });
+    const text = { prefix, bold, suffix, title };
+    const safeText = type === 'error' || type === 'warning' ? normalizeToastErrorText(text) : text;
+    const resolvedTitle = safeText.title === '' ? '' : safeText.title || DEFAULT_TITLES[type] || '';
+    items.value.push({ id, ...safeText, title: resolvedTitle, progress: 100, showUndo, type });
     callbacks.set(id, { onConfirm, onUndo });
     const step = 100 / (Math.max(ms, TICK_MS) / TICK_MS);
     const timer = setInterval(() => tick(id, step), TICK_MS);

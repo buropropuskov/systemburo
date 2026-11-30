@@ -131,5 +131,42 @@ describe('deletions store', () => {
       expect(store.items[0].title).toBe('');
       expect(store.items[1].title).toBe('Свой заголовок');
     });
+
+    it.each([
+      ['Unexpected token \'<\', "<html lang="ru">" is not valid JSON', 'Обновите страницу и проверьте результат.'],
+      ['{"error":"Не удалось выполнить запрос"}', 'Обновите страницу и проверьте результат.'],
+      ['Failed to fetch', 'Проверьте подключение к интернету.'],
+      ['Access denied', 'Повторите попытку позже.'],
+      [new SyntaxError('Unexpected token'), 'Повторите попытку позже.']
+    ])('заменяет техническое сообщение: %s', (message, detail) => {
+      const store = useDeletionsStore();
+      store.notify({ bold: message, type: 'error' });
+
+      expect(store.items[0]).toMatchObject({
+        title: 'Ошибка', prefix: 'Не удалось выполнить действие. ', bold: detail, suffix: ''
+      });
+    });
+
+    it('сохраняет название действия, если деталь ответа техническая', () => {
+      const store = useDeletionsStore();
+      store.notify({ prefix: 'Не удалось загрузить шаблон: ', bold: 'HTTP 502', type: 'error', title: 'Bad Gateway' });
+
+      expect(store.items[0]).toMatchObject({
+        title: 'Ошибка', prefix: 'Не удалось загрузить шаблон. ', bold: 'Повторите попытку позже.', suffix: ''
+      });
+    });
+
+    it('сохраняет полезный русский текст и имя файла', () => {
+      const store = useDeletionsStore();
+      store.notify({ prefix: 'Файл ', bold: 'passes.xlsx', suffix: ' уже приложен', type: 'warning' });
+      store.notify({ bold: 'Для отмены укажите причину.', type: 'error', title: '' });
+      store.notify({ bold: '#16', type: 'success', prefix: 'Обращение ', suffix: ' отправлено' });
+
+      expect(store.items[0]).toMatchObject({
+        title: 'Внимание', prefix: 'Файл ', bold: 'passes.xlsx', suffix: ' уже приложен'
+      });
+      expect(store.items[1]).toMatchObject({ title: '', bold: 'Для отмены укажите причину.' });
+      expect(store.items[2]).toMatchObject({ title: 'Успешно', bold: '#16' });
+    });
   });
 });
