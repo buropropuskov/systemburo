@@ -6,12 +6,19 @@
     <button
       class="header__burger"
       aria-label="Открыть меню"
+      :aria-description="menuUnreadCount ? `Непрочитанных: ${menuUnreadCount}` : undefined"
       type="button"
       @click="toggleMobileNav"
     >
       <span />
       <span />
       <span />
+      <b
+        v-if="menuUnreadCount > 0"
+        aria-hidden="true"
+        class="notifications__badge menu-unread-badge"
+        data-testid="menu-unread-badge"
+      >{{ unreadBadgeLabel(menuUnreadCount) }}</b>
     </button>
 
     <div
@@ -66,6 +73,7 @@
         role="button"
         tabindex="0"
         aria-label="Уведомления"
+        :aria-description="unreadCount ? `Непрочитанных: ${unreadCount}` : undefined"
         :aria-expanded="showNotifications"
         @click.stop="showNotifications = !showNotifications"
         @keydown.enter.self.prevent="showNotifications = !showNotifications"
@@ -78,7 +86,8 @@
         <span
           v-if="unreadCount > 0"
           class="notifications__badge"
-        >{{ unreadCount }}</span>
+          aria-hidden="true"
+        >{{ unreadBadgeLabel(unreadCount) }}</span>
         <UserNotifications
           :show="showNotifications"
           @update:unread-count="unreadCount = $event"
@@ -98,7 +107,7 @@
         Сообщить о проблеме
       </button>
       <div
-        v-if="can('header.create_application')"
+        v-if="can('page.new_application')"
         class="appl-btn__container"
       >
         <button
@@ -155,6 +164,7 @@ import { SkeletonLine } from '@/components/ui';
 import NavIcon from '@/components/icons/NavIcon.vue';
 import AppIcon from '@/components/icons/AppIcon.vue';
 import { serverNow, moscowHour, formatMoscowDateTime } from '@/utils/serverTime';
+import { unreadBadgeLabel } from '@/utils/entityCount';
 
 export default {
   name: 'TheHeader',
@@ -167,14 +177,16 @@ export default {
     NavIcon,
   },
   emits: ['refresh-feedback'],
+  props: {
+    menuUnreadCount: { type: Number, default: 0 },
+  },
   setup() {
     // uiStore нужен для сдвига приветствия, когда рельс скрыт (плавающая кнопка
     // возврата перекрывала бы заголовок). permissionsStore - гейт кнопок шапки:
-    // «Сообщить о проблеме» (header.report_problem) и «Подать заявку»
-    // (header.create_application, отдельно от nav «Новая заявка» = page.new_application).
+    // «Сообщить о проблеме» и «Подать заявку» (общее право с пунктом «Новая заявка»).
     const uiStore = useUiStore();
     const permissionsStore = usePermissionsStore();
-    return { uiStore, permissionsStore };
+    return { uiStore, permissionsStore, unreadBadgeLabel };
   },
   data() {
     return {
@@ -673,6 +685,7 @@ h3 {
 /* Burger-кнопка - только на мобильном. Оформлена как тайл свёрнутого навменю
    (белый бордюр-тайл с радиусом 12px, как .nav-item в рельсе) - B.2. */
 .header__burger {
+  position: relative;
   display: none;
   width: 44px;
   height: 44px;
@@ -687,6 +700,12 @@ h3 {
   flex-shrink: 0;
   border-radius: 12px;
   transition: background 0.2s, border-color 0.2s;
+}
+
+.menu-unread-badge {
+  background-color: var(--accent);
+  color: var(--accent-contrast);
+  border: 1px solid var(--surface);
 }
 
 @media (hover: hover) {

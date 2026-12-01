@@ -3,6 +3,7 @@ import { moscowParts, serverNow } from '@/utils/serverTime';
 const WEEKDAY_NAMES_RU = [
   'Воскресенье', 'Понедельник', 'Вторник', 'Среда', 'Четверг', 'Пятница', 'Суббота',
 ];
+const WEEKDAY_SHORT_RU = ['ВС', 'ПН', 'ВТ', 'СР', 'ЧТ', 'ПТ', 'СБ'];
 
 /**
  * Форматирует ISO-момент в "дд.ММ.гггг ЧЧ:мм" ПО МОСКВЕ. Пустое/невалидное
@@ -54,12 +55,13 @@ export function formatMomentDate(value) {
  * @param {string|Date|null|undefined} value
  * @returns {string} 'Среда' или '' для пустого/невалидного значения
  */
-export function weekdayName(value) {
+export function weekdayName(value, { short = false } = {}) {
   if (!value) return '';
   const d = new Date(value);
   if (Number.isNaN(d.getTime())) return '';
   const m = moscowParts(d);
-  return WEEKDAY_NAMES_RU[new Date(Date.UTC(m.year, m.month - 1, m.day)).getUTCDay()];
+  const names = short ? WEEKDAY_SHORT_RU : WEEKDAY_NAMES_RU;
+  return names[new Date(Date.UTC(m.year, m.month - 1, m.day)).getUTCDay()];
 }
 
 /**

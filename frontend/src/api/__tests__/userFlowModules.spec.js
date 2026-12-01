@@ -23,10 +23,11 @@ describe('user flow graph preserves deferred route boundaries', () => {
     expect(userFlowImports(source)).toContain('./Special.vue');
     expect(userFlowImports(source)).toContain('./Dynamic.vue');
   });
-  it('continues scanning route metadata and ungated application screens in the actual graph', () => {
+  it('scans route metadata and ungated screens while excluding the guarded submission form', () => {
     const modules = userFlowModules().map(file => path.relative(SRC_ROOT, file).split(path.sep).join('/'));
     expect(modules).toContain('routes/admin.js');
-    expect(modules).toContain('components/CreateApplication/CreateApplication.vue');
+    expect(modules).toContain('views/NewsAndReview.vue');
+    expect(modules).not.toContain('components/CreateApplication/CreateApplication.vue');
     expect(modules).toContain('components/onboarding/stepApplicability.js');
     expect(modules).not.toContain('views/RequestsView.vue');
   });

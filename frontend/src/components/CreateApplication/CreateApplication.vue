@@ -31,10 +31,8 @@
         @attachment-renamed="handleAttachmentRenamed"
       />
 
-      <!-- На телефоне заголовок вложения стоит между селектором и формой: в шапке
-           он висел рядом с названием страницы и терялся. При скролле формы
-           заголовок закрепляется под шапкой приложения (sticky), чтобы было видно,
-           какое вложение заполняешь. -->
+      <!-- На телефоне заголовок повторяется под шапкой только после прокрутки
+           селектора, чтобы было видно, какое вложение заполняешь. -->
       <div
         ref="blankSentinel"
         class="create__blank-sentinel"
@@ -3359,22 +3357,6 @@ export default {
         padding-bottom: 15px;
     }
 
-    .create__header-top {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 16px;
-    }
-
-    /* Заголовок + "Получатели:" в одной строке слева (#884). */
-    .create__header-left {
-        display: flex;
-        align-items: center;
-        gap: 20px;
-        flex-wrap: wrap;
-        min-width: 0;
-    }
-
     .create__container {
         display: flex;
         gap: 15px;
@@ -3473,21 +3455,7 @@ export default {
         gap: 12px;
     }
 
-    .consent-checkbox { min-width: 0; font-size: 12px; }
-
-    .consent-checkbox :deep(input[type="checkbox"]) {
-        width: 14px;
-        height: 14px;
-        cursor: pointer;
-        flex-shrink: 0;
-    }
-
-    .consent-checkbox :deep(label) {
-        font-size: 12px;
-        color: var(--text);
-        cursor: pointer;
-        line-height: 1.2;
-    }
+    .consent-checkbox { min-width: 0; }
 
     .submit-button-container {
         position: relative;
@@ -3715,64 +3683,14 @@ export default {
             padding-bottom: 12px;
         }
 
-        .create__title {
-            font-size: 18px;
-        }
-
-        /* Заголовок страницы и пилюля с типом бланка рядом не помещаются: на 320
-           ряд распирало до 331-352px и браузер ужимал всю страницу. */
-        .create__header-top {
-            flex-direction: column;
-            align-items: flex-start;
-            gap: 8px;
-            /* min-width:auto у flex-элемента = ширина по содержимому: строка
-               получателей распирала шапку шире страницы. */
-            width: 100%;
-            min-width: 0;
-        }
-
-        /* В колонке align-items:flex-start даёт детям ширину по содержимому -
-           строка получателей тогда распирает страницу вместо того, чтобы ужаться. */
-        .create__header-left {
-            gap: 10px;
-            width: 100%;
-        }
-
-        h4 {
-            font-size: 15px;
-            padding: 4px 14px;
-            max-width: 100%;
-        }
-
-        .create__blank-title--header {
-            display: none;
-        }
-
-        /* Обёртка заголовка закрепляется под шапкой приложения при скролле формы:
-           в потоке подложки нет, а закрепившись (blankStuck) - полупрозрачная
-           поверхность темы с размытием и нижняя граница, чтобы отделиться от контента. */
+        /* Повторное название не занимает места и не сдвигает форму при прокрутке. */
         .create__blank-sticky {
             position: sticky;
             top: var(--mobile-header-height, 55px);
             z-index: 5;
             display: flex;
             justify-content: center;
-            /* Full-bleed подложка гасит padding .create (= --gutter). margin И padding
-               ОБА из --gutter, иначе на брейкпоинте где gutter меняется (768->12,
-               480->10) хардкод -12px вылезает за экран на 2px -> горизонтальное
-               переполнение -> Chrome ужимает страницу -> шапки уезжают на ~5px (#1282). */
-            margin: 0 calc(-1 * var(--gutter, 12px));
-            padding: 8px var(--gutter, 12px);
-            background: transparent;
-            border-bottom: 1px solid transparent;
-            transition: background-color 0.2s ease, border-color 0.2s ease;
-        }
-
-        .create__blank-sticky--stuck {
-            /* Поверхность темы, а не белый литерал: в тёмной теме закреплённая
-               плашка светилась белым поверх тёмной формы. */
-            background: var(--surface);
-            border-bottom-color: var(--border);
+            height: 0;
         }
 
 
@@ -3881,16 +3799,6 @@ export default {
 
         .consent-section {
             width: 100%;
-        }
-
-        .consent-checkbox :deep(input[type="checkbox"]) {
-            width: 20px;
-            height: 20px;
-        }
-
-        .consent-checkbox :deep(label) {
-            font-size: 13px;
-            line-height: 1.35;
         }
 
         .send-all-btn {

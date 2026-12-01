@@ -29,7 +29,7 @@ export async function downloadRequestLogs(params = {}) {
 
   const blob = await res.blob();
   const cd = res.headers.get('Content-Disposition') || '';
-  saveBlobAs(blob, parseContentDispositionFilename(cd, 'request-logs.xlsx'));
+  saveBlobAs(blob, parseContentDispositionFilename(cd, 'Журнал обращений.xlsx'));
 
   return {
     rows: Number(res.headers.get('X-Export-Rows') || 0),

@@ -162,7 +162,7 @@ describe('onboarding store', () => {
 
   describe('setIndex / reset', () => {
     it('setIndex меняет currentIndex', () => {
-      grant('header.report_problem', 'header.create_application');
+      grant('header.report_problem', 'page.new_application');
       const store = useOnboardingStore();
       store.start({ tour: 'user' });
       store.setIndex(2);
@@ -463,6 +463,7 @@ describe('onboarding store', () => {
     // These cases isolate leaf/action permissions. Entry-point denials are tested
     // separately in onboardingApplicability.spec; keep their pages available here.
     beforeEach(() => grant(...USER_PAGE_RIGHTS));
+    const deniedSteps = USER_REQUIRES_STEPS.filter((step) => !USER_PAGE_RIGHTS.includes(step.requires));
     it('без header.report_problem шага «Сообщить о проблеме» в туре нет', async () => {
       grant(...USER_TOUR_RIGHTS.filter((k) => k !== 'header.report_problem'));
       const store = useOnboardingStore();
@@ -475,26 +476,25 @@ describe('onboarding store', () => {
       expect(store.totalSteps).toBe(onboardingSteps.length - dropped);
     });
 
-    it('без прав на отдельные действия выброшены все requires-шаги', async () => {
+    it('без прав на отдельные действия выброшены связанные с ними шаги', async () => {
       const store = useOnboardingStore();
       await withOwnApplication(store);
       store.start({ tour: 'user' });
 
-      expect(USER_REQUIRES_STEPS.length).toBeGreaterThan(0);
-      expect(store.steps.some((s) => s.requires)).toBe(false);
-      expect(store.totalSteps).toBe(onboardingSteps.length - USER_REQUIRES_STEPS.length);
+      expect(deniedSteps.length).toBeGreaterThan(0);
+      expect(store.steps.some((s) => deniedSteps.includes(s))).toBe(false);
+      expect(store.totalSteps).toBe(onboardingSteps.length - deniedSteps.length);
     });
 
     it('выброшенный шаг не сдвигает индексацию оставшихся (нет дырки в счётчике)', async () => {
       const store = useOnboardingStore();
       await withOwnApplication(store);
       store.start({ tour: 'user' });
-      // Шаги идут подряд без пропусков: набор без прав - это ровно конфигурация с
-      // вырезанными requires-шагами, в том же порядке.
+      // Права разделов сохранены, поэтому пропускаются только шаги отдельных действий.
       expect(store.steps.map((s) => s.id))
-        .toEqual(onboardingSteps.filter((s) => !s.requires).map((s) => s.id));
+        .toEqual(onboardingSteps.filter((s) => !deniedSteps.includes(s)).map((s) => s.id));
       expect(store.steps.map((s) => s.id)).not.toContain('header-feedback');
-      expect(store.steps.map((s) => s.id)).not.toContain('header-submit');
+      expect(store.steps.map((s) => s.id)).toContain('header-submit');
     });
 
     // Счётчик поповера считает по той же store.steps (useOnboarding.buildProgressBlock:
@@ -516,7 +516,7 @@ describe('onboarding store', () => {
 
       // optional-шаги в счётчик не входят изначально, поэтому разницу дают только
       // обязательные из числа гейтящихся.
-      const countedDrop = USER_REQUIRES_STEPS.filter((s) => !s.optional).length;
+      const countedDrop = deniedSteps.filter((s) => !s.optional).length;
       expect(withoutRights).toBe(withRights - countedDrop);
     });
 

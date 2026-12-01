@@ -490,6 +490,7 @@ import { usePermissionsStore } from '@/stores/permissions';
 import { getModalActionPermission } from '@/constants/detailModalActions';
 import { useDeletionsStore } from '@/stores/deletions';
 import { downloadExcelSheet } from '@/utils/excelSheet';
+import { exportFilename } from '@/utils/reportDownload';
 import { checkVehicleBlacklist, createVehicleBlacklist } from '@/api/blacklist';
 import { listMarks } from '@/api/marks';
 import AppIcon from '@/components/icons/AppIcon.vue';
@@ -984,7 +985,6 @@ useEscapeClose(() => emit('close'), () => props.show, () => props.source === 'hi
             this.isExporting = true;
             try {
                 const stamp = formatMoscowDateTime();
-                const carNumberSafe = (this.vehicle?.plateNumber || this.vehicle?.car_number || 'auto').replace(/[^a-zA-Z0-9]/g, '_');
                 await downloadExcelSheet({
                     sheetName: 'Istoriya_viezdov',
                     header: ['Дата и время', 'Пользователь', 'Действие', 'Комментарий', 'Место'],
@@ -1001,7 +1001,7 @@ useEscapeClose(() => emit('close'), () => props.show, () => props.source === 'hi
                         ['Дата формирования:', stamp],
                     ],
                     outerBorder: true,
-                }, `Istoriya_viezdov_${carNumberSafe}_${stamp.replace(/[.: ]/g, '-')}.xlsx`);
+                }, exportFilename(['История проездов', this.vehicle?.plateNumber || this.vehicle?.car_number], stamp, 'xlsx'));
             } catch {
                 useDeletionsStore().notify({ bold: 'Ошибка при экспорте в Excel', type: 'error' });
             } finally {

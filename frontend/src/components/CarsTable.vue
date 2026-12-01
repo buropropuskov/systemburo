@@ -528,6 +528,7 @@ import { usePassageRevertStore } from '@/stores/passageRevert';
 import { canQuickRevertMark, lastMarkDirection, markPassage } from '@/utils/passageMarks';
 import { useDeletionsStore } from '@/stores/deletions';
 import { downloadExcelSheet } from '@/utils/excelSheet';
+import { exportFilename } from '@/utils/reportDownload';
 import { usePermissionsStore } from '@/stores/permissions';
 import eventStream from '@/services/eventStream';
 import { useOrientation } from '@/composables/useOrientation';
@@ -1647,7 +1648,7 @@ export default {
     },
 
     async exportToExcel() {
-      await this.buildCarsExcel(this.displayItems, 'Avtomobili');
+      await this.buildCarsExcel(this.displayItems, 'Автомобили');
     },
 
     // Экспорт только выделенных строк (#1194 S6) - reuse форматирования полного
@@ -1655,7 +1656,7 @@ export default {
     async exportSelectedToExcel() {
       const rows = this.displayItems.filter(item => this.selectedIds.includes(item.id));
       if (!rows.length) return;
-      await this.buildCarsExcel(rows, 'Avtomobili_vybrannye');
+      await this.buildCarsExcel(rows, 'Выбранные автомобили');
       useDeletionsStore().notify({ prefix: 'Выгружено строк: ', bold: String(rows.length) });
     },
 
@@ -1667,8 +1668,7 @@ export default {
     async buildCarsExcel(rows, filenamePrefix) {
       if (!rows.length) return;
 
-      // Штамп выгрузки московский и по серверным часам (#2298): файл уходит наружу,
-      // время в нём должно совпадать с временем отметок в таблице.
+      // Время в имени файла и в таблице берётся из одних серверных часов.
       const dateStr = formatMoscowDateTime();
       await downloadExcelSheet({
         sheetName: 'Avtomobili',
@@ -1695,7 +1695,7 @@ export default {
           ['Дата формирования:', dateStr],
         ],
         outerBorder: true,
-      }, `${filenamePrefix}_${dateStr.replace(/[.:,\s]/g, '-')}.xlsx`);
+      }, exportFilename([filenamePrefix], dateStr, 'xlsx'));
     },
   }
 };

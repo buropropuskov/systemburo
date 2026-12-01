@@ -10,6 +10,7 @@
 
 <script>
 import FilterTabs from '@/components/ui/FilterTabs.vue';
+import { canSeeCompanyRegistry } from '@/utils/registryPermissions';
 import { usePermissionsStore } from '@/stores/permissions';
 
 /**
@@ -89,7 +90,8 @@ export default {
   emits: ['update:modelValue'],
   computed: {
     tabs() {
-      const can = (key) => usePermissionsStore().hasPermission(`section.registry.${key}`);
+      const permissions = usePermissionsStore();
+      const can = (key) => permissions.hasPermission(`section.registry.${key}`);
       const label = LABELS[this.kind];
       const title = TITLES[this.kind];
       return [
@@ -103,7 +105,7 @@ export default {
           key: 'company',
           label: label.company,
           title: title.company,
-          visible: Boolean(this.ownership?.has_company) && can('company'),
+          visible: canSeeCompanyRegistry(permissions, this.kind, this.ownership?.has_company),
         },
         { key: 'user', label: label.user, title: title.user },
         {

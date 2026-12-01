@@ -450,7 +450,6 @@
       :visible="showExistingCarsModal"
       :already-added-vehicles="existingVehicles"
       :user-organization-id="userOrganizationId"
-      :user-company-id="userCompanyId"
       :initial-selected-cars="selectedExistingCars"
       :z-index="existingModalZIndex"
       @cars-selected="onExistingCarsSelected"
@@ -1874,28 +1873,6 @@ export default {
     text-overflow: ellipsis;
 }
 
-.completion__fields {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 20px;
-    align-items: flex-start;
-    margin-bottom: 15px;
-}
-
-.completion__number,
-.completion__mark {
-    flex: 1 1 220px;
-    min-width: 0;
-}
-
-.completion__number-header,
-.completion__mark-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding-bottom: 5px;
-}
-
 .number-fact,
 .mark-fact {
     display: flex;
@@ -1980,7 +1957,7 @@ export default {
 
 .mark__field {
     width: 100%;
-    height: 40px;
+    height: 44px;
     position: relative;
 }
 
@@ -2555,30 +2532,9 @@ export default {
 
     /* Поля и гриды перестраивались только с 480 - на 481-768 форма ещё жила
        десктопной сеткой. */
-    .completion__fields {
-        flex-direction: column;
-    }
-
     .unloading__grid {
         grid-template-columns: repeat(2, 1fr);
         max-width: 100%;
-    }
-
-    /* Поле госномера было фиксировано на 202px - ячейки под палец не попадали.
-       В колонке flex:1 ширину не задаёт, поэтому растягиваем сами блоки. */
-    .completion__number,
-    .completion__mark {
-        flex: none;
-        width: 100%;
-    }
-
-    /* Ячейки растянулись по ширине, а высота и шрифт остались десктопными -
-       поле выглядело приплюснутым. */
-    .number__field {
-        min-width: 0;
-        max-width: none;
-        width: 100%;
-        height: 52px;
     }
 
     .number__input {

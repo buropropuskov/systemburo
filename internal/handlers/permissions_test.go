@@ -26,7 +26,7 @@ func TestPermissions_GetMy_Empty(t *testing.T) {
 	defer cleanup()
 	testutil.CleanDB(t, db)
 	td := testutil.SeedTestData(t, db)
-	token := testutil.RegisterAndLogin(t, e, "permuser1", "password123", 1, td.OrgID, td.CompanyID)
+	token := testutil.RegisterAndLoginWithoutRole(t, e, "permuser1", "password123", td.OrgID, td.CompanyID)
 	h := testutil.AuthHeader(token)
 
 	rec := testutil.GET(t, e, "/permissions/my", h)

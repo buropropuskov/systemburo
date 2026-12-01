@@ -149,7 +149,7 @@
                   v-if="newApplicationsCount > 0"
                   class="icon-badge"
                 >
-                  {{ newApplicationsCount > 9 ? '9+' : newApplicationsCount }}
+                  {{ unreadBadgeLabel(newApplicationsCount) }}
                 </span>
               </span>
               <span class="nav-text">Центр заявок</span>
@@ -157,7 +157,7 @@
                 v-if="newApplicationsCount > 0"
                 class="notification-badge"
               >
-                {{ newApplicationsCount > 9 ? '9+' : newApplicationsCount }}
+                {{ unreadBadgeLabel(newApplicationsCount) }}
               </span>
             </button>
             <button
@@ -344,11 +344,11 @@
                     class="nav-icon"
                   />
                   <span
-                    v-if="newFeedbackCount > 0"
+                    v-if="newFeedbackCount > 0 && can('page.admin.feedback')"
                     class="icon-badge admin-icon-badge"
                     data-testid="nav-feedback-badge"
                   >
-                    {{ newFeedbackCount > 9 ? '9+' : newFeedbackCount }}
+                    {{ unreadBadgeLabel(newFeedbackCount) }}
                   </span>
                 </span>
                 <span class="nav-text">Администрирование</span>
@@ -542,7 +542,7 @@
                 class="admin-link__badge"
                 data-testid="admin-link-feedback-badge"
               >
-                {{ newFeedbackCount > 9 ? '9+' : newFeedbackCount }}
+                {{ unreadBadgeLabel(newFeedbackCount) }}
               </span>
             </button>
           </div>
@@ -613,6 +613,7 @@ import { usePermissionsStore } from '@/stores/permissions'
 import { ADMIN_GROUPS } from '@/constants/navSections';
 import { useOnboardingStore } from '@/stores/onboarding'
 import { playPreset } from '@/utils/notificationSound'
+import { pluralRu, unreadBadgeLabel } from '@/utils/entityCount'
 import eventStream from '@/services/eventStream'
 import { useNarrowScreen } from '@/composables/useNarrowScreen'
 import { DRAWER_MEDIA } from '@/constants/breakpoints'
@@ -635,11 +636,8 @@ const DRAWER_WIDTH = 280
 export default {
   name: 'NavMenu',
   components: { NavIcon, NavTableLinks, FeedbackModal, ThemeControls },
-  emits: ['logout'],
+  emits: ['logout', 'update:unread-count'],
   setup() {
-    // Сторы берём в setup для реактивности в шаблоне: authStore - гейт
-    // Администрирования, uiStore - состояния рельса (пин/hide, персист),
-    // permissionsStore - гейтинг пунктов/таблиц/админки по правам (#187, Фаза 2).
     const authStore = useAuthStore()
     const uiStore = useUiStore()
     const soundStore = useSoundStore()
@@ -750,9 +748,6 @@ export default {
       this.adminGroups.forEach((g) => g.items.forEach((i) => set.add(i.path)));
       return set;
     },
-    // Разделы Админки, доступные по правам (#187 Фаза 2): пункт остаётся, только
-    // если can(item.permission). super/admin проходят, обычный юзер - по гранту.
-    // Пустые группы отбрасываем. Поверх этого работают поиск и счётчик.
     permittedAdminGroups() {
       return this.adminGroups
         .map((g) => ({
@@ -764,6 +759,12 @@ export default {
     // Видимость пункта/секции «Администрирование»: хотя бы один доступный раздел.
     canSeeAdmin() {
       return this.permittedAdminGroups.length > 0;
+    },
+    menuUnreadCount() {
+      if (this.isBanned) return 0;
+      const applications = this.can('page.center') ? this.newApplicationsCount : 0;
+      const feedback = this.can('page.admin.feedback') ? this.newFeedbackCount : 0;
+      return applications + feedback;
     },
     // Клиентский фильтр доступных разделов по подстроке (поиск в колонке Админки).
     filteredAdminGroups() {
@@ -778,12 +779,7 @@ export default {
     },
     adminCountLabel() {
       const n = this.adminCount;
-      const mod10 = n % 10;
-      const mod100 = n % 100;
-      let word = 'разделов';
-      if (mod10 === 1 && mod100 !== 11) word = 'раздел';
-      else if (mod10 >= 2 && mod10 <= 4 && (mod100 < 10 || mod100 >= 20)) word = 'раздела';
-      return `${n} ${word}`;
+      return `${n} ${pluralRu(n, ['раздел', 'раздела', 'разделов'])}`;
     },
     // Таблицы под правами (#187 Фаза 2): по гранту table.<name>.view
     // (super/admin видят все). Поиск по таблицам живёт в окне сквозного поиска.
@@ -835,6 +831,9 @@ export default {
     },
   },
   watch: {
+    menuUnreadCount(count) {
+      this.$emit('update:unread-count', count);
+    },
     // Закрываем drawer при переходе по пункту меню; покинули раздел Админки
     // (клик «РАБОТА»/кабинет) - закрываем колонку.
     '$route'() {
@@ -903,6 +902,7 @@ export default {
     document.addEventListener('mousedown', this._docClickHandler);
   },
   beforeUnmount() {
+    this.$emit('update:unread-count', 0);
     document.body.classList.remove('auth-active');
     document.body.style.removeProperty('--nav-ml');
     this.stopApplicationsPolling();
@@ -922,8 +922,8 @@ export default {
     }
   },
   methods: {
-    // Гейтинг по правам (#187 Фаза 2). super -> всегда true, admin -> всё кроме
-    // denied, обычный -> по эффективному гранту. Реактивно: читает стор прав.
+    unreadBadgeLabel,
+    // Для всех пунктов меню применяем права из общего стора.
     can(key) {
       return this.permissionsStore.hasPermission(key);
     },

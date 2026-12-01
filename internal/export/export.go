@@ -119,8 +119,10 @@ func writeSheet(f *excelize.File, sheet string, t Table) error {
 		row++
 	}
 
-	styleHeader(f, sheet, headerRow, len(t.Headers))
-	adjustColWidths(f, sheet, t.Headers, t.Rows)
+	widths := adjustColWidths(f, sheet, t.Headers, t.Rows)
+	if err := formatXLSXTable(f, sheet, t, headerRow, widths); err != nil {
+		return err
+	}
 	return enableFilterAndFreeze(f, sheet, headerRow, len(t.Headers), len(t.Rows))
 }
 
@@ -173,38 +175,34 @@ const (
 // adjustColWidths подгоняет ширину каждого столбца под самое длинное значение (шапка или
 // ячейка) в пределах [minColWidth, maxColWidth]. Без этого excelize оставляет всем
 // дефолтные ~8.43 знака, и длинные значения (организация, места разгрузки) обрезаются.
-func adjustColWidths(f *excelize.File, sheet string, headers []string, rows [][]string) {
+func adjustColWidths(f *excelize.File, sheet string, headers []string, rows [][]string) []float64 {
 	cols := len(headers)
 	for _, r := range rows {
 		if len(r) > cols {
 			cols = len(r)
 		}
 	}
-	for i := 0; i < cols; i++ {
-		maxLen := 0
+	widths := make([]float64, cols)
+	for i := range widths {
+		w := minColWidth
 		if i < len(headers) {
-			maxLen = utf8.RuneCountInString(headers[i])
+			w = max(w, float64(utf8.RuneCountInString(headers[i]))*1.45+colWidthPad)
 		}
 		for _, r := range rows {
 			if i < len(r) {
-				if l := utf8.RuneCountInString(r[i]); l > maxLen {
-					maxLen = l
+				for _, line := range strings.Split(r[i], "\n") {
+					w = max(w, float64(utf8.RuneCountInString(line))*xlsxBodyCharRatio+colWidthPad)
 				}
 			}
 		}
-		w := float64(maxLen) + colWidthPad
-		if w < minColWidth {
-			w = minColWidth
-		}
-		if w > maxColWidth {
-			w = maxColWidth
-		}
+		widths[i] = min(w, maxColWidth)
 		name, err := excelize.ColumnNumberToName(i + 1)
 		if err != nil {
 			continue
 		}
-		_ = f.SetColWidth(sheet, name, name, w)
+		_ = f.SetColWidth(sheet, name, name, widths[i])
 	}
+	return widths
 }
 
 // setCell пишет значение в ячейку (col,row) 1-based. Координаты строятся здесь же и
@@ -216,21 +214,6 @@ func setCell(f *excelize.File, sheet string, col, row int, v string) {
 		return
 	}
 	_ = f.SetCellValue(sheet, cell, v)
-}
-
-// styleHeader делает шапку колонок жирной. Ошибка стиля не критична для выгрузки -
-// файл валиден и без неё, поэтому не всплывает наверх.
-func styleHeader(f *excelize.File, sheet string, headerRow, cols int) {
-	if cols == 0 {
-		return
-	}
-	style, err := f.NewStyle(&excelize.Style{Font: &excelize.Font{Bold: true}})
-	if err != nil {
-		return
-	}
-	first, _ := excelize.CoordinatesToCellName(1, headerRow)
-	last, _ := excelize.CoordinatesToCellName(cols, headerRow)
-	_ = f.SetCellStyle(sheet, first, last, style)
 }
 
 // ToPDF рендерит таблицу в PDF (A4 landscape) со встроенным кириллическим шрифтом.
@@ -252,6 +235,13 @@ func ToPDFMulti(tables []Table) ([]byte, error) {
 	pdf.AddUTF8FontFromBytes(pdfFontFamily, "", dejaVuSans)
 	pdf.SetMargins(10, 10, 10)
 	pdf.SetAutoPageBreak(true, 12)
+	pdf.AliasNbPages("")
+	pdf.SetFooterFunc(func() {
+		pdf.SetY(-9)
+		pdf.SetFont(pdfFontFamily, "", 8)
+		pdf.SetTextColor(82, 92, 108)
+		pdf.CellFormat(0, 4, fmt.Sprintf("%d / {nb}", pdf.PageNo()), "", 0, "R", false, 0, "")
+	})
 
 	for _, t := range tables {
 		pdf.AddPage()
@@ -270,69 +260,80 @@ func ToPDFMulti(tables []Table) ([]byte, error) {
 // writePDFSection рисует один раздел на уже открытой странице.
 func writePDFSection(pdf *fpdf.Fpdf, t Table) error {
 	pageW, _ := pdf.GetPageSize()
-	left, _, right, _ := pdf.GetMargins()
+	left, top, right, bottom := pdf.GetMargins()
 	usableW := pageW - left - right
 
+	pdf.SetTextColor(72, 79, 188)
+	pdf.SetFont(pdfFontFamily, "", 9)
+	pdf.CellFormat(usableW, 5, "БЮРО ПРОПУСКОВ", "", 1, "L", false, 0, "")
+	pdf.SetLineWidth(0.45)
+	pdf.SetDrawColor(72, 79, 188)
+	pdf.Line(left, pdf.GetY(), pageW-right, pdf.GetY())
+	pdf.Ln(3)
 	if t.Title != "" {
-		pdf.SetFont(pdfFontFamily, "", 14)
-		pdf.MultiCell(usableW, 7, t.Title, "", "L", false)
+		pdf.SetTextColor(27, 37, 64)
+		pdf.SetFont(pdfFontFamily, "", 21)
+		pdf.MultiCell(usableW, 9, t.Title, "", "L", false)
 	}
 	if t.Subtitle != "" {
+		pdf.SetTextColor(82, 92, 108)
 		pdf.SetFont(pdfFontFamily, "", 9)
 		pdf.MultiCell(usableW, 5, t.Subtitle, "", "L", false)
 	}
-	pdf.Ln(2)
+	if len(t.Headers) == 0 {
+		return nil
+	}
+	pdf.Ln(3)
 
-	if len(t.Headers) > 0 {
-		// Шрифт подбираем под таблицу: у справки из двенадцати колонок при 8 пунктах
-		// заголовки переносятся по слогам, а при 6 помещаются целиком. Мельче не
-		// уходим - дальше страдает читаемость, и лучше уже перенос.
-		fontSize := pdfFitFontSize(pdf, t, usableW)
+	fontSize := pdfFitFontSize(pdf, t, usableW)
+	pdf.SetFont(pdfFontFamily, "", fontSize)
+	widths := pdfColWidths(pdf, t, usableW)
+	header, headerLines := splitPDFRow(pdf, t.Headers, widths)
+	_, pageH := pdf.GetPageSize()
+	bottomY := pageH - bottom
+	drawHeader := func() {
 		pdf.SetFont(pdfFontFamily, "", fontSize)
-		widths := pdfColWidths(pdf, t, usableW)
-		const rowH = 6.0
-		_, pageH := pdf.GetPageSize()
-		_, _, _, bottomM := pdf.GetMargins()
-
-		// Шапку колонок повторяем на каждой странице - иначе на 2-й+ странице крупной
-		// таблицы (700-1500 строк) непонятно, что за колонки.
-		// Шапку тоже переносим, а не режем: «Иное разреш…» вместо «Иное разрешение»
-		// оставляет получателя гадать, что в колонке.
-		headerLines := pdfRowLines(pdf, t.Headers, widths)
-		drawHeader := func() {
-			pdf.SetFont(pdfFontFamily, "", fontSize)
-			pdf.SetFillColor(230, 230, 230)
-			drawPDFWrappedRow(pdf, t.Headers, widths, rowH, headerLines, true)
-		}
+		pdf.SetTextColor(27, 37, 64)
+		pdf.SetDrawColor(120, 132, 156)
+		pdf.SetFillColor(230, 232, 249)
+		pdf.SetLineWidth(0.28)
+		drawPDFWrappedRow(pdf, header, widths, 0, headerLines)
+	}
+	continueTable := func() {
+		pdf.AddPage()
+		pdf.SetFont(pdfFontFamily, "", 9)
+		pdf.SetTextColor(82, 92, 108)
+		label := truncateToWidth(pdf, "Бюро пропусков / "+t.Title, usableW-2)
+		pdf.CellFormat(usableW, pdfContinuationHeadingHeight, label, "", 1, "L", false, 0, "")
 		drawHeader()
-		for _, r := range t.Rows {
-			// Высота строки считается заранее: длинное значение переносится внутри
-			// ячейки, и такая строка занимает несколько линий. Без этого справка из
-			// двенадцати колонок резала ФИО и организацию многоточием - данные, ради
-			// которых её и составляют (#2356).
-			lines := pdfRowLines(pdf, r, widths)
-			h := rowH * float64(lines)
-			if pdf.GetY()+h > pageH-bottomM {
-				pdf.AddPage()
-				drawHeader()
+	}
+	drawHeader()
+	nextPageCapacity := pdfLinesAvailable(top+pdfContinuationHeadingHeight+pdfRowHeight(headerLines), bottomY)
+	for i, cells := range t.Rows {
+		wrapped, lines := splitPDFRow(pdf, cells, widths)
+		if available := pdfLinesAvailable(pdf.GetY(), bottomY); available == 0 || (lines > available && lines <= nextPageCapacity) {
+			continueTable()
+		}
+		for start := 0; start < lines; {
+			count := min(lines-start, pdfLinesAvailable(pdf.GetY(), bottomY))
+			if count == 0 {
+				return fmt.Errorf("шапка таблицы не оставляет места для строк PDF")
 			}
-			drawPDFWrappedRow(pdf, r, widths, rowH, lines, false)
+			pdf.SetDrawColor(168, 176, 192)
+			pdf.SetLineWidth(0.18)
+			if i%2 == 0 {
+				pdf.SetFillColor(255, 255, 255)
+			} else {
+				pdf.SetFillColor(248, 249, 252)
+			}
+			drawPDFWrappedRow(pdf, wrapped, widths, start, count)
+			start += count
+			if start < lines {
+				continueTable()
+			}
 		}
 	}
 	return nil
-}
-
-// drawPDFRow рисует одну строку таблицы фиксированной высоты; значения, не влезающие
-// в колонку, усекаются с многоточием. fill=true - заливка (для шапки).
-func drawPDFRow(pdf *fpdf.Fpdf, cells []string, widths []float64, rowH float64, fill bool) {
-	for i, c := range cells {
-		w := 0.0
-		if i < len(widths) {
-			w = widths[i]
-		}
-		pdf.CellFormat(w, rowH, truncateToWidth(pdf, c, w-2), "1", 0, "L", fill, 0, "")
-	}
-	pdf.Ln(rowH)
 }
 
 // pdfColWidths раздаёт ширину колонок по фактическому содержимому, а не поровну.
@@ -346,9 +347,11 @@ func drawPDFRow(pdf *fpdf.Fpdf, cells []string, widths []float64, rowH float64, 
 // суммы всё равно не хватает, лишнее срезается у самых широких - им многоточие
 // повредит меньше, чем дате или числу.
 func pdfColWidths(pdf *fpdf.Fpdf, t Table, usableW float64) []float64 {
-	const minW = 12.0
-
 	need := pdfContentWidths(pdf, t)
+	if len(need) == 0 {
+		return need
+	}
+	minW := min(12.0, usableW/float64(len(need)))
 
 	total := 0.0
 	for i := range need {
@@ -361,31 +364,40 @@ func pdfColWidths(pdf *fpdf.Fpdf, t Table, usableW float64) []float64 {
 		return need
 	}
 
-	// Влезает как есть - оставляем: тогда ничего не режется вовсе.
+	// Если места хватает, распределяем остаток, чтобы рамка совпадала с шириной страницы.
 	if total <= usableW {
+		for i, width := range need {
+			need[i] = width * usableW / total
+		}
 		return need
 	}
 
-	// Не влезает: сжимаем пропорционально, но не ниже минимума. Недостачу добираем с
-	// колонок, которые после сжатия остались шире минимума.
-	scale := usableW / total
+	// При сжатии сначала сохраняем место для коротких неделимых значений
+	// (номер, дата, статус). Длинный комментарий использует оставшуюся ширину.
 	out := make([]float64, len(need))
-	fixed := 0.0
-	flexible := 0.0
-	for i, w := range need {
-		if w*scale < minW {
-			out[i] = minW
-			fixed += minW
-			continue
+	maxFloor := min(34.0, usableW/float64(len(need)))
+	measureFloor := func(row []string) {
+		for i, cell := range row[:min(len(row), len(out))] {
+			for _, word := range strings.Fields(cell) {
+				out[i] = min(maxFloor, max(out[i], pdf.GetStringWidth(word)+3))
+			}
 		}
-		flexible += w
+	}
+	for i := range out {
+		out[i] = minW
+	}
+	measureFloor(t.Headers)
+	for _, row := range t.Rows {
+		measureFloor(row)
+	}
+	var used, flexible float64
+	for i, floor := range out {
+		used += floor
+		flexible += max(0, need[i]-floor)
 	}
 	if flexible > 0 {
-		rest := usableW - fixed
-		for i, w := range need {
-			if out[i] == 0 {
-				out[i] = w / flexible * rest
-			}
+		for i, floor := range out {
+			out[i] += max(0, need[i]-floor) / flexible * max(0, usableW-used)
 		}
 	}
 	return out
@@ -410,48 +422,6 @@ func truncateToWidth(pdf *fpdf.Fpdf, s string, maxW float64) string {
 	return ""
 }
 
-// pdfRowLines - сколько строк займёт самая высокая ячейка ряда.
-func pdfRowLines(pdf *fpdf.Fpdf, cells []string, widths []float64) int {
-	lines := 1
-	for i, c := range cells {
-		if i >= len(widths) {
-			break
-		}
-		if n := len(pdf.SplitText(c, widths[i]-2)); n > lines {
-			lines = n
-		}
-	}
-	return lines
-}
-
-// drawPDFWrappedRow рисует ряд, перенося длинные значения внутри ячейки.
-//
-// Рисуем ячейку за ячейкой, возвращая курсор в начало ряда: MultiCell сам сдвигает
-// курсор на следующую строку, и без возврата колонки уехали бы лесенкой.
-func drawPDFWrappedRow(pdf *fpdf.Fpdf, cells []string, widths []float64, rowH float64, lines int, fill bool) {
-	x, y := pdf.GetX(), pdf.GetY()
-	h := rowH * float64(lines)
-	for i, c := range cells {
-		if i >= len(widths) {
-			break
-		}
-		w := widths[i]
-		// Рамку рисуем на всю высоту ряда, текст - переносом внутри неё: иначе у
-		// короткого значения рамка была бы в одну строку, а у длинного в три.
-		style := "D"
-		if fill {
-			style = "FD"
-		}
-		pdf.Rect(x, y, w, h, style)
-		pdf.SetXY(x, y)
-		pdf.MultiCell(w, rowH, c, "", "L", false)
-		x += w
-		pdf.SetXY(x, y)
-	}
-	pdf.SetXY(pdf.GetX()-x+10, y+h)
-	pdf.SetX(10)
-}
-
 // pdfFitFontSize подбирает размер шрифта так, чтобы таблица уместилась по ширине.
 //
 // Начинаем с обычных 8 пунктов и спускаемся до 6: за этой границей текст становится
@@ -461,6 +431,9 @@ func pdfFitFontSize(pdf *fpdf.Fpdf, t Table, usableW float64) float64 {
 		maxSize = 8.0
 		minSize = 6.0
 	)
+	if len(t.Headers) <= 5 {
+		return maxSize
+	}
 	for size := maxSize; size > minSize; size -= 0.5 {
 		pdf.SetFont(pdfFontFamily, "", size)
 		if pdfNeededWidth(pdf, t) <= usableW {

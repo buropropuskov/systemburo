@@ -3,6 +3,7 @@ package handlers_test
 import (
 	"bytes"
 	"encoding/json"
+	"mime"
 	"net/http"
 	"testing"
 	"time"
@@ -84,7 +85,10 @@ func TestRequestLogsExport_XlsxWithHeaderAndCount(t *testing.T) {
 	require.Equal(t, http.StatusOK, rec.Code)
 
 	assert.Contains(t, rec.Header().Get("Content-Type"), "spreadsheetml.sheet")
-	assert.Contains(t, rec.Header().Get("Content-Disposition"), ".xlsx")
+	disposition, params, err := mime.ParseMediaType(rec.Header().Get("Content-Disposition"))
+	require.NoError(t, err)
+	assert.Equal(t, "attachment", disposition)
+	assert.Regexp(t, `^Журнал обращений_\d{2}\.\d{2}\.\d{4}\.xlsx$`, params["filename"])
 	assert.Equal(t, "false", rec.Header().Get("X-Export-Truncated"))
 
 	rows := exportedSheet(t, rec.Body.Bytes())

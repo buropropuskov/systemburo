@@ -12,7 +12,7 @@ const applicationActions = {
 /** Filter the learning set before navigation or DOM preparation begins. */
 export function isStepApplicable(step, context) {
   const can = context.can || (() => false);
-  const canCreate = can('page.new_application') || can('header.create_application');
+  const canCreate = can('page.new_application');
   const hasRegistryPage = can('page.cars') || can('page.employees');
   if (registryPages[step.route] && !can(registryPages[step.route])) return false;
   if (step.route === '/new-application' && !canCreate) return false;

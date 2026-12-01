@@ -554,7 +554,7 @@ export default {
         if (controller.signal.aborted) return;
         await downloadDirectoryHistory({
           sheetName: `Istoriya_${this.safeTableName}`,
-          filename: `Istoriya_tablitsy_${this.safeTableName}_${this.formattedCurrentDateTime.replace(/[.:,]/g, '-')}.xlsx`,
+          filenameParts: ['История таблицы', this.table.display_name || this.safeTableName],
           rows: rows.map(item => [
             this.formatDateTime(item.created_at),
             item.user_name || 'Система',

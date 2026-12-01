@@ -437,7 +437,7 @@ export default {
       try {
         await downloadDirectoryHistory({
           sheetName: `Istoriya_${this.safeName}`.slice(0, 31),
-          filename: `Istoriya_mesta_razgruzki_${this.safeName}_${this.formattedCurrentDateTime.replace(/[.:,]/g, '-')}.xlsx`,
+          filenameParts: ['История места разгрузки', this.unloadPlace.name || this.safeName],
           rows: this.filteredHistory.map(item => [
             this.formatDateTime(item.created_at),
             item.user_name || 'Система',

@@ -398,6 +398,7 @@ import LoaderSpinner from '@/components/ui/LoaderSpinner.vue';
 import { useOverlayClose } from '@/composables/useOverlayClose';
 import { useDeletionsStore } from '@/stores/deletions';
 import { downloadExcelSheet } from '@/utils/excelSheet';
+import { exportFilename } from '@/utils/reportDownload';
 import AppIcon from '@/components/icons/AppIcon.vue';
 import { formatMoscowDateTime } from '@/utils/serverTime';
 
@@ -856,7 +857,6 @@ export default {
 
     async exportHistory() {
       if (this.history.length === 0) return;
-
       this.isExporting = true;
       try {
         const stamp = formatMoscowDateTime();
@@ -875,7 +875,7 @@ export default {
             ['Отчёт сформировал:', this.currentUserName || 'Пользователь'],
             ['Дата формирования:', stamp],
           ],
-        }, `История_автомобиля_${this.car.car_number}_${stamp.replace(/[.: ]/g, '-')}.xlsx`);
+        }, exportFilename(['История автомобиля', this.car.car_number], stamp, 'xlsx'));
       } catch {
         useDeletionsStore().notify({ bold: 'Ошибка при экспорте в Excel', type: 'error' });
       } finally {

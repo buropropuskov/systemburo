@@ -386,30 +386,16 @@
     <!-- Уведомление субъекта об обработке его данных (ч. 3 ст. 18 152-ФЗ). Показывается
          и требуется по настройке полей вложения; у сотрудника, выбранного из реестра,
          человек уведомлён при заведении записи - там отметка не спрашивается. -->
-    <div
+    <ApplicationDataNotice
       v-if="fieldVisible('pd_consent') && selectedExistingEmployees.length === 0"
+      v-model="pdConsent"
       class="completion__consent"
-    >
-      <label class="consent-option">
-        <input
-          v-model="pdConsent"
-          type="checkbox"
-          data-testid="employee-pd-consent"
-        >
-        <span>
-          Работник уведомлён об <a
-            href="/data-processing"
-            target="_blank"
-            rel="noopener"
-            class="blue"
-            @click.stop
-          >обработке персональных данных</a><span
-            v-if="fieldRequired('pd_consent')"
-            class="required"
-          >*</span>
-        </span>
-      </label>
-    </div>
+      label="Работник уведомлён об обработке персональных данных"
+      test-id="employee-pd-consent"
+      :required="fieldRequired('pd_consent')"
+      :modal-z-index="existingModalZIndex"
+      load-current
+    />
 
     <ExistingEmployeesModal
       :visible="showExistingEmployeesModal"
@@ -443,11 +429,13 @@ import { buildSearchVariants, matchesSearch } from '@/utils/searchVariants'
 import { getCurrentInstance } from 'vue'
 import { getViewportZoom } from '@/utils/viewportScale'
 import AppIcon from '@/components/icons/AppIcon.vue'
+import ApplicationDataNotice from './ApplicationDataNotice.vue'
 
 export default {
     name: 'EmployeeForm',
     components: {
         AppIcon,
+        ApplicationDataNotice,
         DocumentAtPostCheckbox,
         ExistingEmployeesModal,
         TargetTablesGrid
@@ -1151,8 +1139,6 @@ export default {
                 ...employeeDocumentFields(employee, { toForm: true }),
                 passageTables: this.formatPassageTables(),
                 targetTables: [...this.selectedPassageTables],
-                // Полученное в реестре согласие переносим с записью; без даты его
-                // подтверждают заново в карточке справочника.
                 pdConsent: !!employee.pd_consent_at,
                 isExisting: true,
                 existingEmployeeId: employee.id
@@ -1651,20 +1637,6 @@ export default {
 
 .completion__consent {
     margin-top: 10px;
-}
-
-.consent-option {
-    display: flex;
-    align-items: flex-start;
-    gap: 8px;
-    font-size: 11px;
-    line-height: 1.3;
-    cursor: pointer;
-}
-
-.consent-option input[type="checkbox"] {
-    margin-top: 2px;
-    flex-shrink: 0;
 }
 
 .completion__fields {

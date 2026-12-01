@@ -203,6 +203,7 @@ import { ref } from 'vue';
 import { getApproverHistory } from '@/api/approvers';
 import { useDeletionsStore } from '@/stores/deletions';
 import { downloadExcelSheet } from '@/utils/excelSheet';
+import { exportFilename } from '@/utils/reportDownload';
 import { useOverlayClose } from '@/composables/useOverlayClose';
 import LoaderSpinner from './ui/LoaderSpinner.vue';
 import AppIcon from '@/components/icons/AppIcon.vue';
@@ -428,7 +429,7 @@ export default {
             ['Дата формирования:', this.formattedCurrentDateTime],
           ],
           outerBorder: true,
-        }, `Istoriya_prinimayushchih_${this.formattedCurrentDateTime.replace(/[.:,]/g, '-')}.xlsx`);
+        }, exportFilename(['История принимающих'], this.formattedCurrentDateTime, 'xlsx'));
       } catch {
         useDeletionsStore().notify({ prefix: 'Не удалось ', bold: 'выгрузить историю', type: 'error' });
       } finally {

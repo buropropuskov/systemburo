@@ -8,6 +8,17 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestTemplateDocumentRevisionFields(t *testing.T) {
+	require.True(t, IsValidFieldPath(blankSubmissionRevisionField))
+	require.True(t, IsValidFieldPath(blankEmployeeRevisionField))
+	mappings := []models.AttachmentTemplateMapping{
+		{CellRef: "A10", FieldPath: "employee.last_name", IsListField: true},
+		{CellRef: "B10", FieldPath: blankEmployeeRevisionField, IsListField: true},
+	}
+	require.Equal(t, []int{1, 2}, listMappingColumns(mappings))
+	require.Equal(t, []int{1}, listDataColumns(mappings))
+}
+
 // Одиночные дата и время в бланке идут в том же виде, что и диапазоны (#1454).
 // Раньше они отдавались сырыми: в бланке соседствовали "2026-07-15" и
 // "15.07.2026 - 17.07.2026", а время приезжало с секундами.

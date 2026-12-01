@@ -366,6 +366,7 @@ import { employeeDocumentFields } from '@/utils/employeeDocuments';
 import { apiRequest } from '@/api/client';
 import { useDeletionsStore } from '@/stores/deletions';
 import { downloadExcelSheet } from '@/utils/excelSheet';
+import { exportFilename } from '@/utils/reportDownload';
 import { listTrash, restoreItems, purgeItem, clearTrash } from '@/api/trash';
 import SearchComponent from '@/components/SearchComponent.vue';
 import { BaseDropdown, RegistrySortButton } from '@/components/ui';
@@ -793,7 +794,7 @@ export default {
             ['Отчёт сформировал:', this.currentUserDisplayName],
             ['Дата формирования:', this.formattedExportDateTime],
           ],
-        }, `korzina_${this.displayName}_${new Date().toISOString().slice(0, 10)}.xlsx`);
+        }, exportFilename(['Корзина', this.displayName], this.formattedCurrentDateTime, 'xlsx'));
       } catch {
         useDeletionsStore().notify({ prefix: 'Ошибка при экспорте', type: 'error' });
       } finally {

@@ -55,6 +55,8 @@
       </div>
     </template>
 
+    <h3 v-if="isTablet" class="tablet-attachment-title">Вложения заявки</h3>
+
     <!-- Якорь онбординга - на контейнере всех категорий: списки бланков живут
          внутри v-for, и одинаковый testid на каждом из них тур цеплял по
          первому - на бланке «Сотрудники» это была пустая категория «Автомобили».
@@ -64,9 +66,15 @@
       data-testid="ob-blank-list"
       :data-selected-type="selectedAttachment && selectedAttachment.attachment_type"
     >
+      <nav v-if="isTablet" class="tablet-categories" aria-label="Категории вложений">
+        <button v-for="category in uniqueCategories" :key="category" type="button"
+          class="tablet-category" :aria-pressed="pickedCategory === category" @click="pickedCategory = category">
+          <span>{{ category }}</span><span class="tablet-category__count">{{ getCategoryAttachments(category).length }}</span>
+        </button>
+      </nav>
       <div
         v-for="category in uniqueCategories"
-        v-show="!isNarrow || getCategoryAttachments(category).length > 0"
+        v-show="isTablet ? pickedCategory === category : !isNarrow || getCategoryAttachments(category).length > 0"
         :key="category"
         class="category"
       >
@@ -83,6 +91,7 @@
           tag="div"
           class="attachments-list"
         >
+          <p v-if="isTablet && !pickedCategoryAttachments.length" key="empty" class="tablet-attachment-empty">В этой категории пока нет вложений.</p>
           <div
             v-for="attachment in getCategoryAttachments(category)"
             :key="getAttachmentKey(attachment)"
@@ -109,7 +118,7 @@
               <!-- На телефоне Esc нет, а blur по тапу мимо ОТМЕНЯЕТ - сохранить
                    можно только явной галочкой (или Enter с клавиатуры). -->
               <button
-                v-if="isNarrow"
+                v-if="isNarrow || isTablet"
                 class="rename-confirm"
                 title="Сохранить имя"
                 @mousedown.prevent
@@ -131,7 +140,7 @@
                 /></svg>
               </button>
               <button
-                v-if="isNarrow"
+                v-if="isNarrow || isTablet"
                 class="rename-cancel"
                 title="Отменить"
                 @mousedown.prevent
@@ -234,6 +243,8 @@
 </template>
 
 <script>
+import { useNarrowScreen } from '@/composables/useNarrowScreen';
+import { TABLET_MAX } from '@/constants/breakpoints';
 import { apiRequest } from '@/api/client'
 import { getViewportZoom } from '@/utils/viewportScale'
 import { useOnboardingStore } from '@/stores/onboarding';
@@ -268,7 +279,8 @@ export default {
     setup() {
         // Онбординг-тур просит показать реальную форму, добавляя демо-вложение
         // нужного типа (см. watch onboardingStore.demoAttachmentType ниже).
-        return { onboardingStore: useOnboardingStore() };
+        const { isNarrow: isTabletWidth } = useNarrowScreen(TABLET_MAX);
+        return { onboardingStore: useOnboardingStore(), isTabletWidth };
     },
     data() {
         return {
@@ -319,27 +331,19 @@ export default {
             if (!this.pickedCategory) return [];
             return this.getCategoryAttachments(this.pickedCategory);
         },
-
-        pickedCategoryIsFull() {
-            if (!this.pickedCategory) return true;
-            return this.getCategoryAttachments(this.pickedCategory).length >= 10;
-        },
-
-        // Наименование ВЛОЖЕНИЯ, которое создаст кнопка («Автозаявка»), а не группы
-        // («АВТОЗАЯВКИ») - из него же addAttachment строит display_name «... №N».
-        pickedTemplateName() {
-            return this.templateNameFor(this.pickedCategory);
+        isTablet() {
+            return this.isTabletWidth && !this.isNarrow;
         }
     },
     watch: {
-        // На телефоне список показывает только выбранный тип: отметки на скрывшихся
-        // вложениях снимаем, иначе «Удалить выбранные» удалит то, чего не видно.
-        pickedCategory() {
-            if (!this.isNarrow || !this.selectedAttachments.length) return;
-            const visible = new Set(
-                this.pickedCategoryAttachments.map(a => this.getAttachmentKey(a))
-            );
-            this.selectedAttachments = this.selectedAttachments.filter(k => visible.has(k));
+        pickedCategory() { this.trimPickedSelection(); },
+        isTablet(active) {
+            if (!active) return;
+            this.pickedCategory = this.selectedAttachment?.title || this.pickedCategory;
+            this.trimPickedSelection();
+        },
+        selectedAttachment(attachment) {
+            if (this.isTablet && attachment?.title) this.pickedCategory = attachment.title;
         },
 
         // Первый тип встаёт выбранным сразу, чтобы кнопка добавления не была мёртвой.
@@ -422,6 +426,11 @@ export default {
         }
     },
     methods: {
+        trimPickedSelection() {
+            if ((!this.isTablet && !this.isNarrow) || !this.selectedAttachments.length) return;
+            const visible = new Set(this.pickedCategoryAttachments.map(a => this.getAttachmentKey(a)));
+            this.selectedAttachments = this.selectedAttachments.filter(key => visible.has(key));
+        },
         initNarrowWatcher() {
             if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
             // Матчер держим вне data: реактивность ему не нужна, а ключи с _ в data запрещены линтом.
@@ -624,7 +633,7 @@ export default {
             // На телефоне автофокус тут же выбрасывает клавиатуру на пол-экрана,
             // хотя пользователь мог открыть переименование, чтобы просто посмотреть
             // полное имя. На десктопе поведение прежнее.
-            if (this.isNarrow) return;
+            if (this.isNarrow || this.isTablet) return;
             this.$nextTick(() => {
                 const input = this.$el.querySelector('.attachment-name-input');
                 if (input) {
@@ -642,7 +651,7 @@ export default {
          * тап по галочке - commit и cancel от кнопок снимают таймер.
          */
         onRenameBlur(attachment) {
-            if (!this.isNarrow) {
+            if (!this.isNarrow && !this.isTablet) {
                 this.commitRename(attachment);
                 return;
             }

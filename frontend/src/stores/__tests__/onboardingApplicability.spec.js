@@ -74,7 +74,7 @@ describe('learning follows available entry points', () => {
     expect(store.totalSteps).toBe(store.steps.length);
   });
   it.each([['page.cars', '/carsview'], ['page.employees', '/employeesview']])('removes the complete %s chapter before DOM work', (permission, route) => {
-    allow('page.cars', 'page.employees', 'header.create_application',
+    allow('page.cars', 'page.employees', 'page.new_application',
       'entity.cars.read', 'entity.cars.write', 'entity.employees.read', 'entity.employees.write'); deny(permission);
     const store = userTour();
     expect(store.steps.some(step => step.route === route)).toBe(false);
@@ -83,20 +83,20 @@ describe('learning follows available entry points', () => {
     expect(store.totalSteps).toBe(store.steps.length);
   });
   it('keeps application record selection when both registry pages are hidden', () => {
-    allow('header.create_application'); deny('page.cars'); deny('page.employees');
+    allow('page.new_application'); deny('page.cars'); deny('page.employees');
     const ids = userTour().steps.map(step => step.id);
     expect(ids).toContain('createapp-car-existing'); expect(ids).toContain('createapp-people-existing');
     expect(ids).not.toContain('cars-table'); expect(ids).not.toContain('employees-table');
     expect(ids).not.toContain('nav-group-data'); expect(ids).not.toContain('cabinet-outro');
   });
-  it.each(['page.new_application', 'header.create_application'])('keeps form learning through the allowed %s path', permission => {
-    allow(permission); deny(permission === 'page.new_application' ? 'header.create_application' : 'page.new_application');
+  it('keeps the header and form steps under the same permission', () => {
+    allow('page.new_application');
     const store = userTour();
     expect(store.steps.some(step => step.route === '/new-application')).toBe(true);
-    expect(store.steps.some(step => step.id === 'header-submit')).toBe(permission === 'header.create_application');
+    expect(store.steps.some(step => step.id === 'header-submit')).toBe(true);
   });
-  it('removes every form step when neither entry point is available', () => {
-    deny('page.new_application'); deny('header.create_application');
+  it('removes every form step when application creation is unavailable', () => {
+    deny('page.new_application');
     const store = userTour();
     expect(store.steps.some(step => step.route === '/new-application')).toBe(false);
     expect(store.steps.some(step => step.id === 'header-submit')).toBe(false);

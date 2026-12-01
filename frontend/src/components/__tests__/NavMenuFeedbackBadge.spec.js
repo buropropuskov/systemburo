@@ -4,6 +4,7 @@ import { createPinia, setActivePinia } from 'pinia';
 import NavMenu from '../NavMenu.vue';
 import { useAuthStore } from '@/stores/auth';
 import { getFeedbackStats } from '@/api/feedback';
+import { getUnreadCount } from '@/api/applications';
 import { getMyPermissions } from '@/api/permissions';
 
 // Бейдж с числом непрочитанных обращений у пункта "Администрирование".
@@ -51,6 +52,7 @@ let wrapper;
 beforeEach(() => {
   setActivePinia(createPinia());
   vi.clearAllMocks();
+  getUnreadCount.mockResolvedValue({ count: 0 });
 });
 
 afterEach(() => {
@@ -58,6 +60,25 @@ afterEach(() => {
 });
 
 describe('NavMenu: бейдж новых обращений', () => {
+  it('передаёт сумму счётчиков доступных разделов, по одному разу на раздел', async () => {
+    useAuthStore.mockReturnValue({ isSuperAdmin: false });
+    setPermissions({ allow: ['page.center', 'page.admin.feedback'] });
+    getUnreadCount.mockResolvedValue({ count: 2, status_updates: 1 });
+    getFeedbackStats.mockResolvedValue({ unread: 4 });
+    wrapper = mountNav();
+    await flushPromises();
+    expect(wrapper.emitted('update:unread-count').at(-1)).toEqual([7]);
+    expect(getUnreadCount).toHaveBeenCalledTimes(1);
+    expect(getFeedbackStats).toHaveBeenCalledTimes(1);
+
+    delete wrapper.vm.permissionsStore.effective['page.admin.feedback'];
+    await flushPromises();
+    expect(wrapper.emitted('update:unread-count').at(-1)).toEqual([3]);
+    delete wrapper.vm.permissionsStore.effective['page.center'];
+    await flushPromises();
+    expect(wrapper.emitted('update:unread-count').at(-1)).toEqual([0]);
+  });
+
   it('администратор (не супер) с правом page.admin.feedback видит счётчик', async () => {
     // Регрессия: раньше гейт был isSuperAdmin и админ счётчик не видел.
     useAuthStore.mockReturnValue({ isSuperAdmin: false });
@@ -83,14 +104,14 @@ describe('NavMenu: бейдж новых обращений', () => {
     expect(wrapper.find(BADGE).text()).toBe('3');
   });
 
-  it('больше 9 непрочитанных показывает "9+"', async () => {
+  it.each([[14, '14'], [99, '99'], [100, '99+']])('для %s обращений бейдж показывает %s', async (unread, label) => {
     useAuthStore.mockReturnValue({ isSuperAdmin: false });
     setPermissions({ mode: 'admin' });
-    getFeedbackStats.mockResolvedValue({ unread: 15 });
+    getFeedbackStats.mockResolvedValue({ unread });
     wrapper = mountNav();
     await flushPromises();
 
-    expect(wrapper.find(BADGE).text()).toBe('9+');
+    expect(wrapper.find(BADGE).text()).toBe(label);
   });
 
   it('нет непрочитанных - бейджа нет', async () => {

@@ -331,7 +331,7 @@ export default {
     RefreshButton, BaseDropdown, FilterButton, FilterSheet,
   },
   setup() {
-    const { isNarrow } = useNarrowScreen();
+    const { isNarrow } = useNarrowScreen(1199);
     return { isNarrow };
   },
   data() {
@@ -461,6 +461,9 @@ export default {
 
 <style scoped>
 .pda {
+  box-sizing: border-box;
+  min-width: 0;
+  padding: 16px;
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -489,7 +492,7 @@ export default {
 
 .filters {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   gap: 8px;
 }
@@ -499,8 +502,13 @@ export default {
 }
 
 .filter-input {
-  min-width: 180px;
+  min-width: 0;
   flex: 0 1 200px;
+}
+
+.filters > button, .pda__denied {
+  flex: none;
+  white-space: nowrap;
 }
 
 .pda__denied {

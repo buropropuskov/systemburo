@@ -21,7 +21,7 @@ const MODALS = [
   'components/UnloadPlaces/UnloadPlaceHistoryModal.vue',
 ];
 
-const REQUIRED = ['sheetName:', 'filename:', 'rows:', 'author:', 'formedAt:'];
+const REQUIRED = ['sheetName:', 'filenameParts:', 'rows:', 'author:', 'formedAt:'];
 
 describe('истории справочников выгружаются общим пресетом (#2418)', () => {
   for (const file of MODALS) {

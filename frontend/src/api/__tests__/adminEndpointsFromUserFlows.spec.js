@@ -89,7 +89,8 @@ describe('вызовы закрытых правом методов с поль�
     expect(gatesForPath('/users/all')).toContain('page.admin.users');
     expect(gatesForPath('/applications/user')).toEqual([]);
     expect(modules.length).toBeGreaterThan(100);
-    expect(modules.some((f) => relative(f) === 'components/CreateApplication/CreateApplication.vue')).toBe(true);
+    expect(modules.some((f) => relative(f) === 'components/CreateApplication/CreateApplication.vue')).toBe(false);
+    expect(gatesForPath('/applications/submit-complete-application', 'POST')).toContain('page.new_application');
   });
 
   it('запрос с непрозрачным путём разобран руками', () => {

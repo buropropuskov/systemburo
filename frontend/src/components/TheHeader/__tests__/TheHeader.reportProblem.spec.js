@@ -13,8 +13,9 @@ vi.mock('@/stores/permissions', () => ({
 
 import TheHeader from '@/components/TheHeader/TheHeader.vue'
 
-function mountHeader() {
+function mountHeader(props = {}) {
   return mount(TheHeader, {
+    props,
     global: {
       mocks: {
         $bus: { on: vi.fn(), off: vi.fn(), emit: vi.fn() },
@@ -25,6 +26,37 @@ function mountHeader() {
     },
   })
 }
+
+it('показывает бейдж мобильного меню отдельно от колокольчика', async () => {
+  global.IntersectionObserver = class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  }
+  setActivePinia(createPinia())
+  const wrapper = mountHeader()
+  try {
+    const badge = () => wrapper.find('[data-testid="menu-unread-badge"]')
+    expect(badge().exists()).toBe(false)
+    await wrapper.setProps({ menuUnreadCount: 1 })
+    expect(badge().text()).toBe('1')
+    await wrapper.setProps({ menuUnreadCount: 14 })
+    expect(badge().text()).toBe('14')
+    await wrapper.setProps({ menuUnreadCount: 99 })
+    expect(badge().text()).toBe('99')
+    await wrapper.setProps({ menuUnreadCount: 100 })
+    expect(badge().text()).toBe('99+')
+    expect(wrapper.get('.header__burger').attributes('aria-description')).toBe('Непрочитанных: 100')
+    expect(wrapper.find('.user__notifications .notifications__badge').exists()).toBe(false)
+    await wrapper.setData({ unreadCount: 125 })
+    expect(wrapper.get('.user__notifications .notifications__badge').text()).toBe('99+')
+    expect(wrapper.get('.user__notifications').attributes('aria-description')).toBe('Непрочитанных: 125')
+    await wrapper.setProps({ menuUnreadCount: 0 })
+    expect(badge().exists()).toBe(false)
+  } finally {
+    wrapper.unmount()
+  }
+})
 
 describe('TheHeader — кнопка «Сообщить о проблеме» по праву', () => {
   let wrapper
@@ -56,7 +88,7 @@ describe('TheHeader — кнопка «Сообщить о проблеме» п
   })
 })
 
-describe('TheHeader — кнопка «Подать заявку» по праву header.create_application', () => {
+describe('TheHeader — кнопка «Подать заявку» по праву page.new_application', () => {
   let wrapper
   beforeEach(() => {
     setActivePinia(createPinia())
@@ -71,22 +103,22 @@ describe('TheHeader — кнопка «Подать заявку» по прав
 
   const submitBtn = (w) => w.find('[data-testid="header-button-submit-app"]')
 
-  it('скрыта без права header.create_application', async () => {
+  it('скрыта без права page.new_application', async () => {
     hasPermission.mockReturnValue(false)
     wrapper = mountHeader()
     await flushPromises()
     expect(submitBtn(wrapper).exists()).toBe(false)
   })
 
-  it('видна при наличии header.create_application', async () => {
-    hasPermission.mockImplementation((key) => key === 'header.create_application')
+  it('видна при наличии page.new_application', async () => {
+    hasPermission.mockImplementation((key) => key === 'page.new_application')
     wrapper = mountHeader()
     await flushPromises()
     expect(submitBtn(wrapper).exists()).toBe(true)
   })
 
-  it('отвязана от page.new_application: только nav-право кнопку не показывает', async () => {
-    hasPermission.mockImplementation((key) => key === 'page.new_application')
+  it('старое право кнопки не заменяет право на форму', async () => {
+    hasPermission.mockImplementation((key) => key === 'header.create_application')
     wrapper = mountHeader()
     await flushPromises()
     expect(submitBtn(wrapper).exists()).toBe(false)

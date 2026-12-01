@@ -501,7 +501,7 @@ export default {
       try {
         await downloadDirectoryHistory({
           sheetName: `Istoriya_${this.safeAttachmentName}`,
-          filename: `Istoriya_vlozheniya_${this.safeAttachmentName}_${this.formattedCurrentDateTime.replace(/[.:,]/g, '-')}.xlsx`,
+          filenameParts: ['История типа вложения', this.attachment.name || this.safeAttachmentName],
           rows: this.filteredHistory.map(item => [
             this.formatDateTime(item.created_at),
             item.actor_name || 'Система',

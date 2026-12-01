@@ -11,7 +11,7 @@ vi.mock('@/api/approvers', () => ({ getMyApprovalRole: vi.fn() }));
 vi.mock('@/api/applications', () => ({ getAccessibleAttachments: vi.fn(async () => ({ items: [{ id: 1 }], meta: { total: 1 } })),  getUserApplicationsPaginated: vi.fn(async () => ({ items: [], meta: { total: 0 } })) }));
 vi.mock('@/components/onboarding/demoBackend', () => ({ syncDemoBackend: vi.fn() }));
 
-const rights = ['page.cars', 'page.employees', 'page.new_application', 'header.create_application',
+const rights = ['page.cars', 'page.employees', 'page.new_application',
   'entity.cars.read', 'entity.cars.write', 'entity.employees.read', 'entity.employees.write'];
 function effective(keys = rights) { return Object.fromEntries(keys.map(key => [key, { value: 'allow' }])); }
 function fixture() {

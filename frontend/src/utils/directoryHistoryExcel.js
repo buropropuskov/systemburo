@@ -8,6 +8,7 @@
  * передаёт имя листа, имя файла и строки.
  */
 import { downloadExcelSheet } from '@/utils/excelSheet';
+import { exportFilename } from '@/utils/reportDownload';
 
 /** Колонки истории справочника - одинаковые у всех девяти разделов. */
 export const DIRECTORY_HISTORY_HEADER = [
@@ -25,7 +26,7 @@ export const DIRECTORY_HISTORY_WIDTHS = [22, 30, 30, 60, 22, 12];
 /**
  * Собирает и отдаёт файл истории справочника.
  *
- * @param {{sheetName: string, filename: string, rows: Array<Array<string|number>>, author: string, formedAt: string}} spec
+ * @param {{sheetName: string, filenameParts: string[], rows: Array<Array<string|number>>, author: string, formedAt: string}} spec
  * @returns {Promise<void>}
  */
 export async function downloadDirectoryHistory(spec) {
@@ -39,5 +40,5 @@ export async function downloadDirectoryHistory(spec) {
       ['Дата формирования:', spec.formedAt],
     ],
     outerBorder: true,
-  }, spec.filename);
+  }, exportFilename(spec.filenameParts, spec.formedAt, 'xlsx'));
 }

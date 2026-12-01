@@ -273,7 +273,9 @@ describe('useReportExport — выгрузка строк и период (#2332
     }, { title: 'Проведение работ' }, 'pdf');
 
     const doc = pdfMake.createPdf.mock.calls[0][0];
-    expect(doc.content[1].text).toBe('Период: 02.04.2026 - 21.06.2026');
+    expect(doc.content[2].columns[1].stack.map(item => item.text)).toEqual([
+      'Период отчёта', '02.04.2026 - 21.06.2026',
+    ]);
     clickSpy.mockRestore();
   });
 
@@ -293,7 +295,9 @@ describe('useReportExport — выгрузка строк и период (#2332
     }, { title: 'Машины по местам' }, 'pdf');
 
     const doc = pdfMake.createPdf.mock.calls[0][0];
-    expect(doc.content[1].text).toBe('Период: весь период');
+    expect(doc.content[2].columns[1].stack.map(item => item.text)).toEqual([
+      'Период отчёта', 'весь период',
+    ]);
     clickSpy.mockRestore();
   });
 

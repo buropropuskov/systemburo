@@ -35,7 +35,7 @@ const routes = [
     path: '/new-application',
     name: 'NewApplication',
     component: () => import('./components/CreateApplication/CreateApplication.vue'),
-    meta: { requiresAuth: true }
+    meta: { requiresAuth: true, permission: 'page.new_application' }
   },
   {
     path: '/data-processing',

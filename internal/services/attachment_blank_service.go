@@ -36,6 +36,8 @@ type BlankContext struct {
 	Items            []models.Item
 	Citizenships     map[int]string // citizenship_id → name
 	CustomValues     map[int]string // custom_field_id → value
+
+	documentRevisions blankDocumentRevisions
 	// Approvers - согласовавшие заявку в порядке согласования.
 	Approvers []Approver
 	// AttachmentUnloadPlaces - имена мест разгрузки вложения в порядке привязки. Для
@@ -209,6 +211,9 @@ func (s *attachmentBlankService) GenerateBlank(ctx context.Context, applicationI
 	// 2. Собрать контекст.
 	bctx, err := s.buildContext(ctx, applicationID, &att, opts.VisibleSourceIDs)
 	if err != nil {
+		return nil, "", err
+	}
+	if err := s.loadBlankDocumentRevisions(ctx, bctx, template.Mappings); err != nil {
 		return nil, "", err
 	}
 	if err := validateBlankEntityPeriods(bctx); err != nil {

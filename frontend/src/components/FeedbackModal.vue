@@ -38,6 +38,7 @@
             <button
               class="modal__close"
               aria-label="Закрыть"
+              :disabled="isSubmitting"
               @click="handleCloseClick"
             >
               <span class="close-icon">&times;</span>
@@ -292,6 +293,7 @@ export default {
     },
     
     handleCloseClick() {
+      if (this.isSubmitting) return;
       this.saveMessage();
       this.closeModal();
     },
@@ -364,7 +366,6 @@ export default {
         const authStore = useAuthStore();
         if (!authStore.token) {
           this.error = "Вы не авторизованы. Пожалуйста, войдите в систему.";
-          this.isSubmitting = false;
           return;
         }
         
@@ -384,12 +385,9 @@ export default {
           useDeletionsStore().notify({ prefix: 'Обращение ', bold: `#${feedbackId}`, suffix: ' отправлено', type: 'success' });
 
           this.shouldSaveOnClose = false;
-
-          setTimeout(() => {
-            this.clearSavedMessage();
-            this.closeModal();
-            this.$emit('submitted', trimmedMessage);
-          }, 5000);
+          this.clearSavedMessage();
+          this.closeModal();
+          this.$emit('submitted', trimmedMessage);
 
         } else {
           let errorMessage = "Ошибка при отправке сообщения";
@@ -402,13 +400,13 @@ export default {
           
           this.error = errorMessage;
           useDeletionsStore().notify({ bold: errorMessage, type: 'error' });
-          this.isSubmitting = false;
         }
       } catch (error) {
         console.error("Ошибка при отправке обратной связи:", error);
         const errorMsg = "Ошибка сети. Пожалуйста, проверьте подключение к интернету и попробуйте позже.";
         this.error = errorMsg;
         useDeletionsStore().notify({ prefix: 'Не удалось отправить: ', bold: 'ошибка сети', type: 'error' });
+      } finally {
         this.isSubmitting = false;
       }
     },

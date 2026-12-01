@@ -3,6 +3,7 @@ package handlers
 import (
 	"fmt"
 	"net/http"
+	"net/url"
 	"strconv"
 	"systemburo/internal/download"
 	"time"
@@ -90,9 +91,12 @@ func (h *RequestLogsHandler) Export(c *echo.Context) error {
 
 	h.recordExport(c, q, res)
 
-	name := fmt.Sprintf("request-logs-%s.xlsx", time.Now().Format("2006-01-02"))
+	now := time.Now().In(services.MoscowLocation())
+	name := "Журнал обращений_" + now.Format("02.01.2006") + ".xlsx"
+	fallback := "request-logs-" + now.Format("2006-01-02") + ".xlsx"
 	head := c.Response().Header()
-	head.Set(echo.HeaderContentDisposition, `attachment; filename="`+name+`"`)
+	head.Set(echo.HeaderContentDisposition,
+		`attachment; filename="`+fallback+`"; filename*=UTF-8''`+url.PathEscape(name))
 	// Числа охвата заголовками, а не в теле: тело -- поток байтов файла. Экран
 	// читает их, чтобы сказать, что выгрузка обрезана, и предложить сузить период.
 	head.Set("X-Export-Rows", strconv.Itoa(len(res.Rows)))

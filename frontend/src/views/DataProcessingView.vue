@@ -2,10 +2,10 @@
   <section class="data-processing">
     <header class="dp-header">
       <h1 class="dp-title">
-        Обработка персональных данных
+        {{ revisionTitle }}
       </h1>
       <button
-        v-if="meta"
+        v-if="!requestedRevision && meta"
         class="dp-button dp-button--primary"
         :disabled="downloading"
         @click="download"
@@ -36,8 +36,7 @@
       </div>
 
       <!-- Текст согласия важнее файла: он и есть та редакция, которую подтверждает
-           пользователь при входе (#1567). Рендер только через sanitizeHtml -
-           в system_settings HTML лежит сырым. -->
+           пользователь при входе (#1567). Перед отображением очищаем HTML. -->
       <article
         v-else-if="hasText"
         class="dp-text"
@@ -100,8 +99,10 @@ import {
   downloadDataProcessingDoc,
 } from '@/api/dataProcessing';
 import PdfDocumentViewer from '@/components/ui/PdfDocumentViewer.vue';
+import { getConsentGate } from '@/api/pdConsent';
 import { usePDConsentStore } from '@/stores/pdConsent';
-import { sanitizeHtml, stripHtml } from '@/utils/sanitize';
+import { formatDataProcessingHtml } from '@/utils/dataProcessingFormat';
+import { stripHtml } from '@/utils/sanitize';
 
 const consent = usePDConsentStore();
 const meta = ref(null);
@@ -110,6 +111,17 @@ const error = ref(null);
 const pdfUrl = ref(null);
 const pdfBlob = ref(null);
 const downloading = ref(false);
+const revisionText = ref('');
+// Фрагмент проверяет именно показанный документ, включая обновление текста без смены номера.
+// Браузер не отправляет фрагмент серверу. Текст всё равно читается из штатного API.
+const fragment = new URLSearchParams(window.location.hash.slice(1));
+const requestedRevision = fragment.has('revision') ? {
+  version: fragment.get('revision'),
+  hash: fragment.get('hash'),
+} : null;
+const revisionTitle = computed(() => /^[0-9]{1,10}$/.test(requestedRevision?.version ?? '')
+  ? `Обработка персональных данных · редакция № ${requestedRevision.version}`
+  : 'Обработка персональных данных');
 // Порог 768px: телефон рендерит PDF через pdf.js (нативный embed не работает),
 // десктоп/планшет оставляет <embed>. Реактивно - вью полноэкранная, ловим поворот/ресайз.
 const isMobile = ref(false);
@@ -121,8 +133,8 @@ const isPdf = computed(
 // Редактор на очищенном документе отдаёт "<p></p>": голый Boolean счёл бы это
 // текстом и показал пустой лист вместо файла. Считаем по видимому тексту -
 // той же меркой, что и серверный гейт (hasVisibleText).
-const hasText = computed(() => stripHtml(consent.html).length > 0);
-const safeHtml = computed(() => sanitizeHtml(consent.html));
+const safeHtml = computed(() => formatDataProcessingHtml(requestedRevision ? revisionText.value : consent.html));
+const hasText = computed(() => stripHtml(safeHtml.value).trim().length > 0);
 
 function revokePdf() {
   if (pdfUrl.value) {
@@ -135,6 +147,10 @@ function revokePdf() {
 async function load() {
   loading.value = true;
   error.value = null;
+  if (requestedRevision) {
+    await loadRequestedRevision();
+    return;
+  }
   revokePdf();
   // Сетевую ошибку стор глушит сам: текста просто не будет, и мы уйдём на файл.
   await consent.refresh();
@@ -154,6 +170,23 @@ async function load() {
     if (!hasText.value) {
       error.value = 'Не удалось загрузить документ. Попробуйте обновить страницу.';
     }
+  } finally {
+    loading.value = false;
+  }
+}
+
+async function loadRequestedRevision() {
+  revisionText.value = '';
+  try {
+    const current = await getConsentGate();
+    if (String(current?.version) === requestedRevision.version
+      && current?.hash && current.hash === requestedRevision.hash) {
+      revisionText.value = current.text;
+      if (hasText.value) return;
+    }
+    error.value = 'Эта редакция недоступна. Откройте документ заново из формы заявки.';
+  } catch {
+    error.value = 'Не удалось загрузить документ. Попробуйте ещё раз.';
   } finally {
     loading.value = false;
   }
@@ -260,8 +293,17 @@ onBeforeUnmount(() => {
 .dp-text :deep(h1),
 .dp-text :deep(h2),
 .dp-text :deep(h3) {
-  margin: 18px 0 10px;
+  margin: 20px 0 8px;
   line-height: 1.35;
+}
+
+.dp-text :deep(h2) {
+  font-size: 1.06em;
+  font-weight: 650;
+}
+
+.dp-text > :deep(:first-child) {
+  margin-block-start: 0;
 }
 
 .dp-text :deep(ul),

@@ -73,7 +73,7 @@ describe('выгрузка отчёта по проходам (#2418)', () => {
     expect(spec.rows[2][1]).toBe('Итого по посту');
     expect(spec.boldRows).toEqual([2]);
     expect(spec.info[0][0]).toBe('Отчёт сформировал:');
-    expect(filename).toMatch(/^Otchet_po_prohodam_.*\.xlsx$/);
+    expect(filename).toMatch(/^Отчёт по проходам_\d{2}\.\d{2}\.\d{4}_\d{2}-\d{2}-\d{2}\.xlsx$/);
     expect(notify).not.toHaveBeenCalled();
   });
 });

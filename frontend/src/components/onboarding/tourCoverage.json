@@ -209,10 +209,6 @@
       "tour": "user",
       "step": "header-feedback"
     },
-    "header.create_application": {
-      "tour": "user",
-      "step": "header-submit"
-    },
     "center.archive": {
       "tour": "accept",
       "step": "acc-center-archive"

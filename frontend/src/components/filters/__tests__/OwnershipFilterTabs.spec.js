@@ -45,9 +45,15 @@ describe('OwnershipFilterTabs', () => {
   });
 
   it('без организации вкладка организации не показывается даже с правом', () => {
-    seed(['section.registry.organization', 'section.registry.company']);
+    seed(['section.registry.organization', 'section.registry.company', 'entity.employees.read']);
     const wrapper = mountTabs({ ownership: { has_organization: false, has_company: true } });
     expect(keys(wrapper)).toEqual(['filter-tab-company', 'filter-tab-user']);
+  });
+
+  it('право на компанию без права чтения реестра не открывает вкладку', () => {
+    seed(['section.registry.company', 'entity.employees.read']);
+    expect(keys(mountTabs({ kind: 'cars' }))).toEqual(['filter-tab-user']);
+    expect(keys(mountTabs({ kind: 'employees' }))).toContain('filter-tab-company');
   });
 
   it('подписи зависят от реестра', () => {

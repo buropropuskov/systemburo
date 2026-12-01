@@ -467,7 +467,7 @@ func main() {
 	pushHandler := handlers.NewPushHandler(pushService)
 	requestLogsHandler := handlers.NewRequestLogsHandler(requestLogsService, auditRecorder)
 	employeesHistoryHandler := handlers.NewEmployeesHistoryHandler(employeesHistoryService, elementScopes, permissionResolver)
-	applicationHandler := handlers.NewApplicationHandler(applicationService, permissionResolver)
+	applicationHandler := handlers.NewApplicationHandler(applicationService, permissionResolver, accessDenialService)
 	// Типы файлов заявки: картинки и документы одним списком. Разделять их незачем -
 	// заявитель прикладывает и снимок, и pdf в одно поле.
 	applicationFileTypes := append(append([]string{}, cfg.UploadAllowedImageTypes...), cfg.UploadAllowedDocTypes...)

@@ -739,7 +739,7 @@ export default {
         const url = window.URL.createObjectURL(blob);
         const link = document.createElement('a');
         link.href = url;
-        link.download = `Soglasie_ne_podtverdili_red${this.pdcCollection.version}.xlsx`;
+        link.download = `Не подтвердили согласие_Редакция № ${this.pdcCollection.version}.xlsx`;
         document.body.appendChild(link);
         link.click();
         link.remove();

@@ -30,6 +30,7 @@ func BuiltinTemplateFields() []TemplateFieldGroup {
 			Fields: []TemplateField{
 				{Path: "application.application_number", Label: "Номер заявки"},
 				{Path: "application.sending_datetime", Label: "Дата подачи"},
+				{Path: blankSubmissionRevisionField, Label: "Редакция документа при подаче"},
 				{Path: "application.status", Label: "Статус"},
 				{Path: "application.confirmation", Label: "Состояние согласования"},
 				{Path: "application.message", Label: "Сообщение"},
@@ -121,6 +122,7 @@ func BuiltinTemplateFields() []TemplateFieldGroup {
 				{Path: "employee.first_name", Label: "Имя", IsList: true},
 				{Path: "employee.middle_name", Label: "Отчество", IsList: true},
 				{Path: "employee.full_name", Label: "ФИО полностью", IsList: true},
+				{Path: blankEmployeeRevisionField, Label: "Редакция документа", IsList: true},
 				{Path: "employee.position", Label: "Должность", IsList: true},
 				{Path: "employee.citizenship", Label: "Гражданство", IsList: true},
 				{Path: "employee.passport_series_number", Label: "Серия и номер паспорта", IsList: true},

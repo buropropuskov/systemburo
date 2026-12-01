@@ -1179,11 +1179,7 @@ export default {
             };
         },
 
-        /**
-         * Выбор из листа: лист закрывается сразу, окно назначения открывается
-         * поверх него (10006 против 10004), поэтому уходящий лист ничего не
-         * перекрывает и ждать конца его анимации не нужно.
-         */
+        // Окно назначения открывается поверх уходящего листа (10006 и 10004).
         chooseBulk(col) {
             this.bulkSheetOpen = false;
             this.openAssignAll(col);
@@ -1193,10 +1189,7 @@ export default {
             this.assign.open = false;
         },
 
-        /**
-         * Сохраняет выбор режимом replace: окно показывало полный набор, значит
-         * итог и есть желаемое состояние - так одно действие и добавляет, и снимает.
-         */
+        // Режим replace сохраняет полный набор, включая снятие привязок.
         async applyAssign(selectedIds) {
             if (!this.applicationId) return;
             const notify = useDeletionsStore().notify;
@@ -1218,12 +1211,16 @@ export default {
                 }
                 notify({
                     type: 'success',
-                    message: this.assign.kind === 'places' ? 'Места разгрузки обновлены' : 'Посты обновлены'
+                    prefix: this.assign.kind === 'places' ? 'Места разгрузки обновлены' : 'Посты обновлены'
                 });
                 this.assign.open = false;
                 this.$emit('assignments-changed');
             } catch (error) {
-                notify({ type: 'error', message: error.message || 'Не удалось сохранить' });
+                notify({
+                    type: 'error',
+                    title: this.assign.kind === 'places' ? 'Не удалось обновить места разгрузки' : 'Не удалось обновить посты',
+                    prefix: error?.message || 'Повторите попытку.'
+                });
             } finally {
                 this.assign.submitting = false;
             }
