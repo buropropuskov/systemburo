@@ -77,7 +77,7 @@ const STATUS_CLASS = {
  * @returns {string}
  */
 export function supplementStatusText(status) {
-  return STATUS_TEXT[status] || 'Неизвестно';
+  return Object.hasOwn(STATUS_TEXT, status) ? STATUS_TEXT[status] : 'Неизвестно';
 }
 
 /**

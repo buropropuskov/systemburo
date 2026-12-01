@@ -219,9 +219,9 @@
                         v-if="item.old_value && item.new_value && item.old_value !== item.new_value"
                         class="status-change"
                       >
-                        <span class="old-status">{{ item.old_value }}</span>
+                        <span class="old-status">{{ formatHistoryValue(item.action_type, item.old_value) }}</span>
                         <span class="arrow">→</span>
-                        <span class="new-status">{{ item.new_value }}</span>
+                        <span class="new-status">{{ formatHistoryValue(item.action_type, item.new_value) }}</span>
                       </div>
 
                       <!-- Комментарий (если есть) -->
@@ -269,7 +269,7 @@ import { defineAsyncComponent, ref } from 'vue';
 import { useSwipeDismiss } from '@/composables/useSwipeDismiss';
 import { useEscapeClose } from '@/composables/useEscapeClose';
 import { useOnboardingStore } from '@/stores/onboarding';
-import { ACTION_DOT_CLASS, ACTION_TEXT } from '@/utils/applicationHistoryActions';
+import { ACTION_DOT_CLASS, ACTION_TEXT, formatHistoryValue } from '@/utils/applicationHistoryActions';
 import { formatMoscow, formatMoscowDateTime } from '@/utils/serverTime';
 import { forwardActionText, forwardRecipientsText, forwardMaterialsText } from '@/utils/applicationForwardHistory';
 import ForwardHistoryDetails from './ForwardHistoryDetails.vue';
@@ -532,8 +532,8 @@ export default {
                         this.formatTime(item.created_at),
                         !item.user_id ? 'Система' : item.user_name,
                         this.getActionText(item),
-                        item.old_value || '',
-                        item.new_value || '',
+                        formatHistoryValue(item.action_type, item.old_value),
+                        formatHistoryValue(item.action_type, item.new_value),
                         item.comment || '',
                         item.metadata?.required_approval ? 'Да' : 'Нет',
                         item.metadata?.forwarded_by || '',
@@ -556,8 +556,10 @@ export default {
         },
 
         getActionClass(actionType) {
-            return ACTION_DOT_CLASS[actionType] || 'dot-default';
+            return Object.hasOwn(ACTION_DOT_CLASS, actionType) ? ACTION_DOT_CLASS[actionType] : 'dot-default';
         },
+
+        formatHistoryValue,
 
         getActionText(item) {
             // Для reject проверяем, было ли это отказом от принятия или отказом в согласовании
@@ -569,12 +571,6 @@ export default {
                 return 'Не согласовал(а) заявку';
             }
             
-            // Новый тип для просматривающих
-            if (item.action_type === 'assigned_viewer') {
-
-                return `Получил(-а) доступ к просмотру заявки`;
-            }
-
             // Сводка пересылки: вся заявка или конкретные вложения (#680)
             if (item.action_type === 'forwarded') {
                 return forwardActionText(item.metadata);
@@ -586,7 +582,9 @@ export default {
                 return subject ? `Начал(-а) обсуждение: ${subject}` : 'Начал(-а) обсуждение';
             }
 
-            let text = ACTION_TEXT[item.action_type] || item.action_type;
+            let text = Object.hasOwn(ACTION_TEXT, item.action_type)
+                ? ACTION_TEXT[item.action_type]
+                : 'Другое действие по заявке';
 
             // Номер раунда рядом с подписью (#1685): по одной заявке дополнений бывает
             // несколько, и без номера события разных раундов в ленте не различить.

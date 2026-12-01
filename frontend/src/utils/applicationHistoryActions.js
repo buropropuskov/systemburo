@@ -1,3 +1,5 @@
+import { supplementStatusText } from './supplementStatuses';
+
 /**
  * Словари действий в ленте истории заявки.
  *
@@ -7,9 +9,7 @@
  * принять, подпись пересылки, номер раунда дополнения) остались в компоненте - они
  * читают поля записи, а не просто сопоставляют ключ.
  *
- * Ключи обязаны совпадать со значениями AuditLog.Action на бэке
- * (internal/models/audit_log.go): неизвестный ключ ленту не роняет, но выводит
- * пользователю сырой action_type вместо подписи.
+ * Ключи совпадают с техническими кодами событий истории на сервере.
  */
 
 /** Класс цветной точки слева от записи. */
@@ -44,6 +44,10 @@ export const ACTION_DOT_CLASS = {
   dates_changed: 'dot-warning',
   blacklist_override_revoke: 'dot-warning',
   question_created: 'dot-info',
+  assignments_changed: 'dot-info',
+  file_delete: 'dot-warning',
+  anonymized: 'dot-system',
+  purged: 'dot-system',
   // Заметку бюро ведут принимающие; эти записи бэк отдаёт только им.
   bureau_note_created: 'dot-info',
   bureau_note_updated: 'dot-info',
@@ -79,8 +83,29 @@ export const ACTION_TEXT = {
   blacklist_override_revoke: 'Отменил(-а) подтверждение пропуска',
   element_removed: 'Убрал(-а) из заявки',
   dates_changed: 'Изменил(-а) срок заявки',
+  assignments_changed: 'Обновил(-а) состав заявки, посты или места разгрузки',
+  file_delete: 'Удалил(-а) файл заявки',
+  anonymized: 'Данные заявки обезличены',
+  purged: 'Заявка удалена из архива',
   // Текста заметки в ленте нет и не будет: журнал читают мониторинг и выгрузки.
-  bureau_note_created: 'Оставил(-а) заметку бюро',
-  bureau_note_updated: 'Изменил(-а) заметку бюро',
-  bureau_note_cleared: 'Снял(-а) заметку бюро',
+  bureau_note_created: 'Оставил(-а) заметку',
+  bureau_note_updated: 'Изменил(-а) заметку',
+  bureau_note_cleared: 'Снял(-а) заметку',
 };
+
+const CONFIRMATION_TEXT = {
+  pending: 'Согласование',
+  approved: 'Согласовано',
+  rejected: 'Не согласовано',
+};
+
+/** Форматирует системные статусы и сохраняет остальные значения истории. */
+export function formatHistoryValue(action, value) {
+  if (!value) return '';
+  if (!/^[a-z][a-z0-9_]*$/i.test(value)) return value;
+  if (action?.startsWith('supplement_')) return supplementStatusText(value);
+  if (action === 'confirmation_change') {
+    return Object.hasOwn(CONFIRMATION_TEXT, value) ? CONFIRMATION_TEXT[value] : 'Неизвестный статус';
+  }
+  return value;
+}

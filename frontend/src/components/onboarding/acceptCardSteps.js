@@ -229,7 +229,7 @@ export const acceptCardSteps = [
     optional: true,
     waitsData: true,
     scrollTo: 'center',
-    title: 'Заметка бюро',
+    title: 'Заметка',
     description:
       'Рабочая заметка принимающих заявки. В ней оставляют то, что пригодится следующему принимающему: «звонить перед въездом», «пропуск только с сопровождением». В бланк и выгрузки заметка не попадает.',
     reveal: { open: 'first-application' },

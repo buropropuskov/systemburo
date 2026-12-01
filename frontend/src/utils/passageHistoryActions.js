@@ -22,8 +22,10 @@ function commonActions(subject) {
     ...PASSAGE_CORRECTION_ACTIONS,
     create: `Подана заявка на ${subject === 'Автомобиль' ? 'автомобиль' : 'сотрудника'}`,
     update: 'Данные обновлены',
+    data_changed: 'Данные обновлены',
     dates_changed: 'Изменён срок действия',
     delete: `${subject} удалён`,
+    purge: `${subject} удалён безвозвратно`,
     activate: `${subject} введён в работу`,
     deactivate: `${subject} выведен из работы`,
     restore: `${subject} восстановлен`,
@@ -63,14 +65,24 @@ const DOCUMENT_FIELD_LABELS = {
   patent_number: 'Номер патента',
   other_permission: 'Иное разрешение на работы',
 };
+const HISTORY_FIELD_LABELS = {
+  ...DOCUMENT_FIELD_LABELS,
+  period: 'Срок действия',
+  unload_places: 'Места разгрузки',
+  number: 'Госномер',
+  mark: 'Марка',
+  organization_id: 'Организация',
+  company_id: 'Компания',
+  format_id: 'Формат госномера',
+  user_id: 'Владелец записи',
+};
 
 export function documentHistoryChangeText(item) {
   return Object.hasOwn(DOCUMENT_CHANGE_LABELS, item?.field_name) ? DOCUMENT_CHANGE_LABELS[item.field_name] : '';
 }
 
 /**
- * Подпись события. Правка поля показывается с именем поля, всё неизвестное - своим
- * кодом: молча пустая строка спрятала бы событие целиком.
+ * Подпись события для ленты и выгрузки.
  *
  * @param {{action_type: string, field_name?: string}} item запись истории
  * @param {Record<string, string>} actions словарь раздела
@@ -79,10 +91,14 @@ export function documentHistoryChangeText(item) {
 export function historyActionText(item, actions) {
   const documentChange = documentHistoryChangeText(item);
   if (documentChange) return documentChange;
-  if (item?.action_type === 'update' && item.field_name) {
-    return `Изменено поле "${item.field_name}"`;
+  const action = item?.action_type;
+  if ((action === 'update' || action === 'data_changed') && item.field_name) {
+    if (item.field_name === 'unload_places') return 'Изменены места разгрузки';
+    const field = historyFieldLabel(item.field_name, '');
+    if (field) return `Изменено поле «${field}»`;
   }
-  return actions[item?.action_type] || item?.action_type || '';
+  if (Object.hasOwn(actions, action)) return actions[action];
+  return action ? 'Другое действие' : '';
 }
 
 /** Table journals retain their existing delete/restore wording. */
@@ -92,8 +108,8 @@ export function tablePassageHistoryText(item, kind) {
 }
 
 /** Presentation only: stored values and audit records remain unchanged. */
-export function historyFieldLabel(field) {
-  return Object.hasOwn(DOCUMENT_FIELD_LABELS, field) ? DOCUMENT_FIELD_LABELS[field] : (field === 'period' ? 'Срок действия' : field);
+export function historyFieldLabel(field, fallback = field) {
+  return Object.hasOwn(HISTORY_FIELD_LABELS, field) ? HISTORY_FIELD_LABELS[field] : fallback;
 }
 export function historyValueText(item, value) {
   if (documentHistoryChangeText(item)) return '';
