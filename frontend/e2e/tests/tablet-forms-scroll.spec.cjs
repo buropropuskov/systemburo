@@ -47,11 +47,13 @@ test('tablet application: four attachment categories, full-width fields and long
     expect(Math.abs(boxes.fields - boxes.form)).toBeLessThan(3);
     await expect(page.locator('.create__blank-title--header')).toHaveCSS('white-space', 'nowrap');
     await expect.poll(() => page.locator('.create__header-top').evaluate(header => {
-      const bounds = selector => header.querySelector(selector).getBoundingClientRect();
+      const bounds = selector => header.querySelector(selector)?.getBoundingClientRect();
       const title = bounds('.create__title');
       const recipients = bounds('.recipients-row');
       const attachment = bounds('.create__blank-title--header');
-      const control = bounds('.recipients-chips .recipients-extra__btn');
+      const control = bounds('.recipients-chips .recipients-extra__btn')
+        || bounds('.recipients-chips > .recipient-chip:last-of-type');
+      if (!title || !recipients || !attachment || !control) return false;
       const center = box => box.top + box.height / 2;
       return title.right <= recipients.left && control.right <= attachment.left
         && Math.abs(center(title) - center(recipients)) < 2

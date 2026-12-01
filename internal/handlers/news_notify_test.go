@@ -24,7 +24,7 @@ func TestNews_Notify_PublishedNotifiesOthersNotAuthor(t *testing.T) {
 	td := testutil.SeedTestData(t, db)
 
 	authorToken := testutil.RegisterAdmin(t, e, td.OrgID, td.CompanyID)
-	otherToken := testutil.RegisterAndLogin(t, e, "newsnotify_other", "password123", 1, td.OrgID, td.CompanyID)
+	otherToken := testutil.RegisterAndLoginWithoutRole(t, e, "newsnotify_other", "password123", td.OrgID, td.CompanyID)
 	otherID := getUserID(t, db, "newsnotify_other")
 	ctx := context.Background()
 	resolver := services.NewPermissionResolver(db)

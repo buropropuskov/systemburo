@@ -33,7 +33,12 @@ func AuthHeader(token string) http.Header {
 // type_id=6 (buropropuskov) дополнительно получает is_super_admin=true,
 // чтобы тесты-сценарии для супер-админа корректно работали с middleware
 // которое после #231 проверяет is_super_admin вместо type_id=6.
-func RegisterUser(t *testing.T, e *echo.Echo, username, password string, typeID, orgID, companyID int) {
+func RegisterUser(t *testing.T, _ *echo.Echo, username, password string, typeID, orgID, companyID int) {
+	t.Helper()
+	registerTestUser(t, username, password, typeID, orgID, companyID, true)
+}
+
+func registerTestUser(t *testing.T, username, password string, typeID, orgID, companyID int, assignDefaultRole bool) {
 	t.Helper()
 	user := models.User{
 		Username:       username,
@@ -43,7 +48,7 @@ func RegisterUser(t *testing.T, e *echo.Echo, username, password string, typeID,
 		TypeID:         typeID,
 		IsSuperAdmin:   typeID == 6,
 	}
-	if !user.IsSuperAdmin {
+	if assignDefaultRole && !user.IsSuperAdmin {
 		var baseRole models.Role
 		err := cachedDB.Where("code = ? AND is_system = ?", "user", true).First(&baseRole).Error
 		require.NoError(t, err, "failed to load the default test user role")
@@ -79,6 +84,14 @@ func LoginUser(t *testing.T, e *echo.Echo, username, password string) (string, s
 func RegisterAndLogin(t *testing.T, e *echo.Echo, username, password string, typeID, orgID, companyID int) string {
 	t.Helper()
 	RegisterUser(t, e, username, password, typeID, orgID, companyID)
+	token, _ := LoginUser(t, e, username, password)
+	return token
+}
+
+// RegisterAndLoginWithoutRole is for tests that start with an account without any role grants.
+func RegisterAndLoginWithoutRole(t *testing.T, e *echo.Echo, username, password string, orgID, companyID int) string {
+	t.Helper()
+	registerTestUser(t, username, password, 1, orgID, companyID, false)
 	token, _ := LoginUser(t, e, username, password)
 	return token
 }
