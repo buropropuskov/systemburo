@@ -229,7 +229,7 @@
                       v-if="item.field_name"
                       class="field-name"
                     >
-                      Поле: {{ historyFieldLabel(item.field_name) }}
+                      Поле: {{ historyFieldLabel(item.field_name, 'Другое поле') }}
                     </div>
 
                     <div
@@ -495,6 +495,7 @@ export default {
         'entry': 'dot-entry',
         'exit': 'dot-exit',
         'update': 'dot-update',
+        'data_changed': 'dot-update',
         'delete': 'dot-delete',
         'activate': 'dot-activate',
         'deactivate': 'dot-deactivate',
@@ -559,7 +560,8 @@ export default {
           if (item.field_name) {
             const oldVal = this.formatValue(item.old_value);
             const newVal = this.formatValue(item.new_value);
-            return `Пользователь ${userName} изменил поле "${item.field_name}" с "${oldVal}" на "${newVal}"`;
+            const field = historyFieldLabel(item.field_name, 'Другое поле');
+            return `Пользователь ${userName} изменил поле «${field}» с «${oldVal}» на «${newVal}»`;
           }
           return `Пользователь ${userName} обновил данные автомобиля ${carNumber} ${carBrand}`;
         
@@ -623,7 +625,7 @@ export default {
       this.isExporting = true;
       try {
         await downloadExcelSheet({
-          sheetName: `Istoriya_${this.safeCarNumber}`,
+          sheetName: `История ${this.safeCarNumber}`,
           header: [
             'Дата и время', 'Пользователь', 'Действие', 'Комментарий', 'Тип действия',
             'Старое значение', 'Новое значение', 'Поле', 'ID записи', 'Номер', 'Марка',
@@ -634,10 +636,10 @@ export default {
             item.user_name || 'Система',
             this.getActionText(item),
             this.getActionComment(item),
-            item.action_type,
+            historyActionText({ action_type: item.action_type }, CAR_HISTORY_ACTIONS),
             historyValueText(item, item.old_value) || '',
             historyValueText(item, item.new_value) || '',
-            historyFieldLabel(item.field_name) || '',
+            item.field_name ? historyFieldLabel(item.field_name, 'Другое поле') : '',
             item.car_id,
             item.car_number || '',
             item.car_brand || '',

@@ -35,6 +35,12 @@
 }
 .create__blank-title--inline { display: none; }
 
+@media (width > 900px) {
+    .create__header-top {
+        grid-template-columns: minmax(0, max-content) minmax(200px, 1fr) fit-content(44%);
+    }
+}
+
 @media (max-width: 767.98px) {
     .create__header-top {
         grid-template-columns: minmax(0, 0.8fr) minmax(100px, 34%) minmax(0, 1.2fr);

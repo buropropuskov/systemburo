@@ -16,3 +16,11 @@
     position: relative;
     flex-shrink: 0;
 }
+
+@media (min-width: 1367px) and (hover: hover) {
+    /* Скрытые действия освобождают место для текста до наведения или фокуса. */
+    .attachment:not(:hover):not(:focus-within) > :is(.edit-btn, .delete-btn) {
+        position: absolute;
+        inset-inline-end: 8px;
+    }
+}
