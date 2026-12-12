@@ -21,7 +21,7 @@
 
 | Компонент | Версия | Лицензия | Правообладатель |
 |---|---|---|---|
-| `dompurify` | 3.4.17 | (MPL-2.0 OR Apache-2.0) | Dr.-Ing. Mario Heiderich, Cure53 |
+| `dompurify` | 3.5.1 | (MPL-2.0 OR Apache-2.0) | Dr.-Ing. Mario Heiderich, Cure53 |
 | `jszip` | 3.10.2 | (MIT OR GPL-3.0-or-later) | Copyright (c) 2009-2016 Stuart Knightley, David Duponchel, Franz Buchinger, António Afonso; Copyright (C) 2007 Free Software Foundation, Inc. <http://fsf.org/> |
 | `lightningcss` | 1.33.0 | MPL-2.0 | не указан в поставке пакета |
 | `fsevents` | 2.3.3 | не указана | не указан в поставке пакета |
@@ -147,7 +147,7 @@
 | `dayjs` | 1.11.19 | MIT | Copyright (c) 2018-present, iamkun |
 | `detect-libc` | 2.1.2 | Apache-2.0 | Copyright {yyyy} {name of copyright owner} |
 | `dfa` | 1.2.0 | MIT | Devon Govett |
-| `dompurify` | 3.4.17 | (MPL-2.0 OR Apache-2.0) | Dr.-Ing. Mario Heiderich, Cure53 |
+| `dompurify` | 3.5.1 | (MPL-2.0 OR Apache-2.0) | Dr.-Ing. Mario Heiderich, Cure53 |
 | `driver.js` | 1.10.2 | MIT | Copyright (c) Kamran Ahmed |
 | `duplexer2` | 0.1.4 | BSD-3-Clause | Copyright (c) 2013, Deoxxa Development |
 | `entities` | 7.0.1 | BSD-2-Clause | Copyright (c) Felix Böhm |
@@ -3042,7 +3042,7 @@ Apache License
 
 ### 7.64. (MPL-2.0 OR Apache-2.0)
 
-Компоненты: `dompurify` 3.4.17
+Компоненты: `dompurify` 3.5.1
 
 ```text
 ===== LICENSE =====

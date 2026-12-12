@@ -412,7 +412,7 @@ func (s *userService) GetAll(ctx context.Context, includeArchived bool) ([]model
 	result := make([]models.UserInfoResponse, 0)
 	q := s.db.WithContext(ctx).
 		Table("users u").
-		Select(`u.id, u.username, u.is_active, u.is_banned, u.is_super_admin, u.is_important,
+		Select(`u.id, u.username, u.is_active, u.is_banned, u.is_super_admin, u.is_admin, u.is_important,
 			o.name as organization, u.organization_id,
 			c.name as company, u.company_id,
 			u.type_id, ut.name as user_type, u.role_id,

@@ -255,6 +255,22 @@ describe('availableTours (что попадёт в меню)', () => {
 describe('pickAutostartTour', () => {
   const none = () => false;
 
+  it('доступ к двум разделам не делает администратора охранником', () => {
+    const permissions = ['page.available', 'page.admin'];
+    const admin = ctx({ permissions });
+    expect(availableTours(admin).map((t) => t.key)).toEqual(['user', 'guard', 'admin']);
+    expect(pickAutostartTour(admin, none).key).toBe('admin');
+    expect(pickAutostartTour(ctx({ permissions, security: true }), none).key).toBe('guard');
+  });
+
+  it.each([
+    [{ reviewer: true }, 'approve'],
+    [{ approver: true }, 'accept'],
+    [{ approver: true, reviewer: true }, 'accept'],
+  ])('сохраняет выбор тура центра заявок для %o', (roles, expected) => {
+    expect(pickAutostartTour(ctx({ ...roles, permissions: ['page.center'] }), none).key).toBe(expected);
+  });
+
   it('из нескольких доступных берёт приоритетный (охрана вперёд заявителя)', () => {
     expect(pickAutostartTour(ctx({ security: true }), none).key).toBe('guard');
   });

@@ -5,6 +5,7 @@ export function createContextReadiness({ auth, permissions, data, getContext }) 
   const identity = () => `${data.getGeneration()}:${auth.userId ?? auth.username ?? ''}`;
   // Only this actor-scoped resource rejects replies from a previous identity.
   const knownType = () => data.userTypeCode.value;
+  const pendingAdminType = () => !knownType() && permissions.hasPermission('page.admin');
   const result = (missing = []) => ({ status: missing.length ? 'blocked' : 'ready', missing });
   function prerequisites(key) {
     const missing = [];
@@ -42,7 +43,9 @@ export function createContextReadiness({ auth, permissions, data, getContext }) 
     await resolve(permissions.loaded ? [] : ['permissions']);
     if (owner !== identity()) return { status: 'stale' };
     if (!permissions.loaded) return result(['permissions']);
-    if (!permissions.hasPermission('page.available') && !knownType()) await resolve(['type']);
+    // Для выбора между администрированием и охраной нужен тип текущего
+    // пользователя. Если право уже есть, сбой запроса не закрывает ручной тур.
+    if (pendingAdminType() || (!permissions.hasPermission('page.available') && !knownType())) await resolve(['type']);
     if (owner !== identity()) return { status: 'stale' };
     if (!permissions.hasPermission('page.available') && !knownType()) return result(['type']);
     const priority = [...TOURS].sort((a, b) => a.autostartPriority - b.autostartPriority);
@@ -77,7 +80,7 @@ export function createContextReadiness({ auth, permissions, data, getContext }) 
     if (owner !== identity()) return { status: 'stale' };
     return status(key);
   }
-  return { ensureSelectionContext, prepareTour, status, knownType, identity,
+  return { ensureSelectionContext, prepareTour, status, knownType, pendingAdminType, identity,
     isReady: key => prerequisites(key).length === 0 };
 }
 

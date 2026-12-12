@@ -213,7 +213,7 @@ export const useOnboardingStore = defineStore('onboarding', () => {
    * @returns {object|null}
    */
   function pickAutostartTour() {
-    if (hasSeenAnyTour()) return null;
+    if (hasSeenAnyTour() || contextReady.pendingAdminType()) return null;
     return pickAutostartTourFrom(tourContext.value, (key) => hasCompleted(key));
   }
 

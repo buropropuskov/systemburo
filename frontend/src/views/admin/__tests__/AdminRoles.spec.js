@@ -19,7 +19,7 @@ vi.mock('@/stores/deletions', () => ({
 }));
 
 vi.mock('@/utils/dirtyTracker', () => ({
-  registerDirtyTracker: () => () => {},
+  registerDirtyTracker: vi.fn(() => () => {}),
   confirmIfAnyDirty: () => Promise.resolve(true),
 }));
 
@@ -28,6 +28,7 @@ vi.mock('@/composables/useOverlayClose', () => ({
 }));
 
 import AdminRoles from '../AdminRoles.vue';
+import { registerDirtyTracker } from '@/utils/dirtyTracker';
 import {
   listRoles,
   listPermissionGroups,
@@ -184,6 +185,82 @@ describe('AdminRoles master-detail', () => {
     expect(updateRole).toHaveBeenCalledWith(1, { name: 'Арендатор+', description: 'Права арендатора' });
     expect(setRoleDefaultGroups).not.toHaveBeenCalled();
     expect(setRolePermissions).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['  Новый текст  ', 'Новый текст'],
+    ['', null],
+    ['   ', null],
+  ])('после сохранения описания «%s» предупреждение снимается до новой правки', async (input, saved) => {
+    const wrapper = await mountReady();
+    await wrapper.vm.selectRole(ROLES[0]);
+    const [tracker] = registerDirtyTracker.mock.calls[0];
+    const field = wrapper.get('[data-testid="role-detail-description"]');
+    const save = wrapper.get('[data-testid="role-save"]');
+    await field.setValue(input);
+    expect(tracker.isDirty()).toBe(true);
+    listRoles.mockResolvedValueOnce([{ ...ROLES[0], description: saved }, ROLES[1]]);
+    await save.trigger('click');
+    await flushPromises();
+
+    expect(updateRole).toHaveBeenCalledWith(1, { name: ROLES[0].name, description: saved });
+    expect(tracker.isDirty()).toBe(false);
+    expect(tracker.getChanges()).toEqual([]);
+    expect(save.element.disabled).toBe(true);
+    await field.setValue('Следующий текст');
+    expect(tracker.isDirty()).toBe(true);
+    expect(tracker.getChanges()).toEqual([{ label: 'Описание', from: saved || '—', to: 'Следующий текст' }]);
+  });
+
+  it.each([
+    [{ message: 'Отказано' }, 'Отказано'],
+    [{ updated: false }, 'Не удалось сохранить'],
+    [null, 'Не удалось сохранить'],
+  ])('без подтверждения PUT (%j) сохраняет предупреждение и введённый текст', async (result, message) => {
+    const wrapper = await mountReady();
+    await wrapper.vm.selectRole(ROLES[0]);
+    wrapper.vm.selectedRole.description = 'Черновик';
+    updateRole.mockResolvedValueOnce(result);
+    const [tracker] = registerDirtyTracker.mock.calls[0];
+    await tracker.save();
+
+    expect(tracker.isDirty()).toBe(true);
+    expect(wrapper.vm.selectedRole.description).toBe('Черновик');
+    expect(wrapper.vm.detailError).toBe(message);
+    expect(notifyMock).not.toHaveBeenCalled();
+  });
+
+  it('запоздалый ответ подтверждает только отправленную редакцию', async () => {
+    const wrapper = await mountReady();
+    await wrapper.vm.selectRole(ROLES[0]);
+    wrapper.vm.selectedRole.description = 'Отправлено';
+    listRoles.mockResolvedValueOnce([{ ...ROLES[0], description: 'Отправлено' }, ROLES[1]]);
+    const [tracker] = registerDirtyTracker.mock.calls[0];
+    const pending = tracker.save();
+    wrapper.vm.selectedRole.description = 'Новая правка';
+    await pending;
+
+    expect(tracker.isDirty()).toBe(true);
+    expect(tracker.getChanges()).toEqual([{ label: 'Описание', from: 'Отправлено', to: 'Новая правка' }]);
+    expect(wrapper.vm.selectedRole.description).toBe('Новая правка');
+  });
+
+  it('после смены роли ответ PUT не подменяет снимок открытой карточки', async () => {
+    const wrapper = await mountReady();
+    await wrapper.vm.selectRole(ROLES[0]);
+    wrapper.vm.selectedRole.description = 'Отправлено';
+    let finish;
+    updateRole.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+    const pending = wrapper.vm.saveSelected();
+    await wrapper.vm.selectRole(ROLES[1]);
+    wrapper.vm.selectedRole.description = 'Черновик второй роли';
+    finish({ updated: true });
+    await pending;
+
+    expect(wrapper.vm.selectedRole.id).toBe(2);
+    expect(wrapper.vm.original).toEqual({ name: ROLES[1].name, description: '' });
+    expect(wrapper.vm.selectedRole.description).toBe('Черновик второй роли');
+    expect(wrapper.vm.isDirty).toBe(true);
   });
 
   it('handleSavePerms шлёт только изменённое: точечные права и группы раздельно', async () => {
