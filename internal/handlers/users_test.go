@@ -60,6 +60,59 @@ func TestUsers_GetAll(t *testing.T) {
 	assert.WithinDuration(t, seen, parsed, time.Second)
 }
 
+func TestUsers_GetAll_AdminFlags(t *testing.T) {
+	e, db, cleanup := testutil.SetupTestApp(t)
+	defer cleanup()
+	testutil.CleanDB(t, db)
+	td := testutil.SeedTestData(t, db)
+	h := testutil.AuthHeader(testutil.RegisterAdmin(t, e, td.OrgID, td.CompanyID))
+
+	// Список возвращает оба назначения независимо от итогового режима прав.
+	users := []struct {
+		login                string
+		admin, super, active bool
+	}{
+		{"listregular", false, false, true},
+		{"listadmin", true, false, true},
+		{"listsuper", false, true, true},
+		{"listboth", true, true, true},
+		{"listarchived", true, false, false},
+	}
+	for _, u := range users {
+		testutil.RegisterUser(t, e, u.login, "password123", 1, td.OrgID, td.CompanyID)
+		require.NoError(t, db.Model(&models.User{}).Where("username = ?", u.login).
+			Updates(map[string]any{
+				"is_admin": u.admin, "is_super_admin": u.super, "is_active": u.active,
+			}).Error)
+	}
+
+	for _, includeArchived := range []bool{false, true} {
+		path := "/users/all"
+		if includeArchived {
+			path += "?include_archived=true"
+		}
+		rec := testutil.GET(t, e, path, h)
+		require.Equal(t, http.StatusOK, rec.Code)
+		byLogin := make(map[string]map[string]any)
+		for _, row := range testutil.ParseSlice(t, rec) {
+			login, ok := row["username"].(string)
+			require.True(t, ok, "username должен быть строкой")
+			byLogin[login] = row
+		}
+		for _, u := range users {
+			if !u.active && !includeArchived {
+				assert.NotContains(t, byLogin, u.login)
+				continue
+			}
+			require.Contains(t, byLogin, u.login, "%s", path)
+			row := byLogin[u.login]
+			assert.Equal(t, u.admin, row["is_admin"], "%s %s", path, u.login)
+			assert.Equal(t, u.super, row["is_super_admin"], "%s %s", path, u.login)
+			assert.Equal(t, u.active, row["is_active"], "%s %s", path, u.login)
+		}
+	}
+}
+
 func TestUsers_GetAll_Unauthorized(t *testing.T) {
 	e, db, cleanup := testutil.SetupTestApp(t)
 	defer cleanup()

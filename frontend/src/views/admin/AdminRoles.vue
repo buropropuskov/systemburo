@@ -387,6 +387,10 @@ import {
 import RegistrySortButton from '@/components/ui/RegistrySortButton.vue';
 import { setBodyScrollLock, releaseBodyScrollLock } from '@/utils/bodyScrollLock';
 
+function roleDetails(role) {
+  return { name: role.name.trim(), description: (role.description || '').trim() };
+}
+
 export default {
   name: 'AdminRoles',
   components: { RegistrySortButton, AdminPageShell, SearchComponent, RefreshButton, ConfirmationModal, LoaderSpinner, RolePermissionsModal },
@@ -444,8 +448,8 @@ export default {
     isDetailsDirty() {
       const s = this.selectedRole;
       if (!s) return false;
-      return s.name.trim() !== this.original.name
-        || (s.description || '').trim() !== this.original.description;
+      const { name, description } = roleDetails(s);
+      return name !== this.original.name || description !== this.original.description;
     },
     isDirty() {
       return this.isMetaModalDirty || this.isDetailsDirty;
@@ -520,12 +524,12 @@ export default {
       }
     },
     syncSelectedFrom(fresh) {
-      this.selectedRole = { id: fresh.id, code: fresh.code, name: fresh.name, description: fresh.description || '' };
-      this.original = { name: fresh.name, description: fresh.description || '' };
+      this.original = roleDetails(fresh);
+      this.selectedRole = { id: fresh.id, code: fresh.code, ...this.original };
       this.currentGroupIds = (fresh.default_groups || []).map(g => g.id);
       this.currentDirectKeys = [...(fresh.direct_grants || [])];
     },
-    async refresh() {
+    async refresh({ syncDetails = true } = {}) {
       this.isLoading = true;
       try {
         const [roles, groups, catalog] = await Promise.all([
@@ -536,7 +540,7 @@ export default {
         this.roles = Array.isArray(roles) ? roles : [];
         this.allGroups = Array.isArray(groups) ? groups : [];
         this.catalog = Array.isArray(catalog) ? catalog : [];
-        if (this.selectedRole) {
+        if (syncDetails && this.selectedRole) {
           const fresh = this.roles.find(r => r.id === this.selectedRole.id);
           if (fresh && !this.isDetailsDirty) {
             this.syncSelectedFrom(fresh);
@@ -559,7 +563,7 @@ export default {
     async saveSelected() {
       if (!this.isDetailsDirty || this.isSaving) return;
       const s = this.selectedRole;
-      const name = s.name.trim();
+      const { name, description } = roleDetails(s);
       if (!name) {
         this.detailError = 'Введите название роли';
         return;
@@ -567,12 +571,14 @@ export default {
       this.isSaving = true;
       this.detailError = '';
       try {
-        const res = await updateRole(s.id, { name, description: (s.description || '').trim() || null });
-        if (res && res.message && res.updated === undefined) throw new Error(res.message);
+        const res = await updateRole(s.id, { name, description: description || null });
+        if (res?.updated !== true) throw new Error(res?.message || 'Не удалось сохранить');
+        // Подтверждена отправленная редакция. Пока шёл запрос, карточка могла измениться.
+        if (this.selectedRole === s) this.original = { name, description };
         useDeletionsStore().notify({ prefix: 'Изменения сохранены в ', bold: name });
-        await this.refresh();
+        await this.refresh({ syncDetails: false });
       } catch (e) {
-        this.detailError = e?.message || 'Не удалось сохранить';
+        if (this.selectedRole === s) this.detailError = e?.message || 'Не удалось сохранить';
       } finally {
         this.isSaving = false;
       }
