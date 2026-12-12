@@ -10,6 +10,11 @@ import (
 	"systemburo/internal/models"
 )
 
+const (
+	missingSubmissionRevision = "Редакция ПД при подаче не зафиксирована"
+	submissionRevisionPrefix  = "Редакция ПД при подаче: "
+)
+
 // resolveValue возвращает строковое значение поля по field_path для конкретной
 // строки списка (rowIdx). Для не-list полей rowIdx игнорируется.
 //
@@ -73,9 +78,9 @@ func resolveApplication(bctx *BlankContext, path string) string {
 		return derefStr(app.ApplicationNumber)
 	case blankSubmissionRevisionField:
 		if bctx.documentRevisions.submission == "" {
-			return "Редакция ПД при подаче не зафиксирована"
+			return missingSubmissionRevision
 		}
-		return "Редакция ПД при подаче: " + bctx.documentRevisions.submission
+		return submissionRevisionPrefix + bctx.documentRevisions.submission
 	case "application.sending_datetime":
 		if app.SendingDatetime == nil {
 			return ""

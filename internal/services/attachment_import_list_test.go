@@ -112,3 +112,33 @@ func TestImportListShiftedSection(t *testing.T) {
 	require.Len(t, list, 2)
 	require.Equal(t, 4, list[1].number)
 }
+
+func TestImportListPrintedRows(t *testing.T) {
+	tpl := &models.AttachmentTemplate{
+		ListStartRow: 2, ListEndRow: 3,
+		Mappings: []models.AttachmentTemplateMapping{
+			{CellRef: "B2", FieldPath: "item.name", IsListField: true},
+			{CellRef: "C2", FieldPath: "item.count", IsListField: true},
+			{CellRef: "B4", FieldPath: blankSubmissionRevisionField},
+		},
+	}
+	header := []string{"№", "Груз", "Количество"}
+	original := [][]string{header, nil, nil, nil, nil, {"Согласовано"}}
+	for _, label := range []string{"Редакция ПД при подаче: № 22", "Редакция ПД при подаче не зафиксирована"} {
+		rows := [][]string{header, {"1", "Ящик", "2"}, nil, {"", label}, nil, {"Согласовано"}}
+		list, err := selectImportList(rows, original, tpl, "items")
+		require.NoError(t, err)
+		require.Len(t, list, 1)
+		// Печатная шапка и продолжение сдвинули редакцию вместе с подписью.
+		rows = [][]string{header, {"1", "Ящик", "2"}, header, {"2", "Груз", "1"}, {"", label}, nil, {"Согласовано"}}
+		list, err = selectImportList(rows, original, tpl, "items")
+		require.NoError(t, err)
+		require.Len(t, list, 2)
+		require.Equal(t, 4, list[1].number)
+		// На месте служебного поля пользователь может вписать настоящий груз.
+		rows[4] = []string{"", "Редакция каталога"}
+		list, err = selectImportList(rows, original, tpl, "items")
+		require.NoError(t, err)
+		require.Len(t, list, 3)
+	}
+}

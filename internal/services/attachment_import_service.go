@@ -326,6 +326,7 @@ func listDataColumns(mappings []models.AttachmentTemplateMapping) []int {
 // принимал за участника оформительскую строку бланка.
 var nonDataFieldSuffixes = []string{
 	".row_number",
+	".unload_place",
 	".unload_places",
 	".passage_tables",
 	".target_tables",
