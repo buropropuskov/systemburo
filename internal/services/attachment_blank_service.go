@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"systemburo/internal/apperr"
 	"systemburo/internal/models"
@@ -202,7 +203,7 @@ func (s *attachmentBlankService) GenerateBlank(ctx context.Context, applicationI
 
 	var template models.AttachmentTemplate
 	if err := s.db.WithContext(ctx).
-		Preload("Mappings").
+		Preload("Mappings", orderTemplateMappings).
 		Where("unique_attachment_id = ? AND is_active = ?", *att.UniqueAttachmentID, true).
 		First(&template).Error; err != nil {
 		return nil, "", echo.NewHTTPError(http.StatusNotFound, "Шаблон бланка не настроен")
@@ -230,18 +231,37 @@ func (s *attachmentBlankService) GenerateBlank(ctx context.Context, applicationI
 	if err != nil {
 		return nil, "", apperr.Internal("Не удалось открыть шаблон", err)
 	}
+	out, err := s.renderBlank(templateBytes, template, bctx)
+	if err != nil {
+		if _, ok := err.(*apperr.Error); ok {
+			return nil, "", err
+		}
+		return nil, "", apperr.Internal("Не удалось сформировать бланк", err)
+	}
+	return bytes.NewReader(out), formatBlankFilename(bctx), nil
+}
+
+// renderBlank использует один путь для выгрузки и предварительного просмотра.
+// В случае ошибки наружу не попадают байты частично заполненного файла.
+func (s *attachmentBlankService) renderBlank(templateBytes []byte, template models.AttachmentTemplate, bctx *BlankContext) ([]byte, error) {
 	f, err := OpenSpreadsheet(templateBytes)
 	if err != nil {
-		return nil, "", apperr.Internal("Не удалось открыть шаблон", err)
+		return nil, apperr.Internal("Не удалось открыть шаблон", err)
 	}
 	defer f.Close()
 	sheet := f.GetSheetName(0)
+	if sheet == "" {
+		return nil, fmt.Errorf("в шаблоне нет листа")
+	}
 
 	// 4. Простые (не list) маппинги - группировка по cell_ref для совмещения.
 	var listMappings []models.AttachmentTemplateMapping
 	cellValues := make(map[string][]string)
 	cellOrder := make([]string, 0)
 	for _, m := range template.Mappings {
+		if _, _, err := excelize.CellNameToCoordinates(m.CellRef); err != nil {
+			return nil, fmt.Errorf("некорректная ячейка привязки %q: %w", m.CellRef, err)
+		}
 		if m.IsListField {
 			listMappings = append(listMappings, m)
 			continue
@@ -264,8 +284,9 @@ func (s *attachmentBlankService) GenerateBlank(ctx context.Context, applicationI
 	staticCells := make(map[string]string, len(cellOrder))
 	for _, ref := range cellOrder {
 		joined := strings.Join(cellValues[ref], sep)
-		_ = f.SetCellValue(sheet, ref, joined)
-		applyWrapIfMultiline(f, sheet, ref, joined)
+		if err := writeBlankCell(f, sheet, ref, joined); err != nil {
+			return nil, err
+		}
 		staticCells[ref] = joined
 	}
 
@@ -273,23 +294,35 @@ func (s *attachmentBlankService) GenerateBlank(ctx context.Context, applicationI
 	// разметили в шаблоне, таблица ТМЦ «Заявок на ввоз» этой же заявки.
 	shifts := make([]rowShift, 0, 2)
 	tables := make([]tableForPagination, 0, 2)
-	if len(listMappings) > 0 {
-		shifts, tables = s.fillListSections(f, sheet, &template, listMappings, staticCells, bctx)
+	if len(listMappings) > 0 || (template.ListStartRow > 0 && len(repeatedListCells(template.ListStartRow, template.ListEndRow, staticCells)) > 0) {
+		shifts, tables, err = s.fillListSections(f, sheet, &template, listMappings, staticCells, bctx)
+		if err != nil {
+			return nil, err
+		}
 	}
 
 	// 6. Таблица, не поместившаяся на страницу, продолжается со своей шапки столбцов:
 	// ставим разрывы страниц сами и повторяем заголовки той таблицы, которая переносится.
-	shifts = append(shifts, insertRepeatedHeaders(f, sheet, tables, lastMarkupRow(f, sheet), shifts)...)
+	if len(tables) > 0 {
+		last, err := lastMarkupRow(f, sheet)
+		if err != nil {
+			return nil, err
+		}
+		headers, err := insertRepeatedHeaders(f, sheet, tables, last, shifts)
+		if err != nil {
+			return nil, err
+		}
+		shifts = append(shifts, headers...)
+	}
 
 	// 7. Записать в buffer.
 	buf, err := f.WriteToBuffer()
 	if err != nil {
-		return nil, "", echo.NewHTTPError(http.StatusInternalServerError, "Ошибка генерации файла")
+		return nil, fmt.Errorf("запись бланка: %w", err)
 	}
 
 	// 8. Добавленные строки сдвинули диапазоны условного форматирования, но не формулы
-	// внутри правил - дошиваем их сами. Сбой здесь бланк не отменяет: отдаём файл со
-	// старыми формулами правил, но громко пишем в лог.
+	// внутри правил - дошиваем их сами.
 	// Секции обрабатываем снизу вверх: формулы хранят строки шаблона, поэтому правило
 	// под обеими таблицами должно получить сдвиг каждой из них, а правило между ними -
 	// только сдвиг верхней.
@@ -301,15 +334,12 @@ func (s *attachmentBlankService) GenerateBlank(ctx context.Context, applicationI
 		}
 		shifted, shiftErr := shiftConditionalFormatFormulas(out, sh.fromRow, sh.offset)
 		if shiftErr != nil {
-			slog.Error("не удалось сдвинуть формулы условного форматирования бланка",
-				"error", shiftErr, "template", template.ID, "from", sh.fromRow, "inserted", sh.offset)
-			continue
+			return nil, fmt.Errorf("сдвиг формул условного форматирования от строки %d: %w", sh.fromRow, shiftErr)
 		}
 		out = shifted
 	}
 
-	filename := formatBlankFilename(bctx)
-	return bytes.NewReader(out), filename, nil
+	return out, nil
 }
 
 // GenerateEmptyBlank отдаёт активный бланк типа вложения как файл для заполнения
@@ -335,7 +365,7 @@ func (s *attachmentBlankService) GenerateEmptyBlank(ctx context.Context, uniqueA
 
 	var template models.AttachmentTemplate
 	if err := s.db.WithContext(ctx).
-		Preload("Mappings").
+		Preload("Mappings", orderTemplateMappings).
 		Where("unique_attachment_id = ? AND is_active = ?", uniqueAttachmentID, true).
 		First(&template).Error; err != nil {
 		return nil, "", echo.NewHTTPError(http.StatusNotFound, "Шаблон бланка не настроен")
@@ -469,31 +499,49 @@ type rowShift struct {
 // вложения) и таблицу ТМЦ «Заявок на ввоз» заявки, если её разметили в шаблоне.
 // Вторая таблица заполняется теми же привязками группы item.*, что и бланк ввоза, -
 // админу не надо заводить отдельные поля под «чужие» ТМЦ.
-func blankSections(t *models.AttachmentTemplate, mappings []models.AttachmentTemplateMapping, bctx *BlankContext) []listSection {
+func blankSections(t *models.AttachmentTemplate, mappings []models.AttachmentTemplateMapping, bctx *BlankContext) ([]listSection, error) {
 	sections := make([]listSection, 0, 2)
 	ownPrefix, count := listSource(bctx)
-	if ownPrefix != "" && count > 0 {
+	if ownPrefix != "" && count > 0 && (t.ListStartRow != 0 || t.ListEndRow != 0) {
+		capacity := t.ListEndRow - t.ListStartRow + 1
+		if t.ListStartRow < 1 || t.ListEndRow < t.ListStartRow || t.ListEndRow > excelize.TotalRows ||
+			t.MaxListRows < 0 || t.MaxListRows > capacity {
+			return nil, fmt.Errorf("некорректный диапазон основной таблицы %d–%d для %d строк", t.ListStartRow, t.ListEndRow, t.MaxListRows)
+		}
+		if t.MaxListRows > 0 {
+			capacity = t.MaxListRows
+		}
 		sections = append(sections, listSection{
-			startRow: t.ListStartRow, endRow: t.ListEndRow, maxRows: t.MaxListRows,
+			startRow: t.ListStartRow, endRow: t.ListEndRow, maxRows: capacity,
 			prefix: ownPrefix, count: count,
 			resolve: func(path string, idx int) string { return resolveValue(bctx, path, idx) },
 		})
 	}
-	// Таблица ТМЦ: сколько строк под неё отведено, админ задаёт числом, а где она
-	// начинается - видно по привязкам группы «Имущество (список)». У бланка самого ввоза
-	// этой таблицы нет: там ТМЦ и так заполняют строки собственного списка.
-	if t.ItemsMaxListRows > 0 && len(bctx.ApplicationItems) > 0 && ownPrefix != "item." {
-		if start := itemsSectionStart(mappings); start > 0 {
-			rows := bctx.ApplicationItems
+	// В старых шаблонах размер таблицы ТМЦ мог быть задан парой границ.
+	// Начало таблицы по-прежнему определяется её привязками.
+	itemsMax := t.ItemsMaxListRows
+	if itemsMax == 0 && t.ItemsListStartRow > 0 && t.ItemsListEndRow >= t.ItemsListStartRow {
+		itemsMax = t.ItemsListEndRow - t.ItemsListStartRow + 1
+	}
+	if itemsMax != 0 && ownPrefix != "item." {
+		start := itemsSectionStart(mappings)
+		if start < 1 || itemsMax < 0 || itemsMax > excelize.TotalRows-start+1 {
+			return nil, fmt.Errorf("некорректный диапазон таблицы ТМЦ")
+		}
+		end := start + itemsMax - 1
+		if rangesOverlap(t.ListStartRow, t.ListEndRow, start, end) {
+			return nil, fmt.Errorf("таблица ТМЦ пересекается с основной таблицей")
+		}
+		if rows := bctx.ApplicationItems; len(rows) > 0 {
 			sections = append(sections, listSection{
-				startRow: start, endRow: start + t.ItemsMaxListRows - 1, maxRows: t.ItemsMaxListRows,
+				startRow: start, endRow: end, maxRows: itemsMax,
 				prefix: "item.", count: len(rows),
 				resolve: func(path string, idx int) string { return resolveApplicationItemRow(rows, path, idx) },
 			})
 		}
 	}
 	sort.Slice(sections, func(i, j int) bool { return sections[i].startRow < sections[j].startRow })
-	return sections
+	return sections, nil
 }
 
 // itemsSectionStart - строка, с которой начинается таблица ТМЦ: верхняя из ячеек, куда
@@ -519,13 +567,19 @@ func itemsSectionStart(mappings []models.AttachmentTemplateMapping) int {
 // fillListSections заполняет таблицы бланка сверху вниз. Расширение верхней таблицы
 // сдвигает нижние, поэтому строки нижних пишутся со смещением на уже добавленные строки.
 // Возвращает сдвиги по каждой таблице для правки формул условного форматирования.
-func (s *attachmentBlankService) fillListSections(f *excelize.File, sheet string, t *models.AttachmentTemplate, mappings []models.AttachmentTemplateMapping, staticCells map[string]string, bctx *BlankContext) ([]rowShift, []tableForPagination) {
-	sections := blankSections(t, mappings, bctx)
+func (s *attachmentBlankService) fillListSections(f *excelize.File, sheet string, t *models.AttachmentTemplate, mappings []models.AttachmentTemplateMapping, staticCells map[string]string, bctx *BlankContext) ([]rowShift, []tableForPagination, error) {
+	sections, err := blankSections(t, mappings, bctx)
+	if err != nil {
+		return nil, nil, err
+	}
 	shifts := make([]rowShift, 0, len(sections))
 	tables := make([]tableForPagination, 0, len(sections))
 	shift := 0
 	for _, sec := range sections {
-		inserted := s.fillListSection(f, sheet, sec, shift, mappings, staticCells)
+		inserted, err := s.fillListSection(f, sheet, sec, shift, mappings, staticCells)
+		if err != nil {
+			return nil, nil, err
+		}
 		shifts = append(shifts, rowShift{fromRow: sec.endRow + 1, offset: inserted})
 		// Границы таблицы в готовом файле: строки шаблона сдвинуты таблицами выше, а
 		// снизу к ним добавились строки, которые дописал сам список.
@@ -536,16 +590,16 @@ func (s *attachmentBlankService) fillListSections(f *excelize.File, sheet string
 		})
 		shift += inserted
 	}
-	return shifts, tables
+	return shifts, tables, nil
 }
 
 // fillListSection заполняет строки списка (cars/employees/items), при необходимости
-// расширяя шаблон через InsertRows + копирование стилей последней шаблонной строки.
+// расширяя шаблон копиями последней шаблонной строки.
 // staticCells - уже записанные значения обычных полей: те из них, что попали в строки
 // списка, повторяются по строкам вместе со списочными.
 // Возвращает число реально добавленных строк: на него потом сдвигаются формулы правил
 // условного форматирования.
-func (s *attachmentBlankService) fillListSection(f *excelize.File, sheet string, sec listSection, shift int, mappings []models.AttachmentTemplateMapping, staticCells map[string]string) int {
+func (s *attachmentBlankService) fillListSection(f *excelize.File, sheet string, sec listSection, shift int, mappings []models.AttachmentTemplateMapping, staticCells map[string]string) (int, error) {
 	// Секцию наполняет её собственная группа привязок (#1454): у items-вложения нет
 	// машин, и привязка car.* не должна отменять заполнение ТМЦ. Раньше тип брался по
 	// первому list-маппингу, из-за чего боевой бланк "Заявка на ввоз" с привязками к
@@ -556,8 +610,9 @@ func (s *attachmentBlankService) fillListSection(f *excelize.File, sheet string,
 			own = append(own, m)
 		}
 	}
-	if len(own) == 0 {
-		return 0
+	repeated := repeatedListCells(sec.startRow, sec.endRow, staticCells)
+	if len(own) == 0 && len(repeated) == 0 {
+		return 0, nil
 	}
 	mappings = own
 
@@ -571,54 +626,62 @@ func (s *attachmentBlankService) fillListSection(f *excelize.File, sheet string,
 	// здесь не нужен и вреден - DuplicateRowTo сам вставляет строку со сдвигом, и
 	// вдвоём они добавляли вдвое больше строк, оставляя в бланке пустоты, а разметку
 	// под таблицей уводя ниже, чем нужно (#1480).
-	inserted := 0
-	if sec.count > sec.maxRows && sec.maxRows > 0 {
-		extra := sec.count - sec.maxRows
-		for i := 0; i < extra; i++ {
-			if err := f.DuplicateRowTo(sheet, endRow, endRow+1+i); err != nil {
-				slog.Error("не удалось расширить список бланка", "error", err, "row", endRow+1+i)
-				break
-			}
-			inserted++
+	if sec.maxRows == 0 {
+		sec.maxRows = sec.endRow - sec.startRow + 1
+	}
+	inserted := max(0, sec.count-sec.maxRows)
+	if startRow < 1 || endRow < startRow || sec.maxRows < 1 || sec.maxRows > endRow-startRow+1 || inserted > excelize.TotalRows-endRow {
+		return 0, fmt.Errorf("расширение таблицы выходит за границы листа")
+	}
+	for i := 1; i <= inserted; i++ {
+		if err := f.DuplicateRowTo(sheet, endRow, endRow+i); err != nil {
+			return 0, fmt.Errorf("расширение таблицы в строке %d: %w", endRow+i, err)
 		}
 	}
-
-	// Сортируем mappings по колонке для предсказуемости.
-	sort.Slice(mappings, func(i, j int) bool {
-		ci, _, _ := excelize.CellNameToCoordinates(mappings[i].CellRef)
-		cj, _, _ := excelize.CellNameToCoordinates(mappings[j].CellRef)
-		return ci < cj
-	})
-
-	// Границы для поиска повторяемых ячеек - шаблонные: обычные поля записаны до вставок.
-	repeated := repeatedListCells(sec.startRow, sec.endRow, staticCells)
 
 	for idx := 0; idx < sec.count; idx++ {
 		row := startRow + idx
 		for _, m := range mappings {
-			col, _, err := excelize.CellNameToCoordinates(m.CellRef) //nolint:nestif // ok
+			col, _, err := excelize.CellNameToCoordinates(m.CellRef)
 			if err != nil {
-				continue
+				return 0, err
 			}
-			cell, _ := excelize.CoordinatesToCellName(col, row)
-			val := sec.resolve(m.FieldPath, idx)
-			if val != "" {
-				_ = f.SetCellValue(sheet, cell, val)
+			if err := writeBlankListCell(f, sheet, col, row, sec.resolve(m.FieldPath, idx)); err != nil {
+				return 0, err
 			}
 		}
 		for _, r := range repeated {
-			if r.value == "" {
-				continue
+			if err := writeBlankListCell(f, sheet, r.col, row, r.value); err != nil {
+				return 0, err
 			}
-			cell, err := excelize.CoordinatesToCellName(r.col, row)
-			if err != nil {
-				continue
-			}
-			_ = f.SetCellValue(sheet, cell, r.value)
-			applyWrapIfMultiline(f, sheet, cell, r.value)
 		}
 	}
-	return inserted
+	return inserted, nil
+}
+
+func writeBlankListCell(f *excelize.File, sheet string, col, row int, value string) error {
+	if value == "" {
+		return nil
+	}
+	cell, err := excelize.CoordinatesToCellName(col, row)
+	if err != nil {
+		return err
+	}
+	return writeBlankCell(f, sheet, cell, value)
+}
+
+func writeBlankCell(f *excelize.File, sheet, ref, value string) error {
+	// excelize обрезает длинную строку без ошибки. Неполное значение недопустимо.
+	if utf8.RuneCountInString(value) > excelize.TotalCellChars {
+		return fmt.Errorf("значение превышает вместимость ячейки %s", ref)
+	}
+	if err := f.SetCellValue(sheet, ref, value); err != nil {
+		return fmt.Errorf("заполнение ячейки %s: %w", ref, err)
+	}
+	if err := applyWrapIfMultiline(f, sheet, ref, value); err != nil {
+		return fmt.Errorf("перенос текста в ячейке %s: %w", ref, err)
+	}
+	return nil
 }
 
 func (s *attachmentBlankService) buildContext(ctx context.Context, appID int, att *models.Attachment, visibleSourceIDs map[int]bool) (*BlankContext, error) {
@@ -762,18 +825,20 @@ func (s *attachmentBlankService) buildContext(ctx context.Context, appID int, at
 // Оформление ячейки сохраняется: правим копию её собственного стиля.
 // Объединённые ячейки авто-высоту не считают - это ограничение Excel, там высоту
 // задаёт разметка шаблона.
-func applyWrapIfMultiline(f *excelize.File, sheet, ref, value string) {
+func applyWrapIfMultiline(f *excelize.File, sheet, ref, value string) error {
 	if !strings.Contains(value, "\n") {
-		return
+		return nil
 	}
 	styleID, err := f.GetCellStyle(sheet, ref)
 	if err != nil {
-		slog.Error("не удалось прочитать стиль ячейки бланка", "error", err, "cell", ref)
-		return
+		return err
 	}
 	style, err := f.GetStyle(styleID)
-	if err != nil || style == nil {
-		style = &excelize.Style{}
+	if err != nil {
+		return err
+	}
+	if style == nil {
+		return fmt.Errorf("стиль %d не найден", styleID)
 	}
 	if style.Alignment == nil {
 		style.Alignment = &excelize.Alignment{}
@@ -781,16 +846,16 @@ func applyWrapIfMultiline(f *excelize.File, sheet, ref, value string) {
 	style.Alignment.WrapText = true
 	newID, err := f.NewStyle(style)
 	if err != nil {
-		slog.Error("не удалось включить перенос текста в ячейке бланка", "error", err, "cell", ref)
-		return
+		return err
 	}
 	if err := f.SetCellStyle(sheet, ref, ref, newID); err != nil {
-		slog.Error("не удалось применить стиль переноса текста", "error", err, "cell", ref)
-		return
+		return err
 	}
-	if _, row, err := excelize.CellNameToCoordinates(ref); err == nil {
-		_ = f.SetRowHeight(sheet, row, -1)
+	_, row, err := excelize.CellNameToCoordinates(ref)
+	if err != nil {
+		return err
 	}
+	return f.SetRowHeight(sheet, row, -1)
 }
 
 func visibleBlankSourceName(id int, name string, allowed map[int]bool) string {

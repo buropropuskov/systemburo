@@ -201,7 +201,7 @@ func (s *attachmentImportService) loadActiveTemplate(ctx context.Context, uaID i
 
 	var template models.AttachmentTemplate
 	if err := s.db.WithContext(ctx).
-		Preload("Mappings").
+		Preload("Mappings", orderTemplateMappings).
 		Where("unique_attachment_id = ? AND is_active = ?", uaID, true).
 		First(&template).Error; err != nil {
 		return nil, nil, echo.NewHTTPError(http.StatusNotFound, "Шаблон бланка не настроен")

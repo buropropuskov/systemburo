@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 
@@ -56,6 +57,27 @@ func (h *AttachmentTemplateHandler) ListTemplates(c *echo.Context) error {
 	return RespondSuccess(c, templates)
 }
 
+// Пустой параметр и повреждённое значение нельзя принимать за старый
+// запрос без проверки. Ноль означает, что генерация была выключена.
+func templateVersionGuard(c *echo.Context, uaID int) ([]services.TemplateVersionGuard, error) {
+	query, err := url.ParseQuery(c.Request().URL.RawQuery)
+	if err != nil {
+		return nil, echo.NewHTTPError(http.StatusBadRequest, "Некорректные параметры запроса")
+	}
+	values, present := query["expected_active_id"]
+	if !present {
+		return nil, nil
+	}
+	if len(values) != 1 {
+		return nil, echo.NewHTTPError(http.StatusBadRequest, "Укажите активную версию один раз")
+	}
+	id, err := strconv.Atoi(values[0])
+	if err != nil || id < 0 {
+		return nil, echo.NewHTTPError(http.StatusBadRequest, "Некорректный номер активной версии")
+	}
+	return []services.TemplateVersionGuard{{UniqueAttachmentID: uaID, ExpectedActiveID: id}}, nil
+}
+
 func (h *AttachmentTemplateHandler) SetActive(c *echo.Context) error {
 	uaID, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
@@ -65,7 +87,11 @@ func (h *AttachmentTemplateHandler) SetActive(c *echo.Context) error {
 	if err != nil {
 		return echo.NewHTTPError(http.StatusBadRequest, "invalid template id")
 	}
-	if err := h.service.SetActive(c.Request().Context(), uaID, tid); err != nil {
+	guard, err := templateVersionGuard(c, uaID)
+	if err != nil {
+		return err
+	}
+	if err := h.service.SetActive(c.Request().Context(), uaID, tid, guard...); err != nil {
 		return err
 	}
 	return RespondMessage(c, "Шаблон активирован")
@@ -76,18 +102,30 @@ func (h *AttachmentTemplateHandler) DeactivateAll(c *echo.Context) error {
 	if err != nil {
 		return echo.NewHTTPError(http.StatusBadRequest, "invalid id")
 	}
-	if err := h.service.DeactivateAll(c.Request().Context(), uaID); err != nil {
+	guard, err := templateVersionGuard(c, uaID)
+	if err != nil {
+		return err
+	}
+	if err := h.service.DeactivateAll(c.Request().Context(), uaID, guard...); err != nil {
 		return err
 	}
 	return RespondMessage(c, "Шаблоны деактивированы")
 }
 
 func (h *AttachmentTemplateHandler) DeleteByID(c *echo.Context) error {
+	uaID, err := strconv.Atoi(c.Param("id"))
+	if err != nil {
+		return echo.NewHTTPError(http.StatusBadRequest, "invalid id")
+	}
 	tid, err := strconv.Atoi(c.Param("tid"))
 	if err != nil {
 		return echo.NewHTTPError(http.StatusBadRequest, "invalid template id")
 	}
-	if err := h.service.DeleteByID(c.Request().Context(), tid); err != nil {
+	guard, err := templateVersionGuard(c, uaID)
+	if err != nil {
+		return err
+	}
+	if err := h.service.DeleteByID(c.Request().Context(), tid, guard...); err != nil {
 		return err
 	}
 	return RespondMessage(c, "Шаблон удален")
