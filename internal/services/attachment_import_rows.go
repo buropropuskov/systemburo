@@ -2,7 +2,6 @@ package services
 
 import (
 	"context"
-	"net/http"
 	"strconv"
 	"strings"
 
@@ -10,21 +9,17 @@ import (
 	"systemburo/internal/models"
 	"systemburo/internal/normalize"
 
-	"github.com/labstack/echo/v5"
 	"github.com/xuri/excelize/v2"
 )
 
-// parseRows разбирает и валидирует строки списка от ListStartRow до конца листа теми
-// же правилами, что форма подачи (см. пакет docs эпика blank-import, срез C3). Пустые
-// строки (ни одна списочная колонка не заполнена) пропускаются молча - тот же критерий,
-// которым гейт файла (C1C2) уже посчитал Summary.Read.
-func (s *attachmentImportService) parseRows(ctx context.Context, f *excelize.File, template *models.AttachmentTemplate, ua *models.UniqueAttachment) ([]ImportRowResult, error) {
-	sheet := f.GetSheetName(0)
-	allRows, err := f.GetRows(sheet)
-	if err != nil {
-		return nil, echo.NewHTTPError(http.StatusBadRequest, "Не удалось прочитать список из файла")
-	}
+// Один набор строк для лимита, сводки и всех трёх разборов. Номер из Excel
+// сохраняется и при пропусках в середине списка.
+type importListRow struct {
+	number int
+	cells  []string
+}
 
+func (s *attachmentImportService) parseRows(ctx context.Context, list []importListRow, template *models.AttachmentTemplate, ua *models.UniqueAttachment) ([]ImportRowResult, error) {
 	var overrides []models.AttachmentFieldConfig
 	if err := s.db.WithContext(ctx).
 		Where("unique_attachment_id = ?", ua.ID).
@@ -35,27 +30,14 @@ func (s *attachmentImportService) parseRows(ctx context.Context, f *excelize.Fil
 
 	switch ua.AttachmentType {
 	case "people":
-		return s.parseEmployeeRows(ctx, allRows, template, merged)
+		return s.parseEmployeeRows(ctx, list, template, merged)
 	case "cars":
-		return s.parseVehicleRows(ctx, allRows, template, merged)
+		return s.parseVehicleRows(ctx, list, template, merged)
 	case "items":
-		return parseItemRows(allRows, template, merged), nil
+		return parseItemRows(list, template, merged), nil
 	default:
 		return []ImportRowResult{}, nil
 	}
-}
-
-// listRowNumbers перечисляет номера строк Excel (1-based), у которых заполнена хотя бы
-// одна списочная колонка - те же строки, что уже посчитал countListRows в гейте файла.
-func listRowNumbers(allRows [][]string, template *models.AttachmentTemplate) []int {
-	cols := listDataColumns(template.Mappings)
-	nums := make([]int, 0, len(allRows))
-	for rowIdx := template.ListStartRow; rowIdx <= len(allRows); rowIdx++ {
-		if rowHasListData(allRows[rowIdx-1], cols) {
-			nums = append(nums, rowIdx)
-		}
-	}
-	return nums
 }
 
 // fieldColumns - колонка (1-based) для каждого суффикса field_path (после префикса типа,
@@ -113,7 +95,7 @@ func splitFullName(full string) (last, first, middle string) {
 // гражданств и чёрный список людей грузятся ОДНИМ запросом каждый до цикла по строкам
 // (не на строку - person_blacklist_service.FindSimilar делает полный просмотр на
 // каждый вызов, на 2000 строк это тысячи round-trip, см. lessons/backend.md).
-func (s *attachmentImportService) parseEmployeeRows(ctx context.Context, allRows [][]string, template *models.AttachmentTemplate, merged []models.MergedField) ([]ImportRowResult, error) {
+func (s *attachmentImportService) parseEmployeeRows(ctx context.Context, list []importListRow, template *models.AttachmentTemplate, merged []models.MergedField) ([]ImportRowResult, error) {
 	cols := fieldColumns(template.Mappings, "employee.")
 
 	var citizenships []models.Citizenship
@@ -139,11 +121,10 @@ func (s *attachmentImportService) parseEmployeeRows(ctx context.Context, allRows
 	}
 
 	dedup := newEmployeeDedup()
-	rowNums := listRowNumbers(allRows, template)
-	rows := make([]ImportRowResult, 0, len(rowNums))
+	rows := make([]ImportRowResult, 0, len(list))
 
-	for _, rowIdx := range rowNums {
-		row := allRows[rowIdx-1]
+	for _, src := range list {
+		rowIdx, row := src.number, src.cells
 
 		last := cellAt(row, cols["last_name"])
 		first := cellAt(row, cols["first_name"])
@@ -219,7 +200,7 @@ func (s *attachmentImportService) parseEmployeeRows(ctx context.Context, allRows
 // сайте на весь импорт целиком (см. context.md эпика blank-import), поэтому
 // requiredVehicleErrors их не проверяет здесь - валидация переносится в интерфейс
 // импорта (срез D1D2), где эти поля наконец получают значение.
-func (s *attachmentImportService) parseVehicleRows(ctx context.Context, allRows [][]string, template *models.AttachmentTemplate, merged []models.MergedField) ([]ImportRowResult, error) {
+func (s *attachmentImportService) parseVehicleRows(ctx context.Context, list []importListRow, template *models.AttachmentTemplate, merged []models.MergedField) ([]ImportRowResult, error) {
 	cols := fieldColumns(template.Mappings, "car.")
 
 	var blacklist []models.VehicleBlacklist
@@ -237,11 +218,10 @@ func (s *attachmentImportService) parseVehicleRows(ctx context.Context, allRows 
 	}
 
 	dedup := newVehicleDedup()
-	rowNums := listRowNumbers(allRows, template)
-	rows := make([]ImportRowResult, 0, len(rowNums))
+	rows := make([]ImportRowResult, 0, len(list))
 
-	for _, rowIdx := range rowNums {
-		row := allRows[rowIdx-1]
+	for _, src := range list {
+		rowIdx, row := src.number, src.cells
 		number := cellAt(row, cols["car_number"])
 		mark := cellAt(row, cols["mark_name"])
 		var warnings []string
@@ -298,13 +278,12 @@ func (s *attachmentImportService) parseVehicleRows(ctx context.Context, allRows 
 
 // parseItemRows - построчный разбор списка ТМЦ. Проще людей и машин: реестр не знает
 // ни гражданства, ни чёрного списка для имущества - только обязательность полей и длина.
-func parseItemRows(allRows [][]string, template *models.AttachmentTemplate, merged []models.MergedField) []ImportRowResult {
+func parseItemRows(list []importListRow, template *models.AttachmentTemplate, merged []models.MergedField) []ImportRowResult {
 	cols := fieldColumns(template.Mappings, "item.")
-	rowNums := listRowNumbers(allRows, template)
-	rows := make([]ImportRowResult, 0, len(rowNums))
+	rows := make([]ImportRowResult, 0, len(list))
 
-	for _, rowIdx := range rowNums {
-		row := allRows[rowIdx-1]
+	for _, src := range list {
+		rowIdx, row := src.number, src.cells
 		name := cellAt(row, cols["name"])
 		countRaw := cellAt(row, cols["count"])
 		count, _ := strconv.Atoi(countRaw)

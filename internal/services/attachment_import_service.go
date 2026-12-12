@@ -128,14 +128,11 @@ func (s *attachmentImportService) ImportList(ctx context.Context, uniqueAttachme
 	if err := s.checkFingerprint(ctx, f, uniqueAttachmentID, ua); err != nil {
 		return nil, err
 	}
-	if err := s.checkStructure(f, template); err != nil {
-		return nil, err
-	}
-
-	read, err := countListRows(f, template)
+	list, err := readImportList(f, template, ua.AttachmentType)
 	if err != nil {
 		return nil, err
 	}
+	read := len(list)
 	if read == 0 {
 		return nil, echo.NewHTTPError(http.StatusBadRequest,
 			"В файле нет ни одной заполненной строки списка. Заполните бланк и загрузите его снова")
@@ -145,7 +142,7 @@ func (s *attachmentImportService) ImportList(ctx context.Context, uniqueAttachme
 			fmt.Sprintf("В файле %d строк, максимум %d. Разбейте на несколько заявок", read, maxImportListRows))
 	}
 
-	rows, err := s.parseRows(ctx, f, template, ua)
+	rows, err := s.parseRows(ctx, list, template, ua)
 	if err != nil {
 		return nil, err
 	}
@@ -262,34 +259,29 @@ func (s *attachmentImportService) checkFingerprint(ctx context.Context, f *excel
 		otherName, uniqueAttachmentDisplayName(ua)))
 }
 
-// checkStructure сверяет подписи колонок в строке над ListStartRow с эталонным
-// шаблоном - файлом, который сейчас лежит на диске как активный шаблон этого типа
-// вложения. Сверяются только колонки списочных полей: остальная разметка бланка
-// (шапка заявки, подписи) админ волен менять между выгрузками бланка.
-func (s *attachmentImportService) checkStructure(uploaded *excelize.File, template *models.AttachmentTemplate) error {
-	headerRow := template.ListStartRow - 1
-	cols := listMappingColumns(template.Mappings)
-	if headerRow < 1 || len(cols) == 0 {
-		return nil
-	}
-
+// Читаем заголовки и границу списка из одной и той же версии активного шаблона.
+func readImportList(uploaded *excelize.File, template *models.AttachmentTemplate, attachmentType string) ([]importListRow, error) {
 	// apperr, а не echo.HTTPError: CustomHTTPErrorHandler логирует 5xx только у apperr.Error,
 	// иначе пропавший с диска шаблон дал бы недиагностируемый 500.
 	refBytes, err := os.ReadFile(template.FilePath)
 	if err != nil {
-		return apperr.Internal("Не удалось сверить структуру бланка",
+		return nil, apperr.Internal("Не удалось сверить структуру бланка",
 			fmt.Errorf("чтение эталонного шаблона %s: %w", template.FilePath, err))
 	}
 	ref, err := OpenSpreadsheet(refBytes)
 	if err != nil {
-		return apperr.Internal("Не удалось сверить структуру бланка",
+		return nil, apperr.Internal("Не удалось сверить структуру бланка",
 			fmt.Errorf("открытие эталонного шаблона %s: %w", template.FilePath, err))
 	}
 	defer ref.Close()
 
 	refSheet := ref.GetSheetName(0)
 	uploadedSheet := uploaded.GetSheetName(0)
-	for _, col := range cols {
+	headerRow := template.ListStartRow - 1
+	for _, col := range listMappingColumns(template.Mappings) {
+		if headerRow < 1 {
+			break
+		}
 		cell, err := excelize.CoordinatesToCellName(col, headerRow)
 		if err != nil {
 			continue
@@ -297,11 +289,19 @@ func (s *attachmentImportService) checkStructure(uploaded *excelize.File, templa
 		refVal, _ := ref.GetCellValue(refSheet, cell)
 		gotVal, _ := uploaded.GetCellValue(uploadedSheet, cell)
 		if strings.TrimSpace(refVal) != strings.TrimSpace(gotVal) {
-			return echo.NewHTTPError(http.StatusBadRequest,
+			return nil, echo.NewHTTPError(http.StatusBadRequest,
 				"Бланк изменён: колонки не на своих местах. Скачайте бланк заново и заполните его")
 		}
 	}
-	return nil
+	original, err := ref.GetRows(refSheet)
+	if err != nil {
+		return nil, apperr.Internal("Не удалось прочитать разметку бланка", err)
+	}
+	rows, err := uploaded.GetRows(uploadedSheet)
+	if err != nil {
+		return nil, echo.NewHTTPError(http.StatusBadRequest, "Не удалось прочитать список из файла")
+	}
+	return selectImportList(rows, original, template, attachmentType)
 }
 
 // listMappingColumns - уникальные номера колонок (1-based) списочных полей шаблона,
@@ -364,30 +364,6 @@ func listColumns(mappings []models.AttachmentTemplateMapping, dataOnly bool) []i
 		cols = append(cols, col)
 	}
 	return cols
-}
-
-// countListRows считает строки списка, у которых заполнена хотя бы одна списочная
-// колонка, от ListStartRow до конца листа. Строки полностью пустых списочных колонок
-// (в середине списка или в хвосте) в счёт не идут - тот же критерий "непустая
-// строка", которым построчный разбор (listRowNumbers) присваивает row_number.
-func countListRows(f *excelize.File, template *models.AttachmentTemplate) (int, error) {
-	sheet := f.GetSheetName(0)
-	rows, err := f.GetRows(sheet)
-	if err != nil {
-		return 0, echo.NewHTTPError(http.StatusBadRequest, "Не удалось прочитать список из файла")
-	}
-	cols := listDataColumns(template.Mappings)
-	if len(cols) == 0 || template.ListStartRow < 1 {
-		return 0, nil
-	}
-
-	count := 0
-	for rowIdx := template.ListStartRow; rowIdx <= len(rows); rowIdx++ {
-		if rowHasListData(rows[rowIdx-1], cols) {
-			count++
-		}
-	}
-	return count, nil
 }
 
 // rowHasListData сообщает, заполнена ли хоть одна списочная колонка строки.
