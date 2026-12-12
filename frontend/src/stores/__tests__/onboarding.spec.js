@@ -13,6 +13,8 @@ import { getOnboardingStatus, markOnboardingComplete, getSecurityPostContext } f
 import { getMyApprovalRole } from '@/api/approvers';
 import { getUserApplicationsPaginated } from '@/api/applications';
 import { syncDemoBackend } from '@/components/onboarding/demoBackend';
+import { createAutostart } from '@/components/onboarding/tourAutostart';
+import { saveProgress } from '@/components/onboarding/tourProgress';
 import { getMe } from '@/api/auth';
 vi.mock('@/api/auth', async original => ({ ...await original(), getMe: vi.fn() }));
 
@@ -640,6 +642,53 @@ describe('onboarding store', () => {
   });
 
   describe('pickAutostartTour (приоритет автозапуска)', () => {
+    function setupAdmin(mode) {
+      useAuthStore().setTokens(createMockJWT({ username: 'fixture', user_id: 101, is_super_admin: mode === 'super' }));
+      usePermissionsStore().mode = mode;
+      getOnboardingStatus.mockResolvedValue({ completed: {}, finished: [] });
+      return useOnboardingStore();
+    }
+
+    it.each(['admin', 'super'])('при первом входе %s видит Админку и сохраняет ручной доступ к охране', async (mode) => {
+      const store = setupAdmin(mode);
+      useAuthStore().userTypeCode = 'security'; // В кеше мог остаться тип предыдущего пользователя.
+      await createAutostart(store, () => '/news')();
+      expect(store.activeTourKey).toBe('admin');
+      expect(store.isManual).toBe(false);
+      expect(store.availableTours.map((t) => t.key)).toContain('guard');
+      expect(getSecurityPostContext).not.toHaveBeenCalled();
+    });
+
+    it('у охранника с правами администратора сохраняется профильный автозапуск', async () => {
+      const store = setupAdmin('admin');
+      getMe.mockResolvedValueOnce({ user_type_code: 'security' });
+      await createAutostart(store, () => '/news')();
+      expect(store.activeTourKey).toBe('guard');
+      expect(store.isManual).toBe(false);
+    });
+
+    it('при неизвестном типе не угадывает тур и повторяет запрос при следующем входе', async () => {
+      const store = setupAdmin('super');
+      const launch = createAutostart(store, () => '/news');
+      getMe.mockRejectedValueOnce(new Error('network'));
+      await launch();
+      expect(store.isActive).toBe(false);
+      expect(store.availableTours.map((t) => t.key)).toContain('guard');
+      await launch();
+      expect(store.activeTourKey).toBe('admin');
+    });
+
+    it('сначала продолжает прерванный тур охраны самого пользователя, даже при сбое загрузки типа', async () => {
+      const store = setupAdmin('super');
+      saveProgress(202, 'user', 3, true);
+      saveProgress(101, 'guard', 1, true);
+      getMe.mockRejectedValueOnce(new Error('network'));
+      await createAutostart(store, () => '/news')();
+      expect(store.activeTourKey).toBe('guard');
+      expect(store.resumedFrom).toBe(1);
+      expect(store.isManual).toBe(true);
+    });
+
     it('охрана приоритетнее заявителя', async () => {
       const auth = useAuthStore();
       auth.setTokens(createMockJWT({ username: 'guard1' }));

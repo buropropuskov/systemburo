@@ -173,8 +173,12 @@ export function availableTours(ctx) {
  * @returns {object|null}
  */
 export function pickAutostartTour(ctx, isCompleted) {
-  return availableTours(ctx)
-    .filter((t) => !isCompleted(t.key))
+  const available = availableTours(ctx);
+  // У администратора доступ к «Доступным мне» сам по себе не означает работу
+  // на посту. Ручной выбор и продолжение по-прежнему используют весь список.
+  const preferAdmin = !ctx?.isSecurity && available.some((t) => t.key === 'admin');
+  return available
+    .filter((t) => !(preferAdmin && t.key === 'guard') && !isCompleted(t.key))
     .sort((a, b) => a.autostartPriority - b.autostartPriority)[0] || null;
 }
 
