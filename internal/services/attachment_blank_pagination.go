@@ -114,6 +114,26 @@ func rowHeightPt(f *excelize.File, sheet string, row int) (float64, error) {
 	return h, nil
 }
 
+// keepFooterTogether переносит нижние реквизиты целиком. Если после
+// последнего списка больше страницы, сохраняем обычное разбиение по строкам.
+func keepFooterTogether(f *excelize.File, sheet string, first, last int, used, pageHeight float64) (bool, error) {
+	height := 0.0
+	for row := first; row <= last; row++ {
+		h, err := rowHeightPt(f, sheet, row)
+		if err != nil {
+			return false, err
+		}
+		height += h
+		if height > pageHeight {
+			return false, nil
+		}
+	}
+	if used > 0 && used+height > pageHeight*excelPageFill {
+		return true, setPageBreak(f, sheet, first)
+	}
+	return true, nil
+}
+
 // insertRepeatedHeaders расставляет разрывы страниц и повторяет шапку той таблицы,
 // которая переходит на следующую страницу. Возвращает сдвиги в координатах шаблона.
 func insertRepeatedHeaders(f *excelize.File, sheet string, tables []tableForPagination, lastRow int, sectionShifts []rowShift) ([]rowShift, error) {
@@ -125,9 +145,24 @@ func insertRepeatedHeaders(f *excelize.File, sheet string, tables []tableForPagi
 		return nil, err
 	}
 	applied := appliedShifts(sectionShifts)
+	footerStart := 1
+	for _, table := range tables {
+		footerStart = max(footerStart, table.lastRow+1)
+	}
 	var headerShifts []rowShift
 	used := 0.0
 	for row := 1; row <= lastRow+len(headerShifts); row++ {
+		// Нижние реквизиты идут за последним списком. Повторы шапок
+		// сдвигают весь блок, но не меняют его высоту.
+		if row == footerStart+len(headerShifts) {
+			done, err := keepFooterTogether(f, sheet, row, lastRow+len(headerShifts), used, pageHeight)
+			if err != nil {
+				return nil, err
+			}
+			if done {
+				break
+			}
+		}
 		h, err := rowHeightPt(f, sheet, row)
 		if err != nil {
 			return nil, err
