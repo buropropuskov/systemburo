@@ -51,7 +51,7 @@ export function resolveStepIndex(stepId, previousIds, steps, legacyIndex = 0) {
 /**
  * @param {string|number|null} userId
  * @param {string} tour ключ тура
- * @returns {{ index: number, interrupted: boolean }} шаг, с которого продолжать
+ * @returns {{ index: number, interrupted: boolean, automatic?: boolean }} шаг, с которого продолжать
  *   (0 - сначала), и был ли тур на экране в момент ухода со страницы
  */
 export function readProgress(userId, tour, steps) {
@@ -59,7 +59,7 @@ export function readProgress(userId, tour, steps) {
   try {
     const raw = localStorage.getItem(keyOf(userId, tour));
     if (!raw) return empty;
-    const { index, at, onScreen, version, stepId, stepIds } = JSON.parse(raw);
+    const { index, at, onScreen, version, stepId, stepIds, automatic } = JSON.parse(raw);
     if (!Number.isInteger(index) || index <= 0) return empty;
     if (version !== versionOf(tour)) {
       localStorage.removeItem(keyOf(userId, tour));
@@ -70,7 +70,7 @@ export function readProgress(userId, tour, steps) {
       return empty;
     }
     return { index: Array.isArray(steps) ? resolveStepIndex(stepId, stepIds, steps, index) : index,
-      interrupted: Boolean(onScreen) };
+      interrupted: Boolean(onScreen), ...(automatic === true && { automatic: true }) };
   } catch {
     return empty;
   }
@@ -83,8 +83,10 @@ export function readProgress(userId, tour, steps) {
  * @param {boolean} [onScreen] тур сейчас открыт. Отличает случайную перезагрузку
  *   от осознанной паузы: после F5 обучение поднимается само, после «Продолжить
  *   позже» - ждёт, пока человек сам вернётся через меню.
+ * @param {Array} [steps] доступные шаги
+ * @param {boolean} [automatic] тур запущен системой
  */
-export function saveProgress(userId, tour, index, onScreen = false, steps) {
+export function saveProgress(userId, tour, index, onScreen = false, steps, automatic = false) {
   try {
     if (!Number.isInteger(index) || index <= 0) {
       clearProgress(userId, tour);
@@ -94,7 +96,7 @@ export function saveProgress(userId, tour, index, onScreen = false, steps) {
       ? { stepId: steps[index].id, stepIds: steps.map(step => step.id) } : {};
     localStorage.setItem(
       keyOf(userId, tour),
-      JSON.stringify({ index, at: Date.now(), onScreen, version: versionOf(tour), ...identity }),
+      JSON.stringify({ index, at: Date.now(), onScreen, automatic, version: versionOf(tour), ...identity }),
     );
   } catch {
     // приватный режим браузера или переполненное хранилище - тур просто начнётся
@@ -119,16 +121,24 @@ export function clearProgress(userId, tour) {
  * форму записи. Стору остаются четыре понятных вызова.
  *
  * @param {() => string|number|null} getUserId
+ * @param {() => boolean} isAutomatic
  */
-export function createProgressTracker(getUserId) {
+export function createProgressTracker(getUserId, isAutomatic = () => false) {
   return {
     /** @returns {number} шаг, с которого продолжать */
     resumeIndex: (tour, steps) => readProgress(getUserId(), tour, steps).index,
     /** @returns {boolean} есть ли что продолжать - по этому меню зовёт «Продолжить» */
     has: (tour) => readProgress(getUserId(), tour).index > 0,
-    /** @returns {boolean} тур остался на экране при уходе со страницы */
-    interrupted: (tour) => readProgress(getUserId(), tour).interrupted,
-    save: (tour, index, onScreen, steps) => saveProgress(getUserId(), tour, index, onScreen, steps),
+    // Считываем место и способ запуска из одной записи. Для старых записей
+    // без признака автозапуска сохраняем прежнее ручное продолжение.
+    interrupted(tours) {
+      for (const { key } of tours) {
+        const saved = readProgress(getUserId(), key);
+        if (saved.interrupted) return { key, manual: !saved.automatic };
+      }
+      return null;
+    },
+    save: (tour, index, onScreen, steps) => saveProgress(getUserId(), tour, index, onScreen, steps, isAutomatic()),
     clear: (tour) => clearProgress(getUserId(), tour),
   };
 }

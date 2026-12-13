@@ -172,6 +172,21 @@ describe('OnboardingTour - уход со страницы во время тур
     expect(store.markCompleted).not.toHaveBeenCalled();
   });
 
+  it.each([false, true])('Esc на переходе закрывает тур с учётом способа запуска (ручной %s)', async (manual) => {
+    store.isManual = manual;
+    let finish;
+    mocks.router.push.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+    mocks.driver.activeIndex = 1;
+    store.advanceSegment.mockImplementationOnce(() => { store.currentIndex = 2; store.pendingSegment = true; });
+    const moving = mocks.driver.config.onNextClick();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    finish();
+    await moving;
+    expect(store.isActive).toBe(false);
+    if (manual) expect(store.markCompleted).not.toHaveBeenCalled();
+    else expect(store.markCompleted).toHaveBeenCalledWith(false);
+  });
+
   it.each(['reject', 'failure'])('старый %s перехода не останавливает новый ожидающий тур', async (kind) => {
     let rejectOld, resolveOld, resolveNew;
     const oldRequest = new Promise((resolve, reject) => { resolveOld = resolve; rejectOld = reject; });

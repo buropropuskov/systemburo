@@ -78,7 +78,7 @@ export const useOnboardingStore = defineStore('onboarding', () => {
   const resumedFrom = ref(0);
 
   /** Прогресс хранится по пользователю: за одним компьютером работают посменно. */
-  const progress = createProgressTracker(() => useAuthStore().userId);
+  const progress = createProgressTracker(() => useAuthStore().userId, () => !isManual.value);
 
   // Роль в согласовании, маршрут фактовой таблицы и наличие своей заявки живут в
   // gatingData.js: от них зависит СОСТАВ тура, поэтому они резолвятся до старта.
