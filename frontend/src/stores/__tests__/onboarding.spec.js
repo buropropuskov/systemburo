@@ -689,6 +689,39 @@ describe('onboarding store', () => {
       expect(store.isManual).toBe(true);
     });
 
+    it.each([false, true])('после перезагрузки сохраняет способ запуска тура (ручной %s)', async (manual) => {
+      const initial = setupAdmin('admin');
+      const launch = store => createAutostart(store, () => '/news')();
+      if (manual) {
+        await initial.ensureSelectionContext();
+        expect(initial.start({ tour: 'admin', manual: true })).toBe(true);
+      } else {
+        await launch(initial);
+      }
+      initial.setIndex(1);
+
+      // Новое хранилище приложения, тот же браузер и тот же пользователь.
+      setActivePinia(createPinia());
+      usePermissionsStore().loaded = true;
+      const resumed = setupAdmin('admin');
+      await launch(resumed);
+      expect(resumed.activeTourKey).toBe('admin');
+      expect(resumed.resumedFrom).toBe(1);
+      expect(resumed.isManual).toBe(manual);
+      if (!resumed.isManual) resumed.markCompleted(false);
+      resumed.stop();
+      expect(resumed.hasFinished('admin')).toBe(false);
+      if (!manual) {
+        expect(markOnboardingComplete).toHaveBeenCalledOnce();
+        await launch(resumed);
+        expect(resumed.isActive).toBe(false);
+      } else {
+        expect(markOnboardingComplete).not.toHaveBeenCalled();
+      }
+      expect(resumed.start({ tour: 'admin', manual: true })).toBe(true);
+      expect(resumed.currentIndex).toBe(1);
+    });
+
     it('охрана приоритетнее заявителя', async () => {
       const auth = useAuthStore();
       auth.setTokens(createMockJWT({ username: 'guard1' }));
