@@ -1,4 +1,5 @@
 import { ref } from 'vue';
+import { createCompletionSync } from './completionSync';
 import { getOnboardingStatus } from '@/api/onboarding';
 
 /**
@@ -14,10 +15,12 @@ import { getOnboardingStatus } from '@/api/onboarding';
  *   finishedTours: import('vue').Ref<string[]>,
  *   loaded: import('vue').Ref<boolean>,
  *   load: () => Promise<void>,
+ *   record: Function,
  *   reset: () => void,
  * }}
  */
-export function createTourStatus() {
+export function createTourStatus(getOwner = () => null) {
+  const { record, reconcile } = createCompletionSync(getOwner);
   const completedByTour = ref({});
   // Ключи туров, доведённых до финального шага. Отдельно от completedByTour:
   // закрытый на середине тур тоже «пройден» в смысле автозапуска, но значка
@@ -36,6 +39,7 @@ export function createTourStatus() {
         if (current !== generation) return;
         completedByTour.value = { ...(data?.completed || {}) };
         finishedTours.value = Array.isArray(data?.finished) ? [...data.finished] : [];
+        reconcile(completedByTour.value, finishedTours.value);
         loaded.value = true;
       } catch {
         if (current === generation) loaded.value = false;
@@ -55,5 +59,5 @@ export function createTourStatus() {
     promise = null;
   }
 
-  return { completedByTour, finishedTours, loaded, load, reset };
+  return { completedByTour, finishedTours, loaded, load, record, reset };
 }
