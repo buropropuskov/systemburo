@@ -35,6 +35,7 @@ export async function getOnboardingStatus() {
  */
 export async function markOnboardingComplete(tour, version, finished = false) {
   const res = await apiRequest('/onboarding/complete', {
+    localServerErrors: true,
     method: 'POST',
     body: JSON.stringify({ tour, version, finished }),
   });

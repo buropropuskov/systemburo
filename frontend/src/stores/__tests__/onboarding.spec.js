@@ -689,6 +689,66 @@ describe('onboarding store', () => {
       expect(store.isManual).toBe(true);
     });
 
+    async function reloadAdmin() {
+      setActivePinia(createPinia());
+      usePermissionsStore().loaded = true;
+      const store = setupAdmin('admin');
+      await createAutostart(store, () => '/news')();
+      return store;
+    }
+
+    it.each([['admin', false], ['guard', false], ['guard', true]])(
+      'старая запись %s при наличии истории %s', async (key, seen) => {
+        if (seen) getOnboardingStatus.mockResolvedValueOnce({ completed: { admin: 1 }, finished: [] });
+        saveProgress(101, key, 1, true);
+        const storageKey = 'ob:progress:101:' + key;
+        const saved = JSON.parse(localStorage.getItem(storageKey));
+        delete saved.automatic;
+        localStorage.setItem(storageKey, JSON.stringify(saved));
+        const resumed = await reloadAdmin();
+        expect(resumed.resumedFrom).toBe(1);
+        expect(resumed.isManual).toBe(seen);
+      },
+    );
+
+    it('после потери связи сохраняет выбор, повторяет запись и допускает последующий сброс', async () => {
+      const first = await reloadAdmin();
+      first.setIndex(1);
+      markOnboardingComplete.mockRejectedValueOnce(new Error('offline'));
+      first.markCompleted(false);
+      first.stop();
+      await Promise.resolve();
+      expect(markOnboardingComplete).toHaveBeenCalledOnce();
+      const next = await reloadAdmin();
+      expect(next.isActive).toBe(false);
+      expect(next.hasFinished('admin')).toBe(false);
+      expect(markOnboardingComplete).toHaveBeenCalledTimes(2);
+      expect(markOnboardingComplete.mock.calls[1]).toEqual(markOnboardingComplete.mock.calls[0]);
+      expect(next.start({ tour: 'admin', manual: true })).toBe(true);
+      expect(next.currentIndex).toBe(1);
+      next.stop();
+      // После подтверждения записи пустой статус снова означает сброс на сервере.
+      expect((await reloadAdmin()).isActive).toBe(true);
+      expect(markOnboardingComplete).toHaveBeenCalledTimes(2);
+    });
+
+    it('не передаёт чужую отметку и не повторяет уже принятую сервером запись', async () => {
+      const first = await reloadAdmin();
+      markOnboardingComplete.mockRejectedValueOnce(new Error('offline'));
+      first.markCompleted(false);
+      first.stop();
+      await Promise.resolve();
+      const version = first.completedByTour.admin;
+      useAuthStore().setTokens(createMockJWT({ username: 'other', user_id: 202 }));
+      await first.loadStatus();
+      expect(first.hasSeenAnyTour()).toBe(false);
+      getOnboardingStatus.mockResolvedValueOnce({ completed: { admin: version }, finished: ['admin'] });
+      const confirmed = await reloadAdmin();
+      expect(confirmed.hasFinished('admin')).toBe(true);
+      expect(markOnboardingComplete).toHaveBeenCalledOnce();
+      expect((await reloadAdmin()).isActive).toBe(true);
+    });
+
     it.each([false, true])('после перезагрузки сохраняет способ запуска тура (ручной %s)', async (manual) => {
       const initial = setupAdmin('admin');
       const launch = store => createAutostart(store, () => '/news')();

@@ -51,10 +51,12 @@ export function resolveStepIndex(stepId, previousIds, steps, legacyIndex = 0) {
 /**
  * @param {string|number|null} userId
  * @param {string} tour ключ тура
+ * @param {Array} [steps] доступные шаги
+ * @param {boolean} [legacyAutomatic] считать старую запись первым показом
  * @returns {{ index: number, interrupted: boolean, automatic?: boolean }} шаг, с которого продолжать
  *   (0 - сначала), и был ли тур на экране в момент ухода со страницы
  */
-export function readProgress(userId, tour, steps) {
+export function readProgress(userId, tour, steps, legacyAutomatic = false) {
   const empty = { index: 0, interrupted: false };
   try {
     const raw = localStorage.getItem(keyOf(userId, tour));
@@ -69,8 +71,9 @@ export function readProgress(userId, tour, steps) {
       localStorage.removeItem(keyOf(userId, tour));
       return empty;
     }
+    const auto = automatic === true || (automatic === undefined && onScreen && legacyAutomatic);
     return { index: Array.isArray(steps) ? resolveStepIndex(stepId, stepIds, steps, index) : index,
-      interrupted: Boolean(onScreen), ...(automatic === true && { automatic: true }) };
+      interrupted: Boolean(onScreen), ...(auto && { automatic: true }) };
   } catch {
     return empty;
   }
@@ -130,10 +133,10 @@ export function createProgressTracker(getUserId, isAutomatic = () => false) {
     /** @returns {boolean} есть ли что продолжать - по этому меню зовёт «Продолжить» */
     has: (tour) => readProgress(getUserId(), tour).index > 0,
     // Считываем место и способ запуска из одной записи. Для старых записей
-    // без признака автозапуска сохраняем прежнее ручное продолжение.
-    interrupted(tours) {
+    // без признака учитываем, ожидается ли первый показ.
+    interrupted(tours, legacyAutomatic) {
       for (const { key } of tours) {
-        const saved = readProgress(getUserId(), key);
+        const saved = readProgress(getUserId(), key, undefined, legacyAutomatic);
         if (saved.interrupted) return { key, manual: !saved.automatic };
       }
       return null;
