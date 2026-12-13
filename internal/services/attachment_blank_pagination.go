@@ -135,20 +135,36 @@ func insertRepeatedHeaders(f *excelize.File, sheet string, tables []tableForPagi
 		if h > pageHeight {
 			return nil, fmt.Errorf("строка %d не помещается на странице бланка", row)
 		}
-		if used == 0 || used+h <= pageHeight*excelPageFill {
+		table := tableAt(tables, row)
+		limit := pageHeight
+		if table != nil {
+			limit *= excelPageFill
+		}
+		if used == 0 || used+h <= limit {
 			used += h
 			continue
 		}
 
 		// Вставка шапки сдвигает текущую строку. Разрыв ставим перед шапкой.
 		used = h
-		if table := tableAt(tables, row); table != nil && table.headerRow > 0 {
+		if table != nil && table.headerRow > 0 {
 			headerHeight, err := rowHeightPt(f, sheet, table.headerRow)
 			if err != nil {
 				return nil, err
 			}
 			if headerHeight+h > pageHeight {
 				return nil, fmt.Errorf("шапка таблицы и строка %d не помещаются на странице", row)
+			}
+			if row == table.firstRow {
+				// Перед первой строкой уже есть шапка. Переносим обе
+				// строки вместе, не вставляя дополнительную копию.
+				if table.headerRow > 1 {
+					if err := setPageBreak(f, sheet, table.headerRow); err != nil {
+						return nil, err
+					}
+				}
+				used += headerHeight
+				continue
 			}
 			if err := f.DuplicateRowTo(sheet, table.headerRow, row); err != nil {
 				return nil, fmt.Errorf("повтор шапки перед строкой %d: %w", row, err)
