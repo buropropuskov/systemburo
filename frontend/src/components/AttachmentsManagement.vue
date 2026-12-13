@@ -324,15 +324,15 @@
               </button>
             </div>
 
-            <template v-if="selectedAttachment.is_active">
-              <AttachmentTemplateEditor
-                :key="`te-${selectedAttachment.id}`"
-                :show="showTemplateEditor"
-                :unique-attachment-id="selectedAttachment.id"
-                :attachment-type="selectedAttachment.attachment_type"
-                @close="onTemplateEditorClose"
-              />
-            </template>
+            <AttachmentTemplateEditor
+              v-if="selectedAttachment.is_active"
+              :key="`te-${selectedAttachment.id}`"
+              :show="showTemplateEditor"
+              :unique-attachment-id="selectedAttachment.id"
+              :attachment-name="selectedAttachment.display_name"
+              :attachment-type="selectedAttachment.attachment_type"
+              @close="onTemplateEditorClose"
+            />
 
             <div class="details-meta">
               <span>ID: {{ selectedAttachment.id }}</span>

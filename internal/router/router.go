@@ -541,6 +541,8 @@ func Setup(e *echo.Echo, d Dependencies) {
 	attRoot.GET("/:id/template", attachmentTemplates.Get)
 	attRoot.GET("/:id/templates", attachmentTemplates.ListTemplates)
 	attRoot.POST("/:id/template", operationBudget(attachmentTemplates.Upload))
+	attRoot.POST("/:id/template/versions", operationBudget(attachmentTemplates.SaveVersion))
+	attRoot.POST("/:id/template/preview", operationBudget(attachmentTemplates.PreviewVersion))
 	attRoot.GET("/:id/template/file", attachmentTemplates.DownloadFile)
 	attRoot.GET("/:id/template/:tid/file", attachmentTemplates.DownloadFileByID)
 	attRoot.PUT("/:id/template/mappings", attachmentTemplates.UpdateMappings)

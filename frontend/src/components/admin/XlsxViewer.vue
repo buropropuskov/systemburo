@@ -1,7 +1,7 @@
 <template>
   <div
     class="xlsx-viewer"
-    :class="{ loading }"
+    :class="{ loading, 'xv-read-only': readOnly }"
   >
     <div
       v-if="loading"
@@ -20,15 +20,22 @@
       class="xv-content"
     >
       <div
-        v-if="sheets.length > 1"
+        v-if="firstSheetOnly && sheets.length > 1"
+        class="xv-notice"
+      >
+        В книге несколько листов. Привязки доступны только на первом листе «{{ currentSheet.name }}».
+      </div>
+      <div
+        v-else-if="sheets.length > 1"
         class="xv-tabs"
       >
         <button
           v-for="(sheet, idx) in sheets"
           :key="idx"
+          type="button"
           class="xv-tab"
           :class="{ active: activeSheet === idx }"
-          @click="activeSheet = idx"
+          @click="switchSheet(idx)"
         >
           {{ sheet.name }}
         </button>
@@ -38,8 +45,12 @@
            тёмный текст), они рассчитаны на белую бумагу. Рамка вьюера и
            закладки листов остаются в выбранной теме. -->
       <div
+        :key="'sheet-' + activeSheet"
+        ref="viewport"
         class="xv-table-wrap"
+        :class="{ 'xv-virtual': currentSheet.virtual }"
         data-theme="light"
+        @scroll.passive="updateWindow"
       >
         <table
           class="xv-table"
@@ -67,8 +78,19 @@
           </thead>
           <tbody>
             <tr
-              v-for="row in currentSheet.rows"
+              v-if="rowWindow.before"
+              class="xv-spacer"
+              aria-hidden="true"
+            >
+              <td
+                :colspan="currentSheet.cols.length + 1"
+                :style="{ height: rowWindow.before + 'px' }"
+              />
+            </tr>
+            <tr
+              v-for="row in rowWindow.rows"
               :key="row.num"
+              :class="{ 'xv-highlight': highlight && row.num >= highlight.start && row.num <= highlight.end }"
               :style="row.height ? { height: row.height + 'px' } : {}"
             >
               <td class="xv-row-header">
@@ -76,7 +98,6 @@
               </td>
               <td
                 v-for="cell in row.cells"
-                v-show="!cell.hidden"
                 :key="cell.ref"
                 :data-cell-ref="cell.ref"
                 :data-tooltip="cellTooltip(cell.ref)"
@@ -98,6 +119,8 @@
                   v-for="img in cell.images"
                   :key="img.src"
                   :src="img.src"
+                  alt=""
+                  loading="lazy"
                   class="xv-cell-image"
                   :style="img.style"
                 >
@@ -119,6 +142,16 @@
                 </span>
               </td>
             </tr>
+            <tr
+              v-if="rowWindow.after"
+              class="xv-spacer"
+              aria-hidden="true"
+            >
+              <td
+                :colspan="currentSheet.cols.length + 1"
+                :style="{ height: rowWindow.after + 'px' }"
+              />
+            </tr>
           </tbody>
         </table>
       </div>
@@ -133,17 +166,98 @@
 </template>
 
 <script>
+import { markRaw } from 'vue';
 import ExcelJS from 'exceljs';
+import JSZip from 'jszip';
+
+function excelColor(argb) {
+  return typeof argb === 'string' && /^(?:[a-f0-9]{2})?[a-f0-9]{6}$/i.test(argb)
+    ? '#' + argb.slice(-6) : '';
+}
 
 const DEFAULT_COL_WIDTH = 64;
 const DEFAULT_ROW_HEIGHT = 20;
 const COL_WIDTH_FACTOR = 7.5;
 const ROW_HEIGHT_FACTOR = 1.33;
-const ROW_NUM_COL_WIDTH = 32;
+const ROW_NUM_COL_WIDTH = 46;
+const MAX_ROWS = 10000;
+const MAX_COLUMNS = 256;
+const MAX_DISPLAY_CELLS = 16000;
+const MAX_BYTES = 16 * 1024 * 1024;
+const TOO_LARGE = 'Книга слишком сложная для просмотра. Предел листа — 10 000 строк и 256 столбцов. Сократите объём данных или число объединений.';
+const BAD_FILE = 'Не удалось прочитать файл. Проверьте формат XLSX.';
+
+// Ограничиваем распаковку до передачи ExcelJS, который строит в памяти всю
+// книгу и разворачивает каждое объединение, даже на невидимых листах.
+async function checkWorkbook(buffer) {
+  if (buffer.byteLength > MAX_BYTES) throw new RangeError();
+  const zip = await JSZip.loadAsync(buffer);
+  const files = Object.values(zip.files).filter(file => !file.dir);
+  if (files.length > 512) throw new RangeError();
+  let remaining = 2 * MAX_BYTES;
+  let cells = 0;
+  let merged = 0;
+  for (const file of files) {
+    const isSheet = /^xl\/worksheets\/[^/]+\.xml$/i.test(file.name);
+    const chunks = [];
+    await new Promise((resolve, reject) => {
+      const stream = file.internalStream('uint8array');
+      stream.on('data', chunk => {
+        remaining -= chunk.length;
+        if (remaining < 0) {
+          stream.pause();
+          reject(new RangeError());
+          return;
+        }
+        if (isSheet) chunks.push(chunk);
+      });
+      stream.on('end', resolve).on('error', reject).resume();
+    });
+    if (!isSheet) continue;
+    const decoder = new TextDecoder();
+    const xml = chunks.map(chunk => decoder.decode(chunk, { stream: true })).join('') + decoder.decode();
+    // Не строим ещё одно дерево всего листа. Число заполненных ячеек
+    // ограничено отдельно от размеров разреженной сетки.
+    cells += xml.match(/<c[\s/>]/g)?.length || 0;
+    if (cells > 150000) throw new RangeError();
+    for (const match of xml.matchAll(/<(?:row|c)\s[^>]*?\br\s*=\s*["']([A-Za-z]*)(\d+)["']/g)) {
+      if (Number(match[2]) > MAX_ROWS) throw new RangeError();
+      if (match[1] && !(parseRef(match[1] + match[2])?.col <= MAX_COLUMNS)) throw new RangeError();
+    }
+    for (const match of xml.matchAll(/<mergeCell\s[^>]*?\bref\s*=\s*["']([^"']+)["']/g)) {
+      const [tl, br] = match[1].split(':').map(parseRef);
+      if (!tl || !br || br.row < tl.row || br.col < tl.col) throw new Error();
+      merged += (br.row - tl.row + 1) * (br.col - tl.col + 1);
+      if (merged > 100000 || br.row > MAX_ROWS || br.col > MAX_COLUMNS) throw new RangeError();
+    }
+  }
+}
+
+function parseRef(ref) {
+  const match = /^([A-Z]{1,3})([1-9]\d{0,6})$/i.exec(ref);
+  if (!match) return null;
+  let col = 0;
+  for (const ch of match[1].toUpperCase()) col = col * 26 + ch.charCodeAt(0) - 64;
+  return { col, row: Number(match[2]) };
+}
+
+function rowAt(offsets, position) {
+  let lo = 0;
+  let hi = offsets.length - 1;
+  while (lo < hi) {
+    const mid = Math.floor((lo + hi) / 2);
+    if (offsets[mid + 1] <= position) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
 
 export default {
   name: 'XlsxViewer',
   props: {
+    highlight: { type: Object, default: null },
+    readOnly: Boolean,
+    firstSheetOnly: Boolean,
     fileBuffer: { type: ArrayBuffer, default: null },
     mappings: { type: Array, default: () => [] },
     selectedCell: { type: String, default: '' },
@@ -151,18 +265,36 @@ export default {
     // Разделитель совмещённых полей: подсказка показывает, как склеится ячейка.
     concatSeparator: { type: String, default: ', ' },
   },
-  emits: ['cell-click', 'cell-hover'],
+  emits: ['cell-click', 'cell-hover', 'ready', 'failed'],
   data() {
     return {
       sheets: [],
       activeSheet: 0,
       loading: false,
+      requestId: 0,
+      scrollTop: 0,
+      viewportHeight: 640,
       error: '',
     };
   },
   computed: {
     currentSheet() {
       return this.sheets[this.activeSheet] || { cols: [], rows: [], colWidths: [], tableWidth: 0 };
+    },
+    rowWindow() {
+      const sheet = this.currentSheet;
+      const { offsets, rowCount, virtual } = sheet;
+      if (!rowCount) return { before: 0, after: 0, rows: [] };
+      let first = virtual ? rowAt(offsets, Math.max(0, this.scrollTop - 140)) : 0;
+      let last = virtual ? rowAt(offsets, this.scrollTop + this.viewportHeight + 140) : rowCount - 1;
+      last = Math.min(rowCount - 1, last);
+      first = sheet.groupStart[Math.min(first, rowCount - 1)];
+      last = sheet.groupEnd[last] ?? last;
+      const rows = [];
+      for (let index = first; index <= last; index++) {
+        rows.push(this.renderRow(sheet, index + 1));
+      }
+      return { rows, before: offsets[first], after: offsets[rowCount] - offsets[last + 1] };
     },
     // Ячейка -> подписи ВСЕХ привязанных к ней полей в том порядке, в котором бланк
     // их склеит. Раньше в Map лежала одна подпись, и у совмещённой ячейки было видно
@@ -180,13 +312,19 @@ export default {
     },
   },
   watch: {
+    firstSheetOnly(value) {
+      if (value && this.activeSheet) this.switchSheet(0);
+    },
     fileBuffer: {
       immediate: true,
       handler(buf) {
-        if (buf) this.parseWorkbook(buf);
-        else this.sheets = [];
+        this.parseWorkbook(buf);
       },
     },
+  },
+  beforeUnmount() {
+    this.requestId++;
+    this.observer?.disconnect();
   },
   methods: {
     // Тултип ячейки: адрес, а у совмещённой - сколько полей и как они склеятся.
@@ -197,78 +335,150 @@ export default {
       return `${ref}: полей ${labels.length}, склеятся так - ${labels.join(this.concatSeparator)}`;
     },
     async parseWorkbook(buffer) {
-      this.loading = true;
+      const request = ++this.requestId;
+      this.observer?.disconnect();
+      this.loading = !!buffer;
       this.error = '';
+      this.sheets = [];
+      this.activeSheet = 0;
+      this.scrollTop = 0;
+      if (!buffer) return;
       try {
+        await checkWorkbook(buffer);
+        if (request !== this.requestId) return;
         const workbook = new ExcelJS.Workbook();
         await workbook.xlsx.load(buffer);
-        this.sheets = workbook.worksheets.map(ws => this.parseSheet(ws, workbook));
-        this.activeSheet = 0;
-      } catch (e) {
-        this.error = 'Не удалось прочитать файл: ' + (e.message || e);
-        this.sheets = [];
-      } finally {
+        if (request !== this.requestId) return;
+        if (!workbook.worksheets.length) throw new Error();
+        this.sheets = workbook.worksheets.map(ws => markRaw(this.parseSheet(ws, workbook)));
         this.loading = false;
+        await this.$nextTick();
+        if (request !== this.requestId) return;
+        this.observeViewport();
+        await this.$nextTick();
+        if (request === this.requestId) this.$emit('ready');
+      } catch (e) {
+        if (request !== this.requestId) return;
+        this.loading = false;
+        this.error = e instanceof RangeError ? TOO_LARGE : BAD_FILE;
+        this.sheets = [];
+        this.$emit('failed', this.error);
       }
     },
+    observeViewport() {
+      this.observer?.disconnect();
+      const el = this.$refs.viewport;
+      if (!el) return;
+      this.updateWindow();
+      if (typeof ResizeObserver !== 'undefined') {
+        this.observer = new ResizeObserver(() => this.updateWindow());
+        this.observer.observe(el);
+      }
+    },
+    updateWindow() {
+      const el = this.$refs.viewport;
+      if (!el || !this.currentSheet.virtual) return;
+      this.viewportHeight = el.clientHeight || 640;
+      this.scrollTop = el.scrollTop;
+    },
+    switchSheet(index) {
+      if (this.firstSheetOnly && index !== 0) return;
+      this.activeSheet = index;
+      this.scrollTop = 0;
+      this.$nextTick(this.observeViewport);
+    },
+    async scrollToCell(ref) {
+      const sheet = this.currentSheet;
+      const pos = parseRef(ref);
+      const el = this.$refs.viewport;
+      if (!el || typeof ref !== 'string' || !pos || pos.row > sheet.rowCount || pos.col > sheet.cols.length) return false;
+      const target = sheet.merges.get(ref.toUpperCase())?.master || ref.toUpperCase();
+      if (sheet.virtual) {
+        const { row } = parseRef(target);
+        el.scrollTop = Math.max(0, sheet.offsets[row - 1] - this.viewportHeight / 2);
+        this.updateWindow();
+        await this.$nextTick();
+      }
+      const cell = el.querySelector(`[data-cell-ref="${target}"]`);
+      cell?.scrollIntoView?.({ block: 'center', inline: 'nearest' });
+      return !!cell;
+    },
     parseSheet(ws, workbook) {
-      const colCount = Math.min(ws.columnCount || 0, 30);
-      const rowCount = Math.min(ws.rowCount || 0, 100);
-
+      const colCount = ws.columnCount || 0;
+      const rowCount = ws.rowCount || 0;
+      if (colCount > MAX_COLUMNS || rowCount > MAX_ROWS) throw new RangeError();
       const merges = this.parseMerges(ws);
       const imageMap = this.parseImages(ws, workbook);
-
       const cols = [];
       const colWidths = [];
       for (let c = 1; c <= colCount; c++) {
         const letter = this.colLetter(c);
         cols.push(letter);
         const col = ws.getColumn(c);
-        const w = col.width ? Math.round(col.width * COL_WIDTH_FACTOR) : DEFAULT_COL_WIDTH;
-        colWidths.push({ letter, width: w });
+        const width = col.width ? Math.round(col.width * COL_WIDTH_FACTOR) : DEFAULT_COL_WIDTH;
+        colWidths.push({ letter, width });
       }
-
       const tableWidth = ROW_NUM_COL_WIDTH + colWidths.reduce((sum, cw) => sum + cw.width, 0);
-
-      const rows = [];
-      for (let r = 1; r <= rowCount; r++) {
-        const row = ws.getRow(r);
-        const rowHeight = row.height ? Math.round(row.height * ROW_HEIGHT_FACTOR) : DEFAULT_ROW_HEIGHT;
-        const cells = [];
-        for (let c = 1; c <= colCount; c++) {
-          const cell = row.getCell(c);
-          const ref = this.colLetter(c) + r;
-
-          const mergeInfo = merges.get(ref);
-          const hidden = mergeInfo && mergeInfo.hidden;
-          const colspan = mergeInfo ? mergeInfo.colspan : 1;
-          const rowspan = mergeInfo ? mergeInfo.rowspan : 1;
-
-          const cellImages = imageMap.get(ref) || [];
-
-          cells.push({
-            ref,
-            value: cell.value,
-            display: hidden ? '' : this.formatCellValue(cell),
-            style: this.extractStyle(cell, mergeInfo),
-            colspan,
-            rowspan,
-            hidden,
-            images: cellImages,
-          });
-        }
-        rows.push({ num: r, cells, height: rowHeight });
+      const virtual = rowCount * colCount > MAX_DISPLAY_CELLS || rowCount > 500;
+      const offsets = [0];
+      // Границы окна не должны разрезать вертикальное объединение, в том
+      // числе цепочку пересекающихся по высоте объединений в разных столбцах.
+      const ends = [];
+      for (const [ref, merge] of merges) {
+        if (merge.rowspan <= 1) continue;
+        const start = parseRef(ref).row - 1;
+        ends[start] = Math.max(ends[start] || 0, start + merge.rowspan - 1);
       }
-      return { name: ws.name, cols, rows, colWidths, tableWidth };
+      const groupStart = [];
+      const groupEnd = [];
+      for (let i = 0; i < rowCount;) {
+        const start = i;
+        let end = start;
+        while (i <= end) {
+          end = Math.max(end, ends[i] || 0);
+          const height = ws.findRow(i + 1)?.height;
+          const px = height ? Math.round(height * ROW_HEIGHT_FACTOR) : DEFAULT_ROW_HEIGHT;
+          offsets.push(offsets[i] + (virtual ? Math.max(24, px) : px));
+          i++;
+        }
+        if ((i - start) * colCount > MAX_DISPLAY_CELLS) throw new RangeError();
+        for (let n = start; n <= end; n++) {
+          groupStart[n] = start;
+          groupEnd[n] = end;
+        }
+      }
+      return { ws, name: ws.name, cols, rowCount, colWidths, tableWidth, virtual,
+        offsets, groupStart, groupEnd, merges, imageMap };
+    },
+    renderRow(sheet, num) {
+      const row = sheet.ws.findRow(num);
+      const cells = [];
+      for (let col = 1; col <= sheet.cols.length; col++) {
+        const ref = sheet.cols[col - 1] + num;
+        const merge = sheet.merges.get(ref);
+        if (merge?.hidden) continue;
+        // getCell создаёт пустую ячейку в книге. При прокрутке разреженной
+        // таблицы это постепенно заполнило бы все 2,56 млн позиций.
+        const cell = row?.findCell(col);
+        cells.push({
+          ref,
+          value: cell?.value,
+          display: cell ? this.formatCellValue(cell) : '',
+          style: cell ? this.extractStyle(cell, merge) : {},
+          colspan: merge?.colspan,
+          rowspan: merge?.rowspan,
+          images: sheet.imageMap.get(ref) || [],
+        });
+      }
+      return { num, cells, height: sheet.offsets[num] - sheet.offsets[num - 1] };
     },
     parseMerges(ws) {
       const map = new Map();
-      if (!ws.model || !ws.model.merges) return map;
-      for (const mergeRange of ws.model.merges) {
+      for (const mergeRange of ws.model.merges || []) {
         const parts = mergeRange.split(':');
         if (parts.length !== 2) continue;
-        const tl = this.parseRef(parts[0]);
-        const br = this.parseRef(parts[1]);
+        const tl = parseRef(parts[0]);
+        const br = parseRef(parts[1]);
         if (!tl || !br) continue;
 
         const colspan = br.col - tl.col + 1;
@@ -281,49 +491,41 @@ export default {
           for (let c = tl.col; c <= br.col; c++) {
             const ref = this.colLetter(c) + r;
             if (ref !== tlRef) {
-              map.set(ref, { colspan: 1, rowspan: 1, hidden: true });
+              map.set(ref, { hidden: true, master: tlRef });
             }
           }
         }
       }
       return map;
     },
-    parseRef(ref) {
-      const m = ref.toUpperCase().match(/^([A-Z]+)(\d+)$/);
-      if (!m) return null;
-      let col = 0;
-      for (const ch of m[1]) {
-        col = col * 26 + (ch.charCodeAt(0) - 64);
-      }
-      return { col, row: parseInt(m[2], 10) };
-    },
     parseImages(ws, workbook) {
       const map = new Map();
-      if (!ws.getImages) return map;
-      const wsImages = ws.getImages();
-      for (const img of wsImages) {
-        const mediaImage = workbook.model.media.find(m => m.index === img.imageId);
-        if (!mediaImage || !mediaImage.buffer) continue;
-
-        const ext = mediaImage.extension || 'png';
-        const mime = ext === 'jpeg' || ext === 'jpg' ? 'image/jpeg' : `image/${ext}`;
-        const b64 = this.bufferToBase64(mediaImage.buffer);
-        const src = `data:${mime};base64,${b64}`;
-
-        let cellRef = '';
-        const style = {};
-        if (img.range) {
-          const tl = img.range.tl;
-          cellRef = this.colLetter(Math.floor(tl.col) + 1) + (Math.floor(tl.row) + 1);
-          if (img.range.ext) {
-            style.maxWidth = Math.round(img.range.ext.width / 9525) + 'px';
-            style.maxHeight = Math.round(img.range.ext.height / 9525) + 'px';
-          }
+      const images = ws.getImages?.() || [];
+      if (images.length > 64) throw new RangeError();
+      const sources = new Map();
+      for (const img of images) {
+        const tl = img.range?.tl;
+        if (!tl || !Number.isFinite(tl.col) || !Number.isFinite(tl.row)) continue;
+        const media = workbook.getImage(img.imageId);
+        if (!media?.buffer) continue;
+        if (media.buffer.byteLength > 4 * 1024 * 1024) throw new RangeError();
+        const bytes = new Uint8Array(media.buffer);
+        // Только встроенные растровые изображения. Не используем имена,
+        // расширения, ссылки и произвольный MIME из книги.
+        const png = [137, 80, 78, 71, 13, 10, 26, 10].every((v, i) => bytes[i] === v);
+        const jpeg = bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255;
+        if (!png && !jpeg) continue;
+        if (!sources.has(img.imageId)) {
+          const mime = png ? 'image/png' : 'image/jpeg';
+          sources.set(img.imageId, `data:${mime};base64,${this.bufferToBase64(bytes)}`);
         }
-        if (!cellRef) continue;
-
-        if (!map.has(cellRef)) map.set(cellRef, []);
-        map.get(cellRef).push({ src, style });
+        const ref = this.colLetter(Math.floor(tl.col) + 1) + (Math.floor(tl.row) + 1);
+        const style = {};
+        const ext = img.range.ext;
+        if (ext?.width > 0) style.width = Math.round(ext.width) + 'px';
+        if (ext?.height > 0) style.maxHeight = Math.round(ext.height) + 'px';
+        if (!map.has(ref)) map.set(ref, []);
+        map.get(ref).push({ src: sources.get(img.imageId), style });
       }
       return map;
     },
@@ -350,7 +552,8 @@ export default {
         if (cell.value.richText) {
           return cell.value.richText.map(r => r.text).join('');
         }
-        if (cell.value.text) return cell.value.text;
+        if (cell.value instanceof Date) return cell.value.toLocaleDateString('ru-RU', { timeZone: 'UTC' });
+        if (cell.value.text) return String(cell.value.text);
         if (cell.value.result !== undefined) return String(cell.value.result);
         return '';
       }
@@ -363,22 +566,23 @@ export default {
         if (cell.font.bold) style.fontWeight = 'bold';
         if (cell.font.italic) style.fontStyle = 'italic';
         if (cell.font.underline) style.textDecoration = 'underline';
-        if (cell.font.size) style.fontSize = cell.font.size + 'px';
-        if (cell.font.name) style.fontFamily = cell.font.name + ', sans-serif';
+        if (Number.isFinite(cell.font.size)) style.fontSize = Math.min(100, cell.font.size) + 'px';
+        if (cell.font.name && /^[\p{L}\p{N} _.-]+$/u.test(cell.font.name)) style.fontFamily = cell.font.name + ', sans-serif';
         if (cell.font.color && cell.font.color.argb) {
-          style.color = '#' + cell.font.color.argb.slice(2);
+          style.color = excelColor(cell.font.color.argb);
         }
       }
 
       if (cell.fill && cell.fill.fgColor && cell.fill.fgColor.argb) {
-        const hex = '#' + cell.fill.fgColor.argb.slice(2);
+        const hex = excelColor(cell.fill.fgColor.argb);
         if (hex.toLowerCase() !== '#000000') style.backgroundColor = hex;
       }
 
       if (cell.alignment) {
         if (cell.alignment.horizontal) {
           const hmap = { centerContinuous: 'center', distributed: 'justify', fill: 'left' };
-          style.textAlign = hmap[cell.alignment.horizontal] || cell.alignment.horizontal;
+          const align = hmap[cell.alignment.horizontal] || cell.alignment.horizontal;
+          if (['left', 'center', 'right', 'justify'].includes(align)) style.textAlign = align;
         }
         if (cell.alignment.vertical) {
           const vmap = { top: 'top', middle: 'middle', bottom: 'bottom' };
@@ -405,7 +609,7 @@ export default {
           const bStyle = styleMap[b.style] || '1px solid';
           let color = '#000';
           if (b.color && b.color.argb) {
-            color = '#' + b.color.argb.slice(2);
+            color = excelColor(b.color.argb) || '#000';
           }
           return `${bStyle} ${color}`;
         };
@@ -431,7 +635,7 @@ export default {
       return base;
     },
     onCellClick(cell) {
-      if (cell.hidden) return;
+      if (this.readOnly || cell.hidden) return;
       this.$emit('cell-click', cell.ref);
     },
   },
@@ -507,8 +711,14 @@ export default {
   background: var(--surface);
 }
 
+.xv-notice,
+.xv-tabs {
+  flex-shrink: 0;
+  overflow-x: auto;
+}
+
 .xv-col-num {
-  width: 32px;
+  width: 46px;
 }
 
 .xv-table {
@@ -522,8 +732,8 @@ export default {
 }
 
 .xv-corner {
-  width: 32px;
-  min-width: 32px;
+  width: 46px;
+  min-width: 46px;
   background: var(--border);
 }
 
@@ -547,8 +757,8 @@ export default {
   position: sticky;
   left: 0;
   z-index: 1;
-  width: 32px;
-  min-width: 32px;
+  width: 46px;
+  min-width: 46px;
 }
 
 .xv-cell {
@@ -583,10 +793,40 @@ export default {
   transition-delay: 0.5s;
 }
 
-.xv-cell:hover {
+.xlsx-viewer:not(.xv-read-only) .xv-cell:hover {
   background-color: var(--accent-tint) !important;
   outline: 2px solid var(--color-primary);
   outline-offset: -2px;
+}
+
+.xv-read-only .xv-cell {
+  cursor: default;
+}
+
+.xv-notice {
+  padding: 6px 10px;
+  font-size: 12px;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
+.xv-highlight .xv-row-header {
+  background: var(--color-primary);
+  color: var(--accent-contrast);
+}
+
+.xv-highlight .xv-cell {
+  box-shadow: inset 0 0 0 100vmax var(--accent-tint);
+}
+
+.xv-virtual {
+  max-height: min(72vh, 960px);
+  overflow-anchor: none;
+}
+
+.xv-table .xv-spacer td {
+  border: none;
+  padding: 0;
 }
 
 .xv-cell.selected {

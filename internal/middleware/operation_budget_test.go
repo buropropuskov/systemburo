@@ -24,6 +24,8 @@ func TestOperationClassifyKnownRoutesAndExcludeOrdinaryRequests(t *testing.T) {
 		{http.MethodPost, "/api/applications/submit-complete-application", OperationCommand},
 		{http.MethodPost, "/api/attachments/:id/import-list", OperationImport},
 		{http.MethodPost, "/api/applications/files", OperationUpload},
+		{http.MethodPost, "/api/attachments/:id/template/versions", OperationUpload},
+		{http.MethodPost, "/api/attachments/:id/template/preview", OperationUpload},
 		{http.MethodGet, "/api/applications/:id/archive", OperationExport},
 		{http.MethodGet, "/api/file-archive/download", OperationExport},
 		{http.MethodGet, "/api/events", OperationNone},

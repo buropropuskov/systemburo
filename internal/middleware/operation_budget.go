@@ -57,6 +57,8 @@ var operationRoutes = map[string]OperationClass{
 	"POST /api/statistics/report":                                 OperationCommand,
 	"POST /api/attachments/:id/import-list":                       OperationImport,
 	"POST /api/attachments/:id/template":                          OperationUpload,
+	"POST /api/attachments/:id/template/versions":                 OperationUpload,
+	"POST /api/attachments/:id/template/preview":                  OperationUpload,
 	"POST /api/applications/files":                                OperationUpload,
 	"POST /api/unload-places/:id/photos":                          OperationUpload,
 	"POST /api/system-tables/:id/photos":                          OperationUpload,
