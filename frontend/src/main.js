@@ -27,6 +27,9 @@ import './assets/tablet.css'
 import './assets/passage.css'
 import './assets/analytics-panels.css'
 import { installClockSync } from '@/utils/serverTime'
+import { removeLegacyUserDraft } from '@/utils/removeLegacyUserDraft'
+
+removeLegacyUserDraft()
 
 // Часы интерфейса сверяются с сервером по заголовку Date (#2298): на посту по ним
 // смотрят срок пропуска, и часы машины тут доверия не заслуживают.
