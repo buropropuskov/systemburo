@@ -28,6 +28,10 @@ var paperHeightsInch = map[int]float64{
 }
 
 const (
+	// При печати Excel округляет высоты строк и учитывает область печати
+	// принтера. Запас 2% (около 16 пт на A4) предотвращает автоматический
+	// разрыв на строку раньше ручного, который отделил бы её от заголовка.
+	excelPageFill          = 0.98
 	defaultPaperHeightInch = 11.69 // A4
 	defaultRowHeightPt     = 15.0
 	pointsPerInch          = 72.0
@@ -131,7 +135,7 @@ func insertRepeatedHeaders(f *excelize.File, sheet string, tables []tableForPagi
 		if h > pageHeight {
 			return nil, fmt.Errorf("строка %d не помещается на странице бланка", row)
 		}
-		if used+h <= pageHeight {
+		if used == 0 || used+h <= pageHeight*excelPageFill {
 			used += h
 			continue
 		}
