@@ -66,7 +66,8 @@ export function fieldsFor(groups, key, common, query, refs) {
     ...group,
     fields: (group.fields || []).filter(field => {
       if (common ? field.is_list : !field.is_list || !field.path.startsWith(key + '.')) return false
-      return [field.label, field.path, group.label, ...refs(field.path)].some(value =>
+      const aliases = group.group === 'app_cars' ? 'автомобили машины транспорт тс' : ''
+      return [field.label, field.path, group.label, aliases, ...refs(field.path)].some(value =>
         String(value || '').toLocaleLowerCase('ru').includes(search))
     }),
   })).filter(group => group.fields.length)
