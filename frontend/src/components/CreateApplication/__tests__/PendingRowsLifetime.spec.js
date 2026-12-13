@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { shallowMount, flushPromises } from '@vue/test-utils';
+import { enableAutoUnmount, shallowMount, flushPromises } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import CreateApplication from '../CreateApplication.vue';
 import BlankImportPanel from '../BlankImportPanel.vue';
@@ -58,6 +58,8 @@ function withCars(w, vehicles, { importMode = true } = {}) {
 
 const SAVED = { id: 1, plateNumber: 'А001АА777', mark: 'Volvo' };
 const PENDING = { id: 2, plateNumber: 'В002ВВ777', mark: 'Kia', isPending: true };
+
+enableAutoUnmount(afterEach);
 
 beforeEach(() => {
     setActivePinia(createPinia());
@@ -153,39 +155,55 @@ describe('Незавершённый импорт не оставляет сер
     });
 });
 
-describe('Перезагрузка страницы: серых строк без панели не бывает', () => {
-    it('черновик с предварительными строками открывает сводку по ним', async () => {
+describe('Предварительные строки в памяти формы', () => {
+    it('после закрытия формы ни строки, ни сводка не открываются снова', async () => {
         const first = await mountApp();
-        withCars(first, [], { importMode: true });
+        withCars(first, []);
         first.vm.stageImportRows({ attachmentType: 'cars', rows: [{ plateNumber: 'А001АА777', mark: 'Volvo' }] });
-        first.vm.saveToLocalStorage();
-
-        const second = shallowMount(CreateApplication, { global: { stubs: { VehicleForm: VehicleFormStub } } });
         await flushPromises();
+        expect(first.vm.vehiclesByAttachment.c1[0].isPending).toBe(true);
+        expect(first.findComponent(BlankImportPanel).props('pendingCount')).toBe(1);
+        first.unmount();
 
-        expect(second.vm.vehiclesByAttachment.c1[0].isPending).toBe(true);
-        expect(second.vm.importMode).toBe(true);
-        const panel = second.findComponent(BlankImportPanel);
+        const second = await mountApp();
+        expect(second.vm.vehiclesByAttachment).toEqual({});
+        expect(second.vm.importMode).toBe(false);
+        expect(second.findComponent(BlankImportPanel).exists()).toBe(false);
+        expect(localStorage.getItem('draftApplicationState')).toBeNull();
+        expect(sessionStorage.getItem('draftApplicationState')).toBeNull();
+    });
+
+    async function applyPendingRows(w) {
+        await w.vm.applyDraftData({
+            attachments: [{ local_id: 'c1', id: 10, attachment_type: 'cars', display_name: 'Машины' }],
+            vehiclesByAttachment: { c1: [{ ...PENDING }] },
+        });
+        await flushPromises();
+    }
+
+    it('в открытой форме по предварительным строкам появляется сводка без файла', async () => {
+        const w = await mountApp();
+        await applyPendingRows(w);
+
+        expect(w.vm.vehiclesByAttachment.c1[0].isPending).toBe(true);
+        expect(w.vm.importMode).toBe(true);
+        const panel = w.findComponent(BlankImportPanel);
         expect(panel.exists()).toBe(true);
-        // Разбор перезагрузку не переживает - сводка открывается по одним строкам.
         expect(panel.props('result')).toBeNull();
         expect(panel.props('pendingCount')).toBe(1);
     });
 
-    it('без права на импорт строки из черновика убираются, а не висят без панели', async () => {
-        const first = await mountApp();
-        withCars(first, [], { importMode: true });
-        first.vm.stageImportRows({ attachmentType: 'cars', rows: [{ plateNumber: 'А001АА777', mark: 'Volvo' }] });
-        first.vm.saveToLocalStorage();
-
+    it('без права на импорт предварительные строки убираются с уведомлением', async () => {
         hasImportPermission = false;
+        const w = await mountApp();
         notifyMock.mockReset();
-        const second = shallowMount(CreateApplication, { global: { stubs: { VehicleForm: VehicleFormStub } } });
-        await flushPromises();
+        await applyPendingRows(w);
 
-        expect(second.vm.vehiclesByAttachment.c1).toEqual([]);
-        expect(second.vm.importMode).toBe(false);
-        expect(notifyMock).toHaveBeenCalledWith(expect.objectContaining({ type: 'error' }));
+        expect(w.vm.vehiclesByAttachment.c1).toEqual([]);
+        expect(w.vm.importMode).toBe(false);
+        expect(notifyMock).toHaveBeenCalledWith(expect.objectContaining({
+            type: 'error', bold: 'Строки из бланка убраны: 1',
+        }));
     });
 });
 

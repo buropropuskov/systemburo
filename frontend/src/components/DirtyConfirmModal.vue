@@ -84,6 +84,7 @@
               Уйти без сохранения
             </button>
             <button
+              v-if="!confirmState.discardOnly"
               class="dirty-modal__btn dirty-modal__btn--save"
               :disabled="savingAll"
               @click="onSaveAll"

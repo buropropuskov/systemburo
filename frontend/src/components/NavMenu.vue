@@ -603,6 +603,7 @@
 
 <script>
 import { getCurrentInstance } from 'vue'
+import { confirmIfAnyDirty } from '@/utils/dirtyTracker'
 import { apiRequest } from '@/api/client'
 import { getUnreadCount } from '@/api/applications'
 import { getFeedbackStats } from '@/api/feedback'
@@ -1174,7 +1175,6 @@ export default {
         this.fetchSystemTables();
       }, 60000);
     },
-
     stopApplicationsPolling() {
       if (this.applicationsPollingInterval) {
         clearInterval(this.applicationsPollingInterval);
@@ -1210,8 +1210,8 @@ export default {
       }
       eventStream.disconnect();
     },
-
-    logout() {
+    async logout() {
+      if (this.$route?.name === 'NewApplication' && !(await confirmIfAnyDirty())) return;
       this.stopApplicationsPolling();
       this.$emit('logout');
     }
