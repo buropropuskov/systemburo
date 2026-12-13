@@ -1049,6 +1049,7 @@ import UserBulkOperationsModal from './UserBulkOperationsModal.vue';
 import { useDeletionsStore } from '@/stores/deletions';
 import { usePermissionsStore } from '@/stores/permissions';
 import { useAuthStore } from '@/stores/auth';
+import { emptyNewUser, userCreationSession } from './userCreationForm';
 import { startImpersonation } from '@/api/impersonation';
 import { useUiStore } from '@/stores/ui';
 import { resetUserTour } from './admin/resetUserTour';
@@ -1062,22 +1063,9 @@ import { consentStateLabel } from '@/utils/consentStateLabel';
 // а last_seen там всё равно пишется с троттлингом 60с (internal/middleware/last_seen.go).
 const PRESENCE_TICK_MS = 1000;
 const PRESENCE_POLL_MS = 60_000;
-
-function emptyNewUser() {
-  return {
-    username: '',
-    password: '',
-    last_name: '',
-    first_name: '',
-    middle_name: '',
-    email: '',
-    phone: '',
-    position: '',
-    type_id: null,
-    organization_id: null,
-    company_id: null
-  };
-}
+// Собственный signal отключает сетевой таймер. Ограничиваем всю операцию,
+// включая ожидание разрешённых клиентом повторов после ответа 429.
+const CREATE_USER_TIMEOUT_MS = 30_000;
 
 export default {
   components: { RegistrySortButton,
@@ -1384,10 +1372,7 @@ export default {
       return `Адрес почты не указан - передайте пароль работнику лично. ${forced}`;
     },
     createSession() {
-      const auth = useAuthStore();
-      const user = auth.userPayload;
-      return JSON.stringify([!!auth.token, user?.sid, user?.session_user_id, user?.user_id,
-        user?.impersonated_by, auth.impersonation?.id]);
+      return userCreationSession(useAuthStore());
     },
     canCreateUser() {
       return (
@@ -1958,6 +1943,7 @@ export default {
       if (!this.canCreateUser || this.createRequest) return;
       const request = new AbortController();
       this.createRequest = request;
+      const timeout = setTimeout(() => request.abort(), CREATE_USER_TIMEOUT_MS);
       // Поздний ответ не должен закрыть следующую форму или показать чужое уведомление.
       const revision = this.createRevision;
       const session = this.createSession;
@@ -2007,9 +1993,17 @@ export default {
         }
       } catch (error) {
         if (revision !== this.createRevision) return;
+        if (request.signal.aborted) {
+          useDeletionsStore().notify({
+            prefix: 'Сервер не ответил вовремя. Перед повтором проверьте список пользователей.',
+            type: 'error',
+          });
+          return;
+        }
         console.error("Ошибка сети при создании пользователя:", error);
         useDeletionsStore().notify({ prefix: 'Не удалось создать пользователя: ', bold: 'нет связи с сервером', type: 'error' });
       } finally {
+        clearTimeout(timeout);
         if (revision === this.createRevision) this.createRequest = null;
       }
     },
