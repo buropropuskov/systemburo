@@ -8,6 +8,8 @@ import { getSecurityPostContext, getOnboardingStatus, markOnboardingComplete } f
 import { getMyApprovalRole } from '@/api/approvers';
 import { getUserApplicationsPaginated, getAccessibleAttachments } from '@/api/applications';
 import { getMe } from '@/api/auth';
+import { getMyPermissions } from '@/api/permissions';
+vi.mock('@/api/permissions', () => ({ getMyPermissions: vi.fn() }));
 import { syncDemoBackend } from '@/components/onboarding/demoBackend';
 import { createAutostart } from '@/components/onboarding/tourAutostart';
 vi.mock('@/api/onboarding', () => ({ getOnboardingStatus: vi.fn(), markOnboardingComplete: vi.fn(), getSecurityPostContext: vi.fn() }));
@@ -22,6 +24,7 @@ beforeEach(() => {
   localStorage.clear(); setActivePinia(createPinia()); vi.resetAllMocks();
   auth = useAuthStore(); auth.setTokens(`${btoa('{}')}.${btoa(JSON.stringify({ username: 'fixture', user_id: 101, exp: 9999999999 }))}.signature`);
   auth.userTypeCode = 'user'; permissions = usePermissionsStore(); permissions.loaded = true;
+  getMyPermissions.mockResolvedValue({ mode: 'normal', permissions: [] });
   getMyApprovalRole.mockResolvedValue({ is_approver: false, is_reviewer: false });
   getUserApplicationsPaginated.mockResolvedValue({ items: [], meta: { total: 0 } });
   getSecurityPostContext.mockResolvedValue(null); getMe.mockResolvedValue({ user_type_code: 'user' });
@@ -97,6 +100,8 @@ describe('real launch resource boundaries', () => {
     expect(store.statusLoaded).toBe(false);
     expect(markOnboardingComplete).not.toHaveBeenCalled();
     expect((await store.prepareTour('user')).status).toBe('ready');
+    expect(getMyPermissions).toHaveBeenCalledOnce();
+    expect(permissions.hasPermission('page.available')).toBe(false);
     expect(getUserApplicationsPaginated).toHaveBeenCalledTimes(2);
     teardown();
   });
