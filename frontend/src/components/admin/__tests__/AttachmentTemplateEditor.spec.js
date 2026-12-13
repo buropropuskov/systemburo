@@ -53,8 +53,9 @@ const workbook = (name = 'Новая.xlsx', bytes = [80, 75, 3, 4]) => {
 };
 
 let wrapper;
-async function open() {
+async function open({ attached = false } = {}) {
   wrapper = mount(AttachmentTemplateEditor, {
+    attachTo: attached ? document.body : undefined,
     props: { show: false, uniqueAttachmentId: 9, attachmentType: 'people', attachmentName: 'Проведение работ' },
     global: {
       stubs: {
@@ -69,6 +70,10 @@ async function open() {
   });
   await wrapper.setProps({ show: true });
   await flushPromises();
+  if (wrapper.findComponent({ name: 'XlsxViewer' }).exists()) {
+    viewer().vm.$emit('ready');
+    await nextTick();
+  }
 }
 
 function request(index = 0, operation = 'versions') {
@@ -110,6 +115,71 @@ describe('Редактор версий Excel-бланка', () => {
     getTemplateFileByID.mockResolvedValue(original);
   });
   afterEach(() => wrapper?.unmount());
+
+  it('ждёт файл после списка версий и не показывает пустой бланк до готовности листа', async () => {
+    let finish;
+    getTemplateFileByID.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+    await open();
+    expect(wrapper.get('[role="status"]').text()).toContain('Загрузка бланка');
+    expect(wrapper.text()).not.toContain('Добавьте бланк');
+    expect(wrapper.text()).not.toContain('Выбрать файл');
+    finish(original);
+    await flushPromises();
+    expect(wrapper.find('[role="status"]').exists()).toBe(true);
+    expect(viewer().props('fileBuffer')).toBe(original);
+    viewer().vm.$emit('ready');
+    await nextTick();
+    expect(wrapper.find('.load-frame').exists()).toBe(false);
+    expect(wrapper.get('.booktop .lk-button').text()).toBe('Проверить бланк');
+    expect(wrapper.get('.bar').text()).toContain('Сохранить версию');
+  });
+
+  it('игнорирует запоздавший файл после смены вложения', async () => {
+    let finish;
+    getTemplateFileByID.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+    await open();
+    await wrapper.setProps({ uniqueAttachmentId: 10 });
+    await flushPromises();
+    viewer().vm.$emit('ready');
+    finish(example);
+    await flushPromises();
+    expect(viewer().props('fileBuffer')).toBe(original);
+    expect(wrapper.find('.load-frame').exists()).toBe(false);
+  });
+
+  it('показывает ошибку пустого ответа и разрешает повторное открытие', async () => {
+    getTemplateFileByID.mockResolvedValueOnce(new ArrayBuffer(0));
+    await open();
+    expect(wrapper.get('[role="alert"]').text()).toContain('Не удалось открыть файл');
+    expect(wrapper.text()).not.toContain('Добавьте бланк');
+    await click('Повторить');
+    await flushPromises();
+    viewer().vm.$emit('ready');
+    await nextTick();
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false);
+    expect(wrapper.find('.load-frame').exists()).toBe(false);
+  });
+
+  it('закрывает меню вне кнопки, по переходу фокуса и при закрытии верхнего слоя', async () => {
+    await open({ attached: true });
+    const dots = wrapper.get('.dots');
+    for (const selector of ['.heading h2', '.booktop b', '.binding-panel', '.bar']) {
+      await dots.trigger('click');
+      expect(wrapper.find('.pop').exists()).toBe(true);
+      await wrapper.get('.pop button').trigger('pointerdown');
+      expect(wrapper.find('.pop').exists()).toBe(true);
+      await wrapper.get(selector).trigger('pointerdown');
+      expect(wrapper.find('.pop').exists()).toBe(false);
+    }
+    await dots.trigger('click');
+    await wrapper.get('[aria-label="Версии"]').trigger('focusin');
+    expect(wrapper.find('.pop').exists()).toBe(false);
+    await dots.trigger('click');
+    wrapper.vm.close();
+    await nextTick();
+    expect(document.activeElement).toBe(dots.element);
+    expect(wrapper.emitted('close')).toBeUndefined();
+  });
 
   it('выбирает действующую версию, учитывает старый диапазон ТМЦ и пустой разделитель', async () => {
     listTemplates.mockResolvedValue([version(5), version(3, {
@@ -231,6 +301,7 @@ describe('Редактор версий Excel-бланка', () => {
     await wrapper.get('button[aria-label="Версии"]').trigger('click');
     history().vm.$emit('open', version(5));
     await flushPromises();
+    viewer().vm.$emit('ready');
     bindings().vm.$emit('update:separator', '');
     await nextTick();
     const saved = version(8, { is_active: true, is_draft: false, concat_separator: '' });

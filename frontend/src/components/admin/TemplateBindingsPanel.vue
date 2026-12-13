@@ -201,20 +201,6 @@ watch(() => props.mode, value => { if (value === 'all') fromList.value = false }
             >
               <b>{{ isList ? col(entry.ref) : entry.ref }}</b>
               <span>{{ entry.title }}</span>
-              <svg
-                width="14"
-                height="14"
-                viewBox="0 0 16 16"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.8"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                class="arrow"
-                aria-hidden="true"
-              >
-                <path d="M3 6l5 5 5-5" />
-              </svg>
             </button>
           </div>
         </template>
@@ -240,13 +226,31 @@ watch(() => props.mode, value => { if (value === 'all') fromList.value = false }
       v-else
       class="pad"
     >
-      <button
-        type="button"
-        class="text"
-        @click="back"
-      >
-        ‹ &nbsp; {{ fromList ? 'Все привязки' : tab.label }}
-      </button>
+      <div class="section-top">
+        <span>{{ fromList ? 'Все привязки' : tab.label }}</span>
+        <button
+          type="button"
+          class="back"
+          @click="back"
+        >
+          <svg
+            width="14"
+            height="14"
+            viewBox="0 0 24 24"
+            fill="none"
+            aria-hidden="true"
+          >
+            <path
+              d="M15 18L9 12L15 6"
+              stroke="currentColor"
+              stroke-width="2.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+          </svg>
+          Назад
+        </button>
+      </div>
       <TemplateFieldPicker
         v-if="view === 'pick'"
         v-model:search="search"
@@ -254,6 +258,7 @@ watch(() => props.mode, value => { if (value === 'all') fromList.value = false }
         :cell="cell"
         :cell-title="cellTitle"
         :is-list="isList"
+        :has-transport="fieldGroups.some(group => group.group === 'app_cars' && group.fields.some(field => !field.is_list))"
         :secondary="secondary"
         :start-items="startItems"
         :single="tab.single"
@@ -506,7 +511,7 @@ watch(() => props.mode, value => { if (value === 'all') fromList.value = false }
   white-space: nowrap;
   color: var(--text-muted);
 }
-.binding-panel :deep(.tabs button[aria-pressed=true]:not(.lk-button)) { border-color: var(--accent); color: var(--accent-text); font-weight: 650; }
+.binding-panel :deep(.tabs button[aria-pressed=true]:not(.lk-button)) { border-color: var(--accent); color: var(--accent-text); }
 .binding-panel :deep(.side) { padding: 19px 24px; }
 .binding-panel :deep(.side p) { margin: 6px 0 21px; font-size: 13px; color: var(--text-muted); }
 .binding-panel :deep(.hint) { display: block; margin-top: 6px; }
@@ -522,9 +527,33 @@ watch(() => props.mode, value => { if (value === 'all') fromList.value = false }
 .binding-panel :deep(button.selected), .binding-panel :deep(.option:hover), .binding-panel :deep(.bindings button.bind:hover) {
   background: var(--accent-tint);
   color: var(--accent-text);
-  font-weight: 600;
 }
-.binding-panel :deep(.arrow) { margin-left: auto; flex: none; color: var(--text-muted); }
+.binding-panel .section-top { display: flex; align-items: center; justify-content: space-between; color: var(--text-muted); font-weight: 550; gap: 12px; white-space: nowrap; }
+.binding-panel .section-top .back {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 25px;
+  padding: 0 12px;
+  color: var(--accent-text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 50px;
+  font-size: 14px;
+  font-weight: 500;
+}
+.binding-panel .section-top .back:hover { background: var(--surface-2); border-color: var(--accent); }
+.binding-panel :deep(.binding-step) { margin-top: 18px; }
+.binding-panel :deep(.binding-step .car-info) { margin: 4px 0 10px; font-size: 13px; }
+.binding-panel :deep(.side .bindings .bind b) { width: 32px; text-align: left; }
+.binding-panel :deep(.side .bindings button.bind) { gap: 13px; }
+@media (max-width: 850px) {
+  .binding-panel :deep(.pad) { padding: 16px; }
+  .binding-panel :deep(.binding-step) { margin-top: 12px; }
+  .binding-panel :deep(.binding-step .search) { margin: 14px 0 12px; }
+  .binding-panel :deep(.binding-step .pills) { margin: 12px 0; }
+  .binding-panel :deep(.binding-step h4) { margin: 15px 0 5px; }
+}
 .binding-panel :deep(.add), .remove-body .add { display: block; margin: 17px 0 20px; }
 .binding-panel :deep(.pad) { padding: 24px; }
 .binding-panel :deep(.pad h3) { font-size: 19px; letter-spacing: -.3px; }
@@ -556,7 +585,7 @@ watch(() => props.mode, value => { if (value === 'all') fromList.value = false }
 .binding-panel :deep(.lk-input:focus) { border-color: var(--accent); }
 .binding-panel :deep(.pills) { gap: 5px; padding: 4px; border-radius: 30px; background: var(--surface-2); border: 1px solid var(--border); margin: 16px 0 21px; }
 .binding-panel :deep(.pills button:not(.lk-button)) { flex: 1; text-align: center; font-weight: 550; font-size: 13px; padding: 9px 8px; border-radius: 24px; }
-.binding-panel :deep(.pills button[aria-pressed=true]:not(.lk-button)) { color: var(--accent-text); background: var(--accent-tint-solid); font-weight: 650; }
+.binding-panel :deep(.pills button[aria-pressed=true]:not(.lk-button)) { color: var(--accent-text); background: var(--accent-tint-solid); }
 .binding-panel :deep(button.option) { justify-content: space-between; padding: 11px 14px; border-radius: 11px; width: 100%; gap: 8px; }
 .binding-panel :deep(.option span) { font-size: 12px; color: var(--text-muted); max-width: 38%; }
 .binding-panel :deep(.example) { border-radius: 15px; background: var(--surface-2); padding: 17px; margin: 20px 0; }

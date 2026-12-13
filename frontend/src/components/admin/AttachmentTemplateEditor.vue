@@ -1,5 +1,6 @@
 <script setup>
 import { ref, shallowRef, computed, watch, nextTick } from 'vue'
+import LoaderSpinner from '@/components/ui/LoaderSpinner.vue'
 import BaseModal from '@/components/ui/BaseModal.vue'
 import ToggleSwitch from '@/components/ui/ToggleSwitch.vue'
 import AppIcon from '@/components/icons/AppIcon.vue'
@@ -42,6 +43,8 @@ const mode = ref('edit')
 const dialog = ref('')
 const lines = ref(false)
 const menu = ref(false)
+const more = ref(null)
+const opening = ref(false)
 const busy = ref(false)
 const error = ref('')
 const loadError = ref('')
@@ -70,6 +73,25 @@ const key = computed(() => JSON.stringify([form.value, mappings.value, separator
 const dirty = computed(() => Boolean(file.value) || baseline.value !== key.value)
 const editing = computed(() => mode.value === 'all' || mode.value === 'edit')
 const ready = computed(() => Boolean(sheet.value))
+const loading = computed(() => opening.value || (busy.value && !ready.value && mode.value !== 'history'))
+
+watch(menu, (shown, _, onCleanup) => {
+  if (!shown) return
+  // BaseModal handles the backdrop and Escape. Dismiss on any other control
+  // before its own handler runs, including focus changes made with Tab.
+  const dismiss = event => {
+    const trigger = more.value
+    if (!trigger || event.composedPath().includes(trigger)) return
+    if (event.type === 'pointerdown' && event.target.classList?.contains('base-modal-overlay')) return
+    menu.value = false
+  }
+  document.addEventListener('pointerdown', dismiss, true)
+  document.addEventListener('focusin', dismiss, true)
+  onCleanup(() => {
+    document.removeEventListener('pointerdown', dismiss, true)
+    document.removeEventListener('focusin', dismiss, true)
+  })
+})
 const status = computed(() => {
   if (changingRange.value) return 'Примените границы списка или отмените изменение'
   if (current.value?.is_draft && !dirty.value) return 'Черновик · ' + (activeId.value ? 'действует версия ' + activeId.value : 'генерация выключена')
@@ -126,6 +148,7 @@ function resetEditor(t, data, upload = null, reuse = false) {
   edit()
   dialog.value = ''
   current.value = t
+  opening.value = false
   sheet.value = data
   file.value = upload
   error.value = ''
@@ -149,7 +172,10 @@ function resetEditor(t, data, upload = null, reuse = false) {
 async function showVersion(t) {
   const ticket = generation
   const data = await getTemplateFileByID(props.uniqueAttachmentId, t.id)
-  if (ticket === generation) resetEditor(t, data)
+  if (ticket !== generation) return
+  if (!data?.byteLength) throw new Error('Не удалось открыть файл бланка')
+  resetEditor(t, data)
+  opening.value = true
 }
 async function reload() {
   const ticket = generation
@@ -177,7 +203,11 @@ watch(() => [props.show, props.uniqueAttachmentId], () => {
 
 function close() {
   if (busy.value) return
-  if (menu.value) { menu.value = false; return }
+  if (menu.value) {
+    menu.value = false
+    more.value?.querySelector('button')?.focus()
+    return
+  }
   if (dialog.value) { dialog.value = ''; return }
   if (!finishRange()) return
   if (dirty.value) dialog.value = 'leave'
@@ -342,6 +372,7 @@ async function openRange() {
   panel.value?.openRange('primary')
 }
 function viewerFailed(reason) {
+  opening.value = false
   if (sample.value) { previewError.value = reason; return }
   const old = previous.value
   if (!old) { error.value = reason; return }
@@ -371,7 +402,7 @@ function viewerFailed(reason) {
       </div>
       <ToggleSwitch
         :model-value="!!activeId"
-        :disabled="busy || !!loadError"
+        :disabled="busy || loading || !!loadError"
         input-label="Генерация бланка"
         @update:model-value="toggle"
       >
@@ -397,13 +428,13 @@ function viewerFailed(reason) {
         Повторить
       </button>
     </div>
-    <div
-      v-else-if="busy && !ready && !templates.length"
-      class="empty"
-    >
-      Загрузка бланка…
-    </div>
-    <template v-else>
+    <LoaderSpinner
+      v-else-if="loading"
+      class="load-frame"
+      label="Загрузка бланка…"
+      aria-busy="true"
+    />
+    <template v-if="!loadError && (!loading || ready)">
       <div
         v-if="ready || templates.length"
         class="booktop"
@@ -423,6 +454,7 @@ function viewerFailed(reason) {
         </button>
         <div
           v-if="ready"
+          ref="more"
           class="more"
         >
           <button
@@ -480,7 +512,7 @@ function viewerFailed(reason) {
           :disabled="busy || !!error"
           @click="review(false)"
         >
-          Проверить<span class="wide">&nbsp;бланк</span>
+          <span>Проверить<span class="wide"> бланк</span></span>
         </button>
         <button
           v-else-if="ready"
@@ -512,7 +544,6 @@ function viewerFailed(reason) {
         ref="page"
         class="pagegrid"
         :class="{ single: !ready && !templates.length, 'sheet-on': mobileSheet && mode !== 'history' }"
-        @pointerdown="menu = false"
       >
         <section
           v-if="ready"
@@ -530,7 +561,7 @@ function viewerFailed(reason) {
             :read-only="!editing || busy"
             first-sheet-only
             @cell-click="selectOnSheet"
-            @ready="previous = null"
+            @ready="opening = false; previous = null"
             @failed="viewerFailed"
           />
           <div
@@ -614,11 +645,11 @@ function viewerFailed(reason) {
         />
       </div>
     </template>
-    <template #actions>
-      <div
-        class="bar"
-        @pointerdown="menu = false"
-      >
+    <template
+      v-if="!loading && !loadError"
+      #actions
+    >
+      <div class="bar">
         <span
           class="status"
           :title="status"
@@ -636,7 +667,7 @@ function viewerFailed(reason) {
           :disabled="busy || !!error"
           @click="finishRange() && (dialog = 'save')"
         >
-          Сохранить<span class="wide">&nbsp;версию</span>
+          <span>Сохранить<span class="wide"> версию</span></span>
         </button>
         <button
           v-else-if="templates.length"
@@ -792,6 +823,9 @@ button:disabled { opacity:.5; cursor:default; }
 .paper :deep(.xlsx-viewer) { height:100%; border:1px solid var(--border); border-radius:14px; overflow:hidden; }
 .empty,.fault { display:flex; flex-direction:column; gap:18px; align-items:center; justify-content:center; text-align:center; }
 .empty { padding:24px; }
+.load-frame { height:clamp(280px,calc(90dvh - 85px),832px); }
+/* Keep the workbook mounted while its first sheet is parsed. */
+.load-frame ~ :is(.booktop,.screen-switch,.pagegrid) { position:absolute; visibility:hidden; inset-inline:0; top:0; }
 .empty h3,.empty p,.details p { margin:0; line-height:1.55; max-width:42ch; }
 .details { display:grid; gap:16px; padding:22px 26px; overflow-wrap:anywhere; }
 .fault { position:absolute; inset:0; background:var(--surface); padding:20px; }

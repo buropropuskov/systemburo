@@ -49,6 +49,41 @@ function setup(modelValue = [], extra = {}) {
 }
 
 describe('Панель привязок бланка', () => {
+  it('выбирает транспорт заявки как значение одной ячейки, сохраняет фильтр при поиске', async () => {
+    const cars = { group: 'app_cars', label: 'Транспорт заявки', fields: [
+      field('app_cars.numbers', 'Номера ТС'), field('app_cars.count', 'Число машин'),
+    ] }
+    const { click, select, panel, mappings } = setup([], { fieldGroups: [...groups, cars] })
+    await select('A12')
+    const search = panel.get('input[type="search"]')
+    await search.setValue('АВТО')
+    expect(panel.findAll('.option')).toHaveLength(2)
+    await click('Автомобили')
+    expect(panel.text()).toContain('в одну ячейку')
+    await search.setValue('организация')
+    expect(panel.text()).toContain('Подходящих полей нет')
+    await click('Все поля')
+    expect(panel.findAll('.option')).toHaveLength(1)
+    await search.setValue('')
+    await click('Автомобили')
+    await click('Номера ТС')
+    expect(mappings()).toEqual([map('A12', 'app_cars.numbers')])
+  })
+
+  it('разделяет название и возврат, возвращает из выбора в карточку и затем к списку', async () => {
+    const { click, panel } = setup([map('A12', 'application.organization')])
+    const row = panel.get('button.bind')
+    expect(row.find('svg').exists()).toBe(false)
+    await row.trigger('click')
+    expect(panel.get('.section-top span').text()).toBe('Заявка')
+    await click('Изменить')
+    expect(panel.find('[aria-label="Источник данных"]').exists()).toBe(false)
+    await click('Назад')
+    expect(panel.text()).toContain('Пример заполнения')
+    await click('Назад')
+    expect(panel.find('button.bind').exists()).toBe(true)
+  })
+
   it('поддерживает оба порядка выбора и сохраняет незнакомые старые поля', async () => {
     const old = { ...map('D19', 'custom.999'), id: 33 }
     const { click, select, panel, mappings } = setup([old])
