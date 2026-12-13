@@ -7,8 +7,10 @@ import { usePasswordChangeStore } from '@/stores/passwordChange'
 import router from '@/router'
 import { buildBugContext, saveBugContext } from '@/composables/useBugReport'
 import { interceptRead } from './readInterceptor'
+import { sessionBlocked, sessionStamp } from '@/utils/sessionSync'
+import { ensureRefreshed, requestIdentity } from './refreshIdentity'
 
-import { API_BASE_URL, doFetch } from './transport'
+import { doFetch } from './transport'
 export { API_BASE_URL, createExtendedTimeoutSignal } from './transport'
 const AUTH_ENDPOINTS = ['/login', '/refresh-token', '/logout']
 
@@ -122,75 +124,19 @@ async function isPasswordChangeRequired(response) {
   }
 }
 
-let refreshPromise = null
-
 function isAuthEndpoint(path) {
   return AUTH_ENDPOINTS.some((p) => path === p || path.startsWith(p + '?'))
-}
-
-// RefreshFailedError различает ДВЕ разные причины провала /refresh-token. sessionInvalid
-// решает, стирать ли токены и уводить на форму входа (см. catch в baseRequest).
-class RefreshFailedError extends Error {
-  constructor(message, sessionInvalid) {
-    super(message)
-    this.sessionInvalid = sessionInvalid
-  }
-}
-
-// Кратковременная недоступность базы (#2016) не должна разлогинивать того, чей
-// запрос в этот момент фоном продлевал сессию: 401 - токен реально отклонён
-// (истёк/отозван/переиспользован), ретраить нечего. Любой другой статус (500 от
-// сбоя базы, сетевой обрыв) - лечим тем же приёмом, что и 429 в baseRequest:
-// несколько попыток с паузой вместо немедленного разлогина.
-const REFRESH_RETRY_DELAYS_MS = [500, 1500]
-
-// performRefresh вызывает POST /refresh-token. Refresh token живёт в
-// HttpOnly cookie - отправляется автоматически через credentials: 'include'.
-async function performRefresh() {
-  const authStore = useAuthStore()
-  const identity = requestIdentity(authStore)
-
-  let lastStatus = 0
-  for (let attempt = 0; attempt <= REFRESH_RETRY_DELAYS_MS.length; attempt++) {
-    if (identity !== requestIdentity(authStore)) throw new RefreshFailedError('refresh: session changed', false)
-    const response = await fetch(`${API_BASE_URL}/refresh-token`, {
-      method: 'POST',
-      credentials: 'include',
-      headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
-      body: '{}',
-    })
-    if (identity !== requestIdentity(authStore)) throw new RefreshFailedError('refresh: session changed', false)
-    if (response.ok) {
-      const body = await response.json()
-      if (identity !== requestIdentity(authStore)) throw new RefreshFailedError('refresh: session changed', false)
-      const data = body && typeof body === 'object' && 'success' in body ? body.data : body
-      if (!data || !data.token) throw new RefreshFailedError('refresh: malformed response', false)
-      authStore.setTokens(data.token)
-      return data.token
-    }
-    lastStatus = response.status
-    if (response.status === 401 || attempt === REFRESH_RETRY_DELAYS_MS.length) break
-    await sleep(REFRESH_RETRY_DELAYS_MS[attempt])
-  }
-  throw new RefreshFailedError(`refresh failed: ${lastStatus}`, lastStatus === 401)
-}
-
-function ensureRefreshed() {
-  if (!refreshPromise) {
-    refreshPromise = performRefresh().finally(() => {
-      refreshPromise = null
-    })
-  }
-  return refreshPromise
 }
 
 // tryRestoreSession - вызывается на монтировании App, пытается обновить сессию
 // из HttpOnly cookie. Используется после F5 когда token в памяти Pinia потерян,
 // но cookie сервера ещё жива.
-export async function tryRestoreSession() {
+export async function tryRestoreSession({ returnToActor = false } = {}) {
   try {
-    await ensureRefreshed()
-    return true
+    const auth = useAuthStore()
+    const stamp = sessionStamp()
+    const token = await ensureRefreshed(auth, returnToActor)
+    return !sessionBlocked() && stamp === sessionStamp() && auth.token === token
   } catch {
     return false
   }
@@ -223,15 +169,6 @@ function shouldHandleAsServerError(path, status) {
   return true
 }
 
-function requestIdentity(auth) {
-  const payload = auth.userPayload
-  return JSON.stringify([
-    payload?.sid || null, payload?.session_user_id || null,
-    payload?.user_id || null, payload?.impersonated_by || null,
-    auth.impersonation?.id || null, payload ? null : auth.token,
-  ])
-}
-
 async function baseRequest(path, options = {}) {
   options.signal?.throwIfAborted()
   // Демонстрационные данные онбординга (см. readInterceptor.js) - только чтение.
@@ -239,8 +176,6 @@ async function baseRequest(path, options = {}) {
   if (demo) return demo
   const authStore = useAuthStore()
   const identity = requestIdentity(authStore)
-  const impersonation = authStore.impersonation
-  const userId = authStore.userPayload?.user_id
   let response = await doFetch(path, options, authStore.token)
   options.signal?.throwIfAborted()
   if (identity !== requestIdentity(authStore)) return response
@@ -314,6 +249,8 @@ async function baseRequest(path, options = {}) {
     return response
   }
 
+  if (sessionBlocked()) return response
+
   // 429 Too Many Requests. Rate limiter отбивает запрос ДО хендлера -> запрос
   // не выполнился, повтор безопасен (в т.ч. POST/PUT - нет частичного эффекта).
   // Короткий всплеск лечим ожиданием Retry-After (с потолком) и повтором; при
@@ -328,7 +265,7 @@ async function baseRequest(path, options = {}) {
         : RETRY_429_CAP_MS
       await sleep(waitMs)
       options.signal?.throwIfAborted()
-      if (identity !== requestIdentity(authStore)) return response
+      if (sessionBlocked() || identity !== requestIdentity(authStore)) return response
       return baseRequest(path, { ...options, _429retry: attempt + 1 })
     }
     if (!options.silent) {
@@ -356,12 +293,13 @@ async function baseRequest(path, options = {}) {
   }
 
   try {
-    await ensureRefreshed()
-    if (authStore.impersonation !== impersonation || authStore.userPayload?.user_id !== userId) return response
+    await ensureRefreshed(authStore)
+    options.signal?.throwIfAborted()
+    if (sessionBlocked() || identity !== requestIdentity(authStore)) return response
     return baseRequest(path, { ...options, _retried: true })
   } catch (err) {
     options.signal?.throwIfAborted()
-    if (identity !== requestIdentity(authStore)) return response
+    if (sessionBlocked() || identity !== requestIdentity(authStore)) return response
     // Сессию рвём только когда токен ДЕЙСТВИТЕЛЬНО недействителен (401 от
     // /refresh-token, после ретраев). Сбой сервера/сети (#2016) сессию не трогает -
     // человек остаётся на своём экране, а исходный 401 уходит вызывающему коду.
