@@ -5,6 +5,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import UserControl from '@/components/UserControl.vue'
 import { apiRequest } from '@/api/client'
 
+import { useDeletionsStore } from '@/stores/deletions'
 import { useAuthStore } from '@/stores/auth'
 import { removeLegacyUserDraft } from '@/utils/removeLegacyUserDraft'
 
@@ -148,6 +149,32 @@ describe('Создание пользователя в пределах откр
     expect(wrapper.vm.newUser.email).toBe('')
     expect(wrapper.vm.showCreateModal).toBe(false)
     await flushPromises()
+  })
+
+  it('ограничивает ожидание ответа и сохраняет ввод при обрыве связи', async () => {
+    fill()
+    const notify = vi.spyOn(useDeletionsStore(), 'notify').mockImplementation(() => {})
+    vi.useFakeTimers()
+    try {
+      apiRequest.mockImplementationOnce((_, { signal }) => new Promise((resolve, reject) => {
+        signal.addEventListener('abort', () => reject(signal.reason), { once: true })
+      }))
+      const pending = wrapper.vm.createUser()
+      const request = wrapper.vm.createRequest
+      await vi.advanceTimersByTimeAsync(29_999)
+      expect(request.signal.aborted).toBe(false)
+      await vi.advanceTimersByTimeAsync(1)
+      expect(request.signal.aborted).toBe(true)
+      await pending
+      expect(wrapper.vm.createRequest).toBeNull()
+      expect(wrapper.vm.newUser.username).toBe('pending')
+      expect(wrapper.vm.showCreateModal).toBe(true)
+      expect(notify).toHaveBeenCalledWith(expect.objectContaining({
+        prefix: expect.stringContaining('проверьте список пользователей'),
+      }))
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('ответ старой формы не закрывает новое окно', async () => {
