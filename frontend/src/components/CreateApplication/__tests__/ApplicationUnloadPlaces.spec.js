@@ -1,5 +1,5 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { shallowMount, flushPromises } from '@vue/test-utils';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { enableAutoUnmount, shallowMount, flushPromises } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import CreateApplication from '../CreateApplication.vue';
 
@@ -25,6 +25,8 @@ async function mountApp() {
   w.vm.allUnloadingPlaces = PLACES;
   return w;
 }
+
+enableAutoUnmount(afterEach);
 
 beforeEach(() => {
   setActivePinia(createPinia());
@@ -104,14 +106,16 @@ describe('CreateApplication - место разгрузки на уровне з
     expect(w.vm.submitValidation.some(r => r.includes('место разгрузки'))).toBe(false);
   });
 
-  it('applicationUnloadPlaces переживает save/restore localStorage', async () => {
+  it('места разгрузки применяются в памяти и не переходят в новую форму', async () => {
     const w = await mountApp();
-    w.vm.attachments = [{ local_id: 'i1', attachment_type: 'items' }];
-    w.vm.applicationUnloadPlaces = [1, 2];
-    w.vm.saveToLocalStorage();
+    await w.vm.applyDraftData({
+      attachments: [{ local_id: 'i1', attachment_type: 'items' }],
+      applicationUnloadPlaces: [1, 2],
+    });
+    expect(w.vm.applicationUnloadPlaces).toEqual([1, 2]);
+    w.unmount();
 
-    // Свежий монтаж: mounted() вызывает restoreFromLocalStorage.
     const w2 = await mountApp();
-    expect(w2.vm.applicationUnloadPlaces).toEqual([1, 2]);
+    expect(w2.vm.applicationUnloadPlaces).toEqual([]);
   });
 });

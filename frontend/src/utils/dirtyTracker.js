@@ -39,6 +39,7 @@ const DEFAULT_MESSAGE = 'У вас есть несохранённые изме�
  */
 export const confirmState = reactive({
   show: false,
+  discardOnly: false,
   message: DEFAULT_MESSAGE,
   changes: [],
   resolve: null,
@@ -60,6 +61,7 @@ export function registerDirtyTracker(arg) {
     ? { isDirty: arg, getChanges: null, save: null }
     : {
       isDirty: arg?.isDirty,
+      discardOnly: arg?.discardOnly === true,
       getChanges: arg?.getChanges ?? null,
       save: typeof arg?.save === 'function' ? arg.save : null,
     };
@@ -133,6 +135,8 @@ export function confirmIfAnyDirty(message) {
     confirmState.resolve = null;
   }
   return new Promise((resolve) => {
+    // Нельзя обещать «Сохранить все», когда форма существует только в памяти.
+    confirmState.discardOnly = [...trackers.values()].some(entry => entry.discardOnly && entry.isDirty());
     confirmState.message = message || DEFAULT_MESSAGE;
     confirmState.changes = collectAllChanges();
     confirmState.resolve = resolve;

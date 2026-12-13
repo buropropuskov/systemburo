@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { shallowMount, flushPromises } from '@vue/test-utils';
+import { enableAutoUnmount, shallowMount, flushPromises } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import CreateApplication from '../CreateApplication.vue';
 import BlankImportPanel from '../BlankImportPanel.vue';
@@ -9,7 +9,7 @@ import { apiRequest } from '@/api/client';
 import { toEmployeePayload } from '@/utils/applicationEntityPayload';
 
 // Эпик blank-import-ux, срез U5: разобранные строки бланка попадают в список СРАЗУ, но
-// предварительными - серыми, с рабочими действиями, в черновике и мимо подачи. Обычными
+// предварительными - серыми, с рабочими действиями, в памяти и мимо подачи. Обычными
 // они становятся по «Добавить» в сводке, которое заодно раскатывает выбранные места.
 
 const notifyMock = vi.fn();
@@ -37,6 +37,8 @@ vi.mock('@/api/blankImport', () => ({
     downloadBlankTemplate: vi.fn(),
     uploadImportList: vi.fn(),
 }));
+
+enableAutoUnmount(afterEach);
 
 beforeEach(() => {
     setActivePinia(createPinia());
@@ -276,7 +278,7 @@ describe('U5: «Добавить» переводит предварительн
     });
 });
 
-describe('U5: черновик хранит предварительные строки, подача - нет', () => {
+describe('U5: предварительные строки остаются только в памяти формы', () => {
     async function submitCars(w) {
         w.vm.responsiblePerson = 'Иванов И.И.';
         w.vm.phoneNumber = '+7 (999) 000-00-00';
@@ -288,19 +290,20 @@ describe('U5: черновик хранит предварительные ст�
         return JSON.parse(call[1].body);
     }
 
-    it('тело подачи не содержит предварительных машин, черновик содержит', async () => {
+    it('предварительные машины остаются в форме до подачи и не отправляются', async () => {
         const w = await mountApp();
         withCarsAttachment(w, [{ id: 1, plateNumber: 'A777AA 777', mark: 'BMW' }]);
         w.vm.stageImportRows({ attachmentType: 'cars', rows: [{ plateNumber: 'А001АА777', mark: 'Volvo' }] });
 
+        expect(w.vm.vehiclesByAttachment.c1).toHaveLength(2);
+        expect(w.vm.vehiclesByAttachment.c1.filter((v) => v.isPending)).toHaveLength(1);
         const body = await submitCars(w);
 
         expect(body.attachments[0].data.vehicles).toHaveLength(1);
         expect(body.attachments[0].data.vehicles[0].car_number).toBe('A777AA 777');
 
-        const draft = JSON.parse(localStorage.getItem('draftApplicationState'));
-        expect(draft.vehiclesByAttachment.c1).toHaveLength(2);
-        expect(draft.vehiclesByAttachment.c1.filter((v) => v.isPending)).toHaveLength(1);
+        expect(localStorage.getItem('draftApplicationState')).toBeNull();
+        expect(sessionStorage.getItem('draftApplicationState')).toBeNull();
     });
 
     it('тело подачи не содержит предварительных людей', async () => {
@@ -311,6 +314,7 @@ describe('U5: черновик хранит предварительные ст�
             rows: [{ lastName: 'Петров', firstName: 'Пётр', passportSeriesNumber: '4510 222222' }],
         });
 
+        expect(w.vm.employeesByAttachment.p1.filter((v) => v.isPending)).toHaveLength(1);
         const body = await submitCars(w);
 
         expect(body.attachments[0].data.employees).toHaveLength(1);
@@ -367,26 +371,30 @@ describe('U5: смена вложения и перезагрузка', () => {
         expect(w.vm.vehiclesByAttachment.c1).toEqual([]);
     });
 
-    it('черновик после перезагрузки возвращает строку предварительной вместе со сводкой', async () => {
+    it('после закрытия формы предварительные строки и сводка не восстанавливаются', async () => {
         const first = await mountApp();
         withCarsAttachment(first);
         first.vm.stageImportRows({ attachmentType: 'cars', rows: [{ plateNumber: 'А001АА777', mark: 'Volvo' }] });
-        first.vm.saveToLocalStorage();
-
-        const second = shallowMount(CreateApplication);
         await flushPromises();
+        expect(first.vm.vehiclesByAttachment.c1[0].isPending).toBe(true);
+        expect(first.vm.importMode).toBe(true);
+        first.unmount();
 
-        expect(second.vm.vehiclesByAttachment.c1[0].isPending).toBe(true);
-        // Серых строк без сводки не бывает: разбор перезагрузку не переживает, поэтому
-        // сводка открывается по самим строкам.
-        expect(second.vm.importMode).toBe(true);
+        const second = await mountApp();
+        expect(second.vm.vehiclesByAttachment).toEqual({});
+        expect(second.vm.importMode).toBe(false);
+        expect(second.vm.pendingImportCount).toBe(0);
     });
 
-    it('после перезагрузки сводка открывается по предварительным строкам без нового файла', async () => {
+    it('в открытой форме сводка применяется по предварительным строкам без нового файла', async () => {
         const w = await mountApp();
-        withCarsAttachment(w, [{ id: 1, plateNumber: 'А001АА777', mark: 'Volvo', isPending: true }]);
-        w.vm.importMode = true;
+        await w.vm.applyDraftData({
+            attachments: [{ local_id: 'c1', id: 10, attachment_type: 'cars', display_name: 'Машины' }],
+            vehiclesByAttachment: { c1: [{ id: 1, plateNumber: 'А001АА777', mark: 'Volvo', isPending: true }] },
+        });
         await flushPromises();
+        expect(w.vm.importMode).toBe(true);
+        expect(w.vm.vehiclesByAttachment.c1[0].isPending).toBe(true);
 
         const panel = w.findComponent(BlankImportPanel);
         expect(panel.props('result')).toBeNull();

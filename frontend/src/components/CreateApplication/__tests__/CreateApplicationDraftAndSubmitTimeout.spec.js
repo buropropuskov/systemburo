@@ -1,13 +1,12 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { shallowMount, flushPromises } from '@vue/test-utils';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { enableAutoUnmount, shallowMount, flushPromises } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import CreateApplication from '../CreateApplication.vue';
 import { recoverApplicationCommand } from '@/services/applicationCommand';
 
-// Эпик blank-import, срез E2E3: черновик не давится импортом (saveToLocalStorage не
-// сериализуется на каждую строку, переполнение квоты не роняет форму), а подача
-// большого списка не рвётся по глобальному таймауту apiRequest и не дублируется
-// повторным кликом.
+// Эпик blank-import, срез E2E3. Пакетный ввод остаётся в памяти формы.
+// Подача большого списка не рвётся по глобальному таймауту apiRequest
+// и не дублируется повторным кликом.
 
 const notifyMock = vi.fn();
 vi.mock('@/stores/deletions', () => ({
@@ -29,9 +28,12 @@ function okEmptyJson() {
     return { ok: true, json: vi.fn().mockResolvedValue([]) };
 }
 
+enableAutoUnmount(afterEach);
+
 beforeEach(() => {
     setActivePinia(createPinia());
     localStorage.clear();
+    sessionStorage.clear();
     notifyMock.mockReset();
     apiRequestMock.mockReset();
     apiRequestMock.mockResolvedValue(okEmptyJson());
@@ -64,68 +66,57 @@ async function fillSubmittableState(w) {
     w.vm.consentGiven = { version: 1, hash: 'fixture' };
 }
 
-describe('CreateApplication - черновик при массовом добавлении (E2)', () => {
-    it('handleEmployeesAdded сохраняет черновик один раз на N сотрудников, а не на каждого', async () => {
+describe('CreateApplication - память формы при массовом добавлении (E2)', () => {
+    afterEach(() => vi.restoreAllMocks());
+
+    it('handleEmployeesAdded добавляет всех сотрудников без записи в хранилища', async () => {
         const w = await mountApp();
         w.vm.attachments = [{ local_id: 'p1', attachment_type: 'people', display_name: 'Люди' }];
         w.vm.employeesByAttachment = { p1: [] };
         w.vm.selectedAttachment = w.vm.attachments[0];
 
-        const saveSpy = vi.spyOn(w.vm, 'saveToLocalStorage');
+        const writes = vi.spyOn(Storage.prototype, 'setItem');
+        apiRequestMock.mockClear();
         const bulk = Array.from({ length: 500 }, (_, i) => ({ lastName: `Сотрудник ${i}` }));
         w.vm.handleEmployeesAdded(bulk);
 
-        expect(saveSpy).toHaveBeenCalledTimes(1);
+        await flushPromises();
+        expect(writes).not.toHaveBeenCalled();
+        expect(apiRequestMock).not.toHaveBeenCalled();
         expect(w.vm.employeesByAttachment.p1).toHaveLength(500);
     });
 
-    it('handleVehiclesAdded сохраняет черновик один раз на N машин, а не на каждую', async () => {
+    it('handleVehiclesAdded добавляет все машины без записи в хранилища', async () => {
         const w = await mountApp();
         w.vm.attachments = [{ local_id: 'c1', attachment_type: 'cars', display_name: 'Машины' }];
         w.vm.vehiclesByAttachment = { c1: [] };
         w.vm.selectedAttachment = w.vm.attachments[0];
 
-        const saveSpy = vi.spyOn(w.vm, 'saveToLocalStorage');
+        const writes = vi.spyOn(Storage.prototype, 'setItem');
+        apiRequestMock.mockClear();
         const bulk = Array.from({ length: 300 }, (_, i) => ({ plateNumber: `А${i}00АА777` }));
         w.vm.handleVehiclesAdded(bulk);
 
-        expect(saveSpy).toHaveBeenCalledTimes(1);
+        await flushPromises();
+        expect(writes).not.toHaveBeenCalled();
+        expect(apiRequestMock).not.toHaveBeenCalled();
         expect(w.vm.vehiclesByAttachment.c1).toHaveLength(300);
     });
 
-    it('переполнение квоты localStorage не роняет форму и показывает понятное уведомление', async () => {
+    it.each(['QuotaExceededError', 'SecurityError'])('ввод не зависит от доступности Storage при %s', async name => {
         const w = await mountApp();
+        const writes = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+            throw new DOMException('storage unavailable', name);
+        });
         w.vm.attachments = [{ local_id: 'p1', attachment_type: 'people', display_name: 'Люди' }];
+        w.vm.message = 'Текст открытой формы';
+        await flushPromises();
 
-        const quotaError = new DOMException('quota exceeded', 'QuotaExceededError');
-        const setItemSpy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
-            throw quotaError;
-        });
-
-        expect(() => w.vm.saveToLocalStorage()).not.toThrow();
-
-        expect(notifyMock).toHaveBeenCalledTimes(1);
-        const call = notifyMock.mock.calls[0][0];
-        expect(call.type).toBe('error');
-        const text = `${call.prefix || ''}${call.bold || ''}${call.suffix || ''}`;
-        expect(text).toMatch(/квот|хранилищ|места/i);
-
-        // форма продолжает работать после сбоя автосохранения
+        expect(w.vm.message).toBe('Текст открытой формы');
         expect(w.vm.attachments).toHaveLength(1);
-
-        setItemSpy.mockRestore();
-    });
-
-    it('обычная ошибка сохранения (не квота) не отправляет пользователю уведомление о квоте', async () => {
-        const w = await mountApp();
-        const setItemSpy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
-            throw new Error('другая ошибка записи');
-        });
-
-        expect(() => w.vm.saveToLocalStorage()).not.toThrow();
         expect(notifyMock).not.toHaveBeenCalled();
-
-        setItemSpy.mockRestore();
+        w.unmount();
+        expect(writes).not.toHaveBeenCalled();
     });
 });
 
@@ -224,16 +215,31 @@ describe('CreateApplication - подача большого списка не р
     });
 });
 
-describe('file identifiers in the existing owned draft', () => {
-    it('restores file_ids for same-command retry after reload', async () => {
+describe('идентификаторы файлов принадлежат только открытой форме', () => {
+    it('оставляет file_ids при повторе в форме, но не восстанавливает их после закрытия', async () => {
         const w = await mountApp();
+        await fillSubmittableState(w);
         w.vm.applicationFileIds = [17, 23];
-        w.vm.saveToLocalStorage();
-        expect(JSON.parse(localStorage.getItem('draftApplicationState')).applicationFileIds).toEqual([17, 23]);
-        w.vm.applicationFileIds = [];
-        await w.vm.restoreFromLocalStorage();
+        apiRequestMock.mockImplementation(async path => path === '/applications/submit-complete-application'
+            ? { ok: false, status: 503, headers: new Headers(), text: async () => 'Временно недоступно' }
+            : okEmptyJson());
+        await w.vm.sendCompleteApplication();
         expect(w.vm.applicationFileIds).toEqual([17, 23]);
+        await w.vm.sendCompleteApplication();
+        const attempts = apiRequestMock.mock.calls.filter(([path]) => path === '/applications/submit-complete-application');
+        expect(attempts).toHaveLength(2);
+        for (const [, request] of attempts) {
+            expect(JSON.parse(request.body)).toMatchObject({
+                file_ids: [17, 23], request_idempotency_key: 'test-command-key',
+            });
+        }
         w.unmount();
+        for (const storage of [localStorage, sessionStorage]) {
+            expect(storage.getItem('draftApplicationState')).toBeNull();
+        }
+        const next = await mountApp();
+        expect(next.vm.applicationFileIds).toEqual([]);
+        expect(next.vm.attachments).toEqual([]);
     });
 });
 

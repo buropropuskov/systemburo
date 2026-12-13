@@ -693,6 +693,7 @@ import { useUiStore } from '@/stores/ui'
 import { SUPPLEMENT_APPROVED } from '@/utils/supplementStatuses'
 import { usePermissionsStore } from '@/stores/permissions'
 import { useAuthStore } from '@/stores/auth'
+import { useDuplicateSource } from '../CreateApplication/pendingDuplicate'
 import ApplicationAttachments from './ApplicationAttachments.vue'
 import ApplicationFiles from './ApplicationFiles.vue'
 import ApplicationConfirmation from './ApplicationConfirmation.vue'
@@ -802,6 +803,7 @@ export default {
         });
         return {
             ...useApplicationHeaderActions(),
+            ...useDuplicateSource(props),
             permissionsStore,
             sheetScroll,
             sheetOffset: swipe.offset,
@@ -1767,6 +1769,8 @@ export default {
         },
 
         async duplicateApplication(preset = 'other') {
+            const transfer = !this.tourOnlyActions && this.visible && this.beginDuplicate();
+            if (!transfer) return;
             try {
                 const fetchResults = await Promise.all(
                     this.attachments.map(attachment => {
@@ -1778,17 +1782,18 @@ export default {
 
                         if (!endpoint) return Promise.resolve({ attachment, data: [] });
 
-                        return apiRequest(endpoint, { method: 'GET' })
-                            .then(r => r.ok ? r.json() : [])
+                        return apiRequest(endpoint, { method: 'GET', signal: transfer.signal })
+                            .then(r => { if (!r.ok) throw new Error('Вложение недоступно'); return r.json(); })
                             .then(data => ({ attachment, data }));
                     })
                 );
 
-                // Шаблоны вложений нужны для поля title (категория): BlankSelector
-                // раскладывает бланки по категориям именно по attachment.title, и без
-                // него восстановленный черновик не отображается (0/0 в категориях).
-                const templatesResp = await apiRequest('/attachments', { method: 'GET' });
-                const templates = templatesResp.ok ? await templatesResp.json() : [];
+                // Без attachment.title из шаблона BlankSelector не покажет дубль в его категории.
+                if (!transfer.current() || !this.visible) return;
+                const templatesResp = await apiRequest('/attachments', { method: 'GET', signal: transfer.signal });
+                if (!templatesResp.ok) throw new Error('Шаблоны недоступны');
+                const templates = await templatesResp.json();
+                if (!transfer.current() || !this.visible) return;
 
                 const newAttachments = [];
                 const vehiclesByAttachment = {};
@@ -1881,19 +1886,12 @@ export default {
                     itemIdCounter: 1,
                 };
 
-                // Пишем во временный ключ, а НЕ в draftApplicationState: на странице
-                // оформления может быть уже начатый черновик - CreateApplication сам решит
-                // (заменить/объединить/отмена), забирать ли этот дубль (#952).
-                // ownerId - чтобы дубль не достался тому, кто войдёт в этом браузере
-                // следующим: хранилище одно на устройство, а учётные записи сменяются.
-                localStorage.setItem('pendingDuplicateState', JSON.stringify({
-                    ...draftState,
-                    ownerId: useAuthStore().userPayload?.user_id ?? null,
-                }));
-                this.$emit('duplicate');
-            } catch (error) {
-                console.error('Ошибка при дублировании заявки:', error);
+                if (transfer.commit(draftState, this.$router)) this.$emit('duplicate');
+            } catch {
+                if (!transfer.current() || !this.visible) return;
                 useDeletionsStore().notify({ prefix: 'Не удалось продублировать заявку: ', bold: 'ошибка', type: 'error' });
+            } finally {
+                transfer.cancel();
             }
         },
 
@@ -1962,6 +1960,7 @@ export default {
         },
 
         close() {
+            this.cancelDuplicate();
             // На мобилке лист уезжает вниз тем же путём, что и свайп: dismissSheet ведёт
             // жест до конца и сам эмитит close. На десктопе гасим флаг - закрытие
             // проигрывает transition панели, а родителю сообщаем после leave.

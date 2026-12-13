@@ -431,7 +431,7 @@ func setupTestApp(t *testing.T, withConsentGate, withPasswordGate bool, gates *S
 	attachmentTemplateService := services.NewAttachmentTemplateService(db, "./uploads", testConfig.UploadMaxFileSize)
 	attachmentFieldConfigService := services.NewAttachmentFieldConfigService(db)
 	attachmentBlankService := services.NewAttachmentBlankService(db)
-	attachmentImportService := services.NewAttachmentImportService(db, auditRecorder, uploadDir)
+	attachmentImportService := services.NewAttachmentImportService(db, auditRecorder)
 	trashService := services.NewTrashService(db, auditRecorder, services.WithTrashNotifications(notificationServiceEarly))
 	trashDBRef := services.NewTrashDBRef(db)
 	documentFileService := services.NewDocumentFileService("./uploads")

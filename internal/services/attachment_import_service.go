@@ -8,9 +8,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"os"
-	"path/filepath"
 	"strings"
-	"time"
 
 	"systemburo/internal/apperr"
 	"systemburo/internal/models"
@@ -79,14 +77,13 @@ type AttachmentImportService interface {
 }
 
 type attachmentImportService struct {
-	db         *gorm.DB
-	recorder   AuditRecorder
-	uploadPath string // базовый путь, обычно cfg.UploadPath. Загрузки в <uploadPath>/imports/
+	db       *gorm.DB
+	recorder AuditRecorder
 }
 
 // NewAttachmentImportService создаёт сервис.
-func NewAttachmentImportService(db *gorm.DB, recorder AuditRecorder, uploadPath string) AttachmentImportService {
-	return &attachmentImportService{db: db, recorder: recorder, uploadPath: uploadPath}
+func NewAttachmentImportService(db *gorm.DB, recorder AuditRecorder) AttachmentImportService {
+	return &attachmentImportService{db: db, recorder: recorder}
 }
 
 // ImportList - шаги гейта файла, по порядку; первая непройденная проверка
@@ -99,9 +96,8 @@ func NewAttachmentImportService(db *gorm.DB, recorder AuditRecorder, uploadPath 
 //  6. список непустой и укладывается в потолок строк.
 //
 // Дальше идёт построчный разбор и валидация (срез C3) теми же правилами, что форма
-// подачи (см. parseEmployeeRows/parseVehicleRows/parseItemRows). Прошедший гейт файл
-// сохраняется на диск как первоисточник (uploads/imports/), в аудит пишется кто, когда,
-// из какого файла и со сколькими строками.
+// подачи (см. parseEmployeeRows/parseVehicleRows/parseItemRows). Исходный файл
+// не сохраняем. В событие импорта передаём только счётчики разбора.
 func (s *attachmentImportService) ImportList(ctx context.Context, uniqueAttachmentID, userID int, file *multipart.FileHeader) (*ImportListResult, error) {
 	ctx, releaseBudget, admissionErr := AcquireResourceBudget(ctx)
 	if admissionErr != nil {
@@ -155,37 +151,10 @@ func (s *attachmentImportService) ImportList(ctx context.Context, uniqueAttachme
 		}
 	}
 
-	storedPath, err := s.storeSourceFile(uniqueAttachmentID, file.Filename, data)
-	if err != nil {
-		return nil, err
-	}
-
 	s.recorder.Log(ctx, nil, models.AuditEntityUniqueAttachment, &uniqueAttachmentID,
-		models.UniqueAttachmentActionListImported, &userID, map[string]any{
-			"file_name":   file.Filename,
-			"stored_path": storedPath,
-			"read":        summary.Read,
-			"accepted":    summary.Accepted,
-			"rejected":    summary.Rejected,
-		})
+		models.UniqueAttachmentActionListImported, &userID, summary)
 
 	return &ImportListResult{Rows: rows, Summary: summary}, nil
-}
-
-// storeSourceFile сохраняет прошедший гейт файл как первоисточник импорта (решение
-// владельца, blank-import C3): если строку из отчёта оспорят, у бюро должен остаться
-// оригинал, а не только распарсенные значения. Провал записи не глушим - без файла
-// на диске аудит-запись "откуда взяты данные" будет враньём.
-func (s *attachmentImportService) storeSourceFile(uniqueAttachmentID int, originalName string, data []byte) (string, error) {
-	dir := filepath.Join(s.uploadPath, "imports")
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return "", apperr.Internal("Не удалось сохранить файл импорта", fmt.Errorf("mkdir %s: %w", dir, err))
-	}
-	dst := filepath.Join(dir, fmt.Sprintf("%d_%d_%s", uniqueAttachmentID, time.Now().UnixMilli(), sanitizeFilename(originalName)))
-	if err := os.WriteFile(dst, data, 0o644); err != nil {
-		return "", apperr.Internal("Не удалось сохранить файл импорта", fmt.Errorf("write %s: %w", dst, err))
-	}
-	return dst, nil
 }
 
 // loadActiveTemplate загружает активный тип вложения и его активный шаблон с
