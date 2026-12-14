@@ -28,6 +28,7 @@ import './assets/passage.css'
 import './assets/analytics-panels.css'
 import { installClockSync } from '@/utils/serverTime'
 import { removeLegacyUserDraft } from '@/utils/removeLegacyUserDraft'
+import { sessionStamp, invalidateTab } from '@/utils/sessionSync'
 
 removeLegacyUserDraft()
 
@@ -46,6 +47,7 @@ app.directive('auth-image', vAuthImage)
 // подключить раньше, guard успеет прочитать пустой authStore.token и редиректнуть
 // на /, а наш await tryRestoreSession() применится уже ПОСЛЕ редиректа.
 // Silent fail OK: если cookie мёртв, guard штатно отправит на /.
+const bootSession = sessionStamp()
 await tryRestoreSession()
 // Загружаем maintenance-статус до mount - чтобы router.beforeEach guard мог
 // сразу решать, пускать ли юзера на любую страницу или отправлять на /maintenance.
@@ -77,6 +79,12 @@ try {
 } catch (error) {
   // Оболочка нужна и при отказе первого route chunk: в ней живёт ConfirmDialog.
   if (!isAssetLoadError(error)) throw error
+}
+// Между восстановлением сессии и первым показом идёт загрузка настроек и маршрута.
+if (bootSession !== sessionStamp()) {
+  invalidateTab()
+  useAuthStore().clearTokens()
+  await router.replace('/')
 }
 installBeforeUnloadGuard()
 app.mount('#app')

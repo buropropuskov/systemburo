@@ -8,15 +8,18 @@ import { usePermissionsStore } from './permissions';
 // сессии только внутри действия. Обе стороны - объявления функций, к моменту
 // вызова связывания уже заполнены.
 import { tryRestoreSession } from '@/api/client';
+import { sessionIdentity, sessionStamp } from '@/utils/sessionSync';
 import { stopImpersonation } from '@/api/impersonation';
 import { useDeletionsStore } from './deletions';
 
 // In-flight промис загрузки типа пользователя - см. loadUserTypeCode.
-let userTypePromise = null;
+const typeRequests = new WeakMap();
 
-function decodeToken(token) {
+export function decodeToken(token) {
   try {
-    return JSON.parse(atob(token.split('.')[1]));
+    const payload = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+    const bytes = Uint8Array.from(atob(payload), ch => ch.charCodeAt(0));
+    return JSON.parse(new TextDecoder().decode(bytes));
   } catch {
     return null;
   }
@@ -96,13 +99,20 @@ export const useAuthStore = defineStore('auth', {
   },
 
   actions: {
+    resetIdentity() {
+      typeRequests.delete(this);
+      this.userTypeCode = null;
+      usePermissionsStore().clearPermissions();
+    },
     setTokens(token) {
+      const previous = sessionIdentity(this);
       this.token = token;
+      if (previous !== sessionIdentity(this)) this.resetIdentity();
     },
     clearTokens() {
       this.token = null;
-      this.userTypeCode = null;
       this.impersonation = null;
+      this.resetIdentity();
     },
 
     /**
@@ -137,6 +147,8 @@ export const useAuthStore = defineStore('auth', {
      */
     async endImpersonation({ recordExit = true } = {}) {
       if (!this.impersonation) return false;
+      const token = this.token;
+      const stamp = sessionStamp();
       this.impersonation = null;
 
       if (recordExit) {
@@ -152,9 +164,11 @@ export const useAuthStore = defineStore('auth', {
         }
       }
 
-      const restored = await tryRestoreSession();
+      if (this.token !== token || stamp !== sessionStamp()) return false;
+      const restored = await tryRestoreSession({ returnToActor: true });
+      if (stamp !== sessionStamp()) return false;
       if (!restored) {
-        this.clearTokens();
+        if (this.token === token) this.clearTokens();
         return false;
       }
       await this.reloadIdentity();
@@ -167,9 +181,8 @@ export const useAuthStore = defineStore('auth', {
      * прав - и показывает разделы, которых у человека нет.
      */
     async reloadIdentity() {
-      this.userTypeCode = null;
+      this.resetIdentity();
       const permissions = usePermissionsStore();
-      permissions.clearPermissions();
       await Promise.all([
         this.loadUserTypeCode(),
         permissions.fetchPermissions(true),
@@ -179,20 +192,25 @@ export const useAuthStore = defineStore('auth', {
       // Общий in-flight промис: App на старте сессии и онбординг перед выбором
       // тура спрашивают тип пользователя одновременно - без него это два
       // одинаковых GET /users/me.
-      if (userTypePromise) return userTypePromise;
-      userTypePromise = (async () => {
+      const session = sessionIdentity(this);
+      const active = typeRequests.get(this);
+      if (active?.session === session) return active.promise;
+      const entry = { session };
+      typeRequests.set(this, entry);
+      entry.promise = (async () => {
         try {
           // getMe() уже снимает envelope и возвращает данные (как getMyPermissions);
           // повторный .json() здесь дал бы TypeError и userTypeCode остался бы null.
           const data = await getMe();
+          if (typeRequests.get(this) !== entry || sessionIdentity(this) !== session) return;
           this.userTypeCode = data?.user_type_code ?? null;
         } catch {
           // сеть упала или токен протух - оставляем null, не блокируем рендер
         } finally {
-          userTypePromise = null;
+          if (typeRequests.get(this) === entry) typeRequests.delete(this);
         }
       })();
-      return userTypePromise;
+      return entry.promise;
     },
   },
 });
