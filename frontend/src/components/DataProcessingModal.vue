@@ -97,7 +97,7 @@ import { sanitizeHtml, stripHtml } from '@/utils/sanitize';
 /**
  * Модалка согласия на обработку ПД для мобильного показа: bottom-sheet (BaseModal)
  * с содержимым документа прямо внутри. На десктопе документ по-прежнему открывается
- * страницей /data-processing (нативный <embed>), эта модалка туда не лезет.
+ * страницей /data-processing (просмотрщик браузера), эта модалка туда не лезет.
  */
 const props = defineProps({
   show: {

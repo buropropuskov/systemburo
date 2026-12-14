@@ -55,19 +55,19 @@
         </p>
       </div>
 
-      <!-- На телефоне <embed> PDF не рендерит - показываем страницами через pdf.js. -->
+      <!-- На телефоне рендерим страницы через pdf.js, на компьютере сохраняем инструменты браузера. -->
       <PdfDocumentViewer
         v-else-if="isPdf && isMobile && pdfBlob"
         :blob="pdfBlob"
         class="dp-pdf-mobile"
       />
 
-      <embed
+      <iframe
         v-else-if="isPdf && pdfUrl"
         :src="pdfUrl"
-        type="application/pdf"
+        title="Документ об обработке персональных данных"
         class="dp-pdf"
-      >
+      />
 
       <div
         v-else
@@ -123,7 +123,7 @@ const revisionTitle = computed(() => /^[0-9]{1,10}$/.test(requestedRevision?.ver
   ? `Обработка персональных данных · редакция № ${requestedRevision.version}`
   : 'Обработка персональных данных');
 // Порог 768px: телефон рендерит PDF через pdf.js (нативный embed не работает),
-// десктоп/планшет оставляет <embed>. Реактивно - вью полноэкранная, ловим поворот/ресайз.
+// десктоп/планшет использует просмотрщик браузера. Реактивно - вью полноэкранная, ловим поворот/ресайз.
 const isMobile = ref(false);
 let mql = null;
 
@@ -161,7 +161,8 @@ async function load() {
     if (!hasText.value && isPdf.value) {
       const blob = await fetchDataProcessingBlob();
       pdfBlob.value = blob;
-      pdfUrl.value = URL.createObjectURL(blob);
+      // Внутри frame разрешён только документ с явно заданным типом PDF.
+      pdfUrl.value = URL.createObjectURL(blob.slice(0, blob.size, 'application/pdf'));
     }
   } catch {
     // Текст есть - страница остаётся полезной, показываем его вместо экрана ошибки.

@@ -521,7 +521,7 @@ export default {
             responsiblePerson: '',
             phoneNumber: '',
             // На телефоне ссылка "согласие" открывает эту модалку вместо новой вкладки
-            // с /data-processing (там <embed> PDF на мобилке не рендерится).
+            // с /data-processing (на телефоне PDF отображается через pdf.js).
             applicationNumber: 1,
             allUnloadingPlaces: [],
 

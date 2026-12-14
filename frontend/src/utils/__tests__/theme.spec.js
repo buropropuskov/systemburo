@@ -67,17 +67,20 @@ describe('utils/theme', () => {
     expect(readStoredTheme()).toBeNull()
   })
 
-  // Тема применяется до первого кадра bootstrap-скриптом в index.html, поэтому
+  // Тема применяется до первого кадра скриптом theme-init.js, поэтому
   // список id там продублирован. Замок: дубль не должен разъехаться с реестром -
   // иначе новая тема при загрузке молча схлопнется в светлую и мигнёт.
-  it('bootstrap-скрипт index.html знает те же темы, что реестр', () => {
+  it('синхронный скрипт до первого кадра знает те же темы, что реестр', () => {
     const html = readFileSync(resolve(__dirname, '../../../index.html'), 'utf8')
 
-    const keyMatch = html.match(/localStorage\.getItem\('([^']+)'\)/)
+    expect(html).toContain('<script src="/theme-init.js"></script>')
+    expect(html.indexOf('/theme-init.js')).toBeLessThan(html.indexOf('</head>'))
+    const bootstrap = readFileSync(resolve(__dirname, '../../../public/theme-init.js'), 'utf8')
+    const keyMatch = bootstrap.match(/localStorage\.getItem\('([^']+)'\)/)
     expect(keyMatch, 'bootstrap должен читать ключ темы из localStorage').not.toBeNull()
     expect(keyMatch[1]).toBe(THEME_STORAGE_KEY)
 
-    const listMatch = html.match(/var known = \[([^\]]+)\]/)
+    const listMatch = bootstrap.match(/var known = \[([^\]]+)\]/)
     expect(listMatch, 'bootstrap должен содержать список известных тем').not.toBeNull()
     const bootstrapIds = listMatch[1].split(',').map((s) => s.trim().replace(/^'|'$/g, ''))
     expect(bootstrapIds).toEqual(THEMES.map((t) => t.id))
