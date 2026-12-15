@@ -57,6 +57,7 @@ jobs:
       - name: Deploy via SSH
         uses: appleboy/ssh-action@v1
         env:
+          INSTALL_DOMAIN: ${{ secrets.PROD_DOMAIN }}
           GHCR_USER: ${{ github.actor }}
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
@@ -66,7 +67,7 @@ jobs:
           password: ${{ secrets.VPS_PASSWORD }}
           key: ${{ secrets.VPS_SSH_KEY }}
           fingerprint: ${{ secrets.VPS_HOST_FINGERPRINT }}
-          envs: GHCR_USER,GHCR_TOKEN
+          envs: GHCR_USER,GHCR_TOKEN,INSTALL_DOMAIN
           command_timeout: 15m
           script: |
             set -e
@@ -77,7 +78,9 @@ jobs:
             git reset --hard ${{ github.sha }}
             test "$(git rev-parse HEAD)" = "${{ github.sha }}"
             test "$(git rev-parse origin/prod)" = "${{ github.sha }}"
-            test -f .env || bash scripts/init-env.sh production ${{ secrets.PROD_DOMAIN }}
+            test -f .env || bash scripts/init-env.sh production "$INSTALL_DOMAIN"
+            PUBLIC_HOST=$(bash scripts/check-public-host.sh production "$INSTALL_DOMAIN")
+            export PUBLIC_HOST
             # Поставляем именно просканированные в CI образы данной ревизии.
             REPO_LOWER=$(echo "${{ github.repository }}" | tr '[:upper:]' '[:lower:]')
             export FRONTEND_IMAGE="ghcr.io/${REPO_LOWER}-frontend:${{ github.sha }}"

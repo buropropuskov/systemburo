@@ -66,12 +66,14 @@ services:
       dockerfile: Dockerfile.staging
       target: production
     environment:
+      PUBLIC_HOST: ${PUBLIC_HOST:-}
       EDGE_TRUSTED_PROXY_CIDRS: ${EDGE_TRUSTED_PROXY_CIDRS:-}
     ports:
       - "80:80"
       - "443:443"
     volumes:
       - ./nginx/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./nginx/public-host.sh:/docker-entrypoint.d/44-public-host.sh:ro
       - ./nginx/proxy-trust-entrypoint.sh:/docker-entrypoint.d/45-proxy-trust.sh:ro
       # Сертификат и ключ готовит scripts/init-tls.sh до первого старта: без файлов
       # по этим путям nginx с ssl_certificate не поднимется вообще.
