@@ -8,7 +8,7 @@ import { waitForElement, ensureInView } from '@/components/onboarding/targetWait
 import { findTourTarget } from '@/components/onboarding/targetResolver';
 import 'driver.js/dist/driver.css';
 import { useOnboardingStore } from '@/stores/onboarding';
-import { showsDemo, fillDynamic, buildPopoverHtml } from '@/components/onboarding/popoverContent';
+import { showsDemo, fillDynamic, buildPopoverHtml, buildCelebrate } from '@/components/onboarding/popoverContent';
 import { buildProgressBlock } from '@/components/onboarding/popoverProgress';
 import { isChapterEnd, visibleStepEntries } from '@/components/onboarding/stepsFlow';
 import { applyStageShape, raiseActiveHighlight } from '@/components/onboarding/stageShape';
@@ -106,18 +106,6 @@ export function useOnboarding() {
     skip.setAttribute('data-testid', atChapterEnd ? 'ob-pause' : 'ob-skip');
     skip.addEventListener('click', onSkip);
     return skip;
-  }
-
-  /** Сдержанное празднование финала: галочка в круге (scale-in через CSS). */
-  function buildCelebrate() {
-    const wrap = document.createElement('div');
-    wrap.className = 'ob-popover__celebrate';
-    const circle = document.createElement('div');
-    circle.className = 'ob-popover__check';
-    // Статичная иконка-константа, пользовательских данных нет - innerHTML безопасен.
-    circle.innerHTML = '<svg width="26" height="26" viewBox="0 0 24 24" fill="none"><path d="M5 12.5l4.5 4.5L19 7" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-    wrap.appendChild(circle);
-    return wrap;
   }
 
   /**
