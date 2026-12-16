@@ -78,6 +78,8 @@ func main() {
 			os.Exit(runFake(os.Args[2:]))
 		case "vapid":
 			os.Exit(runVAPID(os.Args[2:]))
+		case "check-data":
+			os.Exit(runCheckData(os.Args[2:]))
 		case "reencrypt":
 			os.Exit(runReencrypt(os.Args[2:]))
 		}
