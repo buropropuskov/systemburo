@@ -5,32 +5,50 @@ import { usePasswordChangeStore } from '@/stores/passwordChange'
 import { useDeletionsStore } from '@/stores/deletions'
 import { apiRequest } from '@/api/client'
 import { unsubscribeWebPush } from '@/api/webPush'
-import { getCurrentSubscription, unsubscribeLocal } from '@/utils/webPushSubscription'
+import { closePushNotifications, getCurrentSubscription, unsubscribeLocal } from '@/utils/webPushSubscription'
 import { beginLogout, observeSession, sessionStamp } from '@/utils/sessionSync'
 
-async function stopPush(stamp) {
+async function stopSubscription(current, signal, hasToken) {
   const sub = await getCurrentSubscription()
-  if (!sub || stamp !== sessionStamp()) return
-  await unsubscribeWebPush(sub.endpoint)
-  if (stamp === sessionStamp()) await unsubscribeLocal(sub)
+  if (!sub || !current()) return true
+  // Снимаем именно полученную подписку. Ответ сети не должен запускать действий
+  // в браузере — к тому времени за компьютером может быть другой сотрудник.
+  const [local, server] = await Promise.allSettled([
+    unsubscribeLocal(sub),
+    hasToken && !signal.aborted && unsubscribeWebPush(sub.endpoint, signal),
+  ])
+  return local.status === 'fulfilled' && local.value !== false &&
+    server.status === 'fulfilled' && server.value !== false
+}
+
+async function stopPush(current, hasToken) {
+  const controller = new AbortController()
+  let timer
+  try {
+    const cleanup = Promise.allSettled([
+      closePushNotifications(current),
+      stopSubscription(current, controller.signal, hasToken),
+    ])
+    return await Promise.race([
+      cleanup.then(([cards, sub]) => cards.status === 'fulfilled' && sub.status === 'fulfilled' && sub.value),
+      new Promise(resolve => {
+        timer = setTimeout(() => {
+          controller.abort()
+          resolve(false)
+        }, 2000)
+      }),
+    ])
+  } finally {
+    clearTimeout(timer)
+  }
 }
 
 async function requestLogout() {
-  const stamp = sessionStamp()
-  // На общем устройстве даём отписке время, но не ждём зависшего service worker.
-  let timer
   try {
-    await Promise.race([
-      stopPush(stamp).catch(() => {}),
-      new Promise(resolve => { timer = setTimeout(resolve, 2000) }),
-    ])
-    if (stamp !== sessionStamp()) return false
     const response = await apiRequest('/logout', { method: 'POST', body: '{}', silent: true })
     return response.ok
   } catch {
     return false
-  } finally {
-    clearTimeout(timer)
   }
 }
 
@@ -55,8 +73,10 @@ export default {
       this.closeGlobalSearch()
       this.searchRequested = false
       this.menuUnreadCount = 0
-      let confirmed = true
-      if (explicit && auth.token) confirmed = await requestLogout()
+      const stamp = sessionStamp()
+      const current = () => stamp === sessionStamp()
+      const pushStopped = !explicit || await stopPush(current, Boolean(auth.token))
+      const confirmed = !explicit || !auth.token || !current() || await requestLogout()
       auth.clearTokens()
       useOnboardingStore().reset()
       usePDConsentStore().reset()
@@ -70,11 +90,11 @@ export default {
         }
       }
       this.sessionClosing = false
-      if (!confirmed) {
-        useDeletionsStore().notify({
-          prefix: 'Сервер не подтвердил выход. Данные в браузере скрыты. Для продолжения войдите заново.',
-          type: 'warning',
-        })
+      if (current() && (!confirmed || !pushStopped)) {
+        const warning = []
+        if (!confirmed) warning.push('Сервер не подтвердил выход. Данные в браузере скрыты. Для продолжения войдите заново.')
+        if (!pushStopped) warning.push('Не удалось подтвердить отключение уведомлений на этом устройстве.')
+        useDeletionsStore().notify({ prefix: warning.join(' '), type: 'warning' })
       }
     },
   },

@@ -39,9 +39,10 @@ export async function subscribeWebPush({ endpoint, p256dh, auth }) {
  * Снимает подписку на сервере по endpoint - идентификатор подписки, не числовой
  * id, поэтому передаётся query-параметром, а не сегментом пути.
  */
-export async function unsubscribeWebPush(endpoint) {
+export async function unsubscribeWebPush(endpoint, signal) {
   const res = await apiRequest(`/notifications/push/subscribe?endpoint=${encodeURIComponent(endpoint)}`, {
     method: 'DELETE',
+    ...(signal && { signal, silent: true, silent403: true, localServerErrors: true }),
   });
   return unwrap(res, 'Не удалось отключить push-уведомления');
 }
