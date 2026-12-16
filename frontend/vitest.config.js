@@ -5,6 +5,7 @@ export default mergeConfig(viteConfig, defineConfig({
   test: {
     environment: 'jsdom',
     globals: true,
+    setupFiles: ['./src/__tests__/helpers/sessionChannel.js'],
     include: ['src/**/*.spec.js', 'src/**/*.test.js'],
     // Потоки вместо процессов: окружение поднимается заново на каждый файл, а их
     // за прогон больше трёхсот, и поток обходится дешевле форка.
