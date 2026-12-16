@@ -69,5 +69,14 @@ export async function subscribeToPush(vapidPublicKey) {
 /** Снимает подписку в браузере. Серверную запись чистит вызывающий код отдельно. */
 export async function unsubscribeLocal(subscription) {
   if (!subscription) return;
-  await subscription.unsubscribe();
+  return subscription.unsubscribe();
+}
+
+/** Закрываем только карточки этой регистрации и только до смены сеанса. */
+export async function closePushNotifications(current) {
+  const registration = await existingRegistration();
+  if (!registration?.getNotifications || !current()) return;
+  const cards = await registration.getNotifications();
+  if (!current()) return;
+  for (const card of cards) card.close();
 }

@@ -1,5 +1,29 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
-import { isPushSupported, urlBase64ToUint8Array } from '../webPushSubscription'
+import { closePushNotifications, isPushSupported, urlBase64ToUint8Array } from '../webPushSubscription'
+
+describe('закрытие уведомлений этого устройства', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    delete navigator.serviceWorker
+  })
+
+  it.each([true, false])('после получения карточек проверяет актуальность сеанса (%s)', async current => {
+    const cards = [{ close: vi.fn() }, { close: vi.fn() }]
+    let active = true
+    const getNotifications = vi.fn(async () => {
+      active = current
+      return cards
+    })
+    const getRegistration = vi.fn(async () => ({ getNotifications }))
+    vi.stubGlobal('PushManager', function PushManager() {})
+    vi.stubGlobal('Notification', { permission: 'granted' })
+    Object.defineProperty(navigator, 'serviceWorker', { value: { getRegistration }, configurable: true })
+    await closePushNotifications(() => active)
+    expect(getRegistration).toHaveBeenCalledWith('/')
+    expect(getNotifications).toHaveBeenCalledOnce()
+    for (const card of cards) expect(card.close).toHaveBeenCalledTimes(current ? 1 : 0)
+  })
+})
 
 describe('isPushSupported', () => {
   afterEach(() => {
