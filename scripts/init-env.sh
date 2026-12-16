@@ -24,6 +24,7 @@ if [[ "$ENV" != "staging" && "$ENV" != "production" ]]; then
     exit 1
 fi
 
+PUBLIC_HOST="$DOMAIN" sh nginx/public-host.sh --check
 ENV_FILE=".env"
 
 if [[ -f "$ENV_FILE" ]]; then
@@ -166,6 +167,7 @@ JWT_ACCESS_TTL=15m
 JWT_REFRESH_TTL=168h
 
 # === CORS ===
+PUBLIC_HOST=${DOMAIN}
 CORS_ALLOWED_ORIGINS=${CORS_ORIGINS}
 
 # === Загрузка файлов ===

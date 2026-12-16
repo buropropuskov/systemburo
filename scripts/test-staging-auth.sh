@@ -20,7 +20,7 @@ tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
 headers="$tmp/headers"
 request() {
-    code=$(curl -q --noproxy '*' --silent --show-error --max-time 10 --dump-header "$headers" \
+    code=$(curl -q -H "Host: ${PUBLIC_HOST:?Задайте имя локального стенда PUBLIC_HOST}" --noproxy '*' --silent --show-error --max-time 10 --dump-header "$headers" \
         --output /dev/null --write-out '%{http_code}' "$@")
 }
 expect_code() { [[ "$code" == "$1" ]] || { echo "Ожидался HTTP $1, получен $code (путь $path)" >&2; exit 1; }; }
