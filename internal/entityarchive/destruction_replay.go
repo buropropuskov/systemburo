@@ -170,9 +170,9 @@ func replayApplicationAnonymize(ctx context.Context, db *gorm.DB, recorder servi
 	}
 	id := *rec.EntityID
 
-	// Не «заявка существует», а «у заявки снова живые имена»: восстановленная копия
+	// Проверяем данные участников и контакты инициатора. Восстановленная копия
 	// могла быть снята уже ПОСЛЕ обезличивания, и тогда снимать нечего.
-	live, err := applicationHasLivePeople(ctx, db, id)
+	live, err := applicationHasPersonalData(ctx, db, id)
 	if err != nil {
 		return replayFailed(out, err)
 	}
@@ -181,7 +181,7 @@ func replayApplicationAnonymize(ctx context.Context, db *gorm.DB, recorder servi
 	}
 
 	out.Status = ReplayApplied
-	out.Detail = fmt.Sprintf("заявка #%d вернулась с живыми участниками", id)
+	out.Detail = fmt.Sprintf("в заявке #%d восстановлены персональные данные", id)
 	if !opt.Apply {
 		return out
 	}
@@ -287,12 +287,12 @@ func replayOrganizationAnonymize(ctx context.Context, db *gorm.DB, recorder serv
 	return out
 }
 
-// applicationHasLivePeople - у заявки снова есть участники с именем или документом.
-func applicationHasLivePeople(ctx context.Context, db *gorm.DB, id int) (bool, error) {
+// applicationHasPersonalData - в заявке остались контакты или данные участников.
+func applicationHasPersonalData(ctx context.Context, db *gorm.DB, id int) (bool, error) {
 	var live bool
-	q := "SELECT " + fmt.Sprintf(applicationLivePeople, "@app")
+	const q = "SELECT EXISTS (SELECT 1 FROM applications a WHERE a.id = @app AND " + applicationPersonalData + ")"
 	if err := db.WithContext(ctx).Raw(q, sql.Named("app", id)).Scan(&live).Error; err != nil {
-		return false, fmt.Errorf("проверка участников заявки %d: %w", id, err)
+		return false, fmt.Errorf("проверка персональных данных заявки %d: %w", id, err)
 	}
 	return live, nil
 }
