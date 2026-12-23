@@ -10,10 +10,10 @@
 
 | Показатель | Значение |
 |---|---|
-| Компонентов интерфейса | 232 |
-| Сборок под конкретную платформу | 38 |
+| Компонентов интерфейса | 237 |
+| Сборок под конкретную платформу | 39 |
 | Компонентов серверной части | 54 |
-| Различных текстов лицензий | 167 |
+| Различных текстов лицензий | 169 |
 
 ## 2. Условия, требующие отдельного внимания
 
@@ -49,6 +49,9 @@
 | `@babel/parser` | 8.0.7 | MIT | Copyright (C) 2012-2014 by various contributors (see AUTHORS) |
 | `@babel/types` | 7.29.11 | MIT | Copyright (c) 2014-present Sebastian McKenzie and other contributors |
 | `@babel/types` | 8.0.6 | MIT | Copyright (c) 2014-present Sebastian McKenzie and other contributors |
+| `@emnapi/core` | 2.0.0-beta.2 | MIT | Copyright (c) 2021-present Toyobayashi |
+| `@emnapi/runtime` | 2.0.0-beta.2 | MIT | Copyright (c) 2021-present Toyobayashi |
+| `@emnapi/wasi-threads` | 2.2.0 | MIT | Copyright (c) 2021-present Toyobayashi |
 | `@fast-csv/format` | 4.3.5 | MIT | Copyright (c) 2011-2019 C2FO |
 | `@fast-csv/parse` | 4.3.6 | MIT | Copyright (c) 2011-2019 C2FO |
 | `@floating-ui/core` | 1.8.0 | MIT | Copyright (c) 2021-present Floating UI contributors |
@@ -61,6 +64,7 @@
 | `@jridgewell/trace-mapping` | 0.3.31 | MIT | Copyright 2024 Justin Ridgewell <justin@ridgewell.name> |
 | `@kurkle/color` | 0.3.4 | MIT | Copyright (c) 2018-2024 Jukka Kurkela |
 | `@napi-rs/canvas` | 1.1.0 | MIT | Copyright (c) 2020 lynweklm@gmail.com; Copyright 2015 The Chromium Authors |
+| `@napi-rs/wasm-runtime` | 1.2.6 | MIT | LongYinan |
 | `@noble/ciphers` | 1.3.0 | MIT | Copyright (c) 2022 Paul Miller (https://paulmillr.com); Copyright (c) 2016 Thomas Pornin <pornin@bolet.org> |
 | `@noble/hashes` | 1.8.0 | MIT | Copyright (c) 2022 Paul Miller (https://paulmillr.com) |
 | `@oxc-project/types` | 0.156.0 | MIT | Copyright (c) 2024-present VoidZero Inc. & Contributors; Copyright (c) 2023 Boshen |
@@ -95,6 +99,7 @@
 | `@tiptap/pm` | 3.33.0 | MIT | Copyright (c) 2025, Tiptap GmbH |
 | `@tiptap/starter-kit` | 3.33.0 | MIT | Copyright (c) 2025, Tiptap GmbH |
 | `@tiptap/vue-3` | 3.33.0 | MIT | Copyright (c) 2025, Tiptap GmbH |
+| `@tybys/wasm-util` | 0.10.5 | MIT | Copyright (c) 2022-present Toyobayashi |
 | `@types/estree` | 1.0.8 | MIT | Copyright (c) Microsoft Corporation |
 | `@types/node` | 14.18.63 | MIT | Copyright (c) Microsoft Corporation |
 | `@types/trusted-types` | 2.0.7 | MIT | Copyright (c) Microsoft Corporation |
@@ -236,7 +241,7 @@
 | `readdir-glob` | 3.0.0 | Apache-2.0 | Copyright 2020 Yann Armelin |
 | `readdirp` | 5.0.0 | MIT | Copyright (c) 2012-2019 Thorsten Lorenz, Paul Miller (https://paulmillr.com) |
 | `restructure` | 3.0.2 | MIT | Copyright (c) 2015-present Devon Govett |
-| `rolldown` | 1.2.16 | MIT | Copyright (c) 2024-present VoidZero Inc. & Contributors |
+| `rolldown` | 1.2.19 | MIT | Copyright (c) 2024-present VoidZero Inc. & Contributors |
 | `rope-sequence` | 1.3.4 | MIT | Copyright (C) 2016 by Marijn Haverbeke <marijn@haverbeke.berlin> |
 | `safe-buffer` | 5.1.2 | MIT | Copyright (c) Feross Aboukhadijeh |
 | `safe-buffer` | 5.2.1 | MIT | Copyright (c) Feross Aboukhadijeh |
@@ -264,7 +269,7 @@
 | `unzipper` | 0.12.5 | MIT | Copyright (c) 2012 - 2013 Near Infinity Corporation |
 | `util-deprecate` | 1.0.2 | MIT | Copyright (c) 2014 Nathan Rajlich <nathan@tootallnate.net> |
 | `uuid` | 11.1.1 | MIT | Copyright (c) 2010-2020 Robert Kieffer and other contributors |
-| `vite` | 8.3.6 | MIT | Copyright (c) 2019-present, VoidZero Inc. and Vite contributors |
+| `vite` | 8.3.7 | MIT | Copyright (c) 2019-present, VoidZero Inc. and Vite contributors |
 | `vue` | 3.5.45 | MIT | Copyright (c) 2018-present, Yuxi (Evan) You |
 | `vue-router` | 5.4.0 | MIT | Copyright (c) 2019-present Eduardo San Martin Morote |
 | `vue-select` | 4.0.0-beta.6 | MIT | Copyright (c) 2016 Jeff Sagal & vue-select contributors |
@@ -291,21 +296,22 @@
 | `@napi-rs/canvas-linux-x64-musl` | 1.1.0 | MIT | не указан в поставке пакета |
 | `@napi-rs/canvas-win32-arm64-msvc` | 1.1.0 | MIT | не указан в поставке пакета |
 | `@napi-rs/canvas-win32-x64-msvc` | 1.1.0 | MIT | не указан в поставке пакета |
-| `@rolldown/binding-android-arm-eabi` | 1.2.16 | MIT | не указан в поставке пакета |
-| `@rolldown/binding-android-arm64` | 1.2.16 | MIT | не указан в поставке пакета |
-| `@rolldown/binding-darwin-arm64` | 1.2.16 | MIT | не указан в поставке пакета |
-| `@rolldown/binding-darwin-x64` | 1.2.16 | MIT | не указан в поставке пакета |
-| `@rolldown/binding-freebsd-x64` | 1.2.16 | MIT | не указан в поставке пакета |
-| `@rolldown/binding-linux-arm-gnueabihf` | 1.2.16 | MIT | не указан в поставке пакета |
-| `@rolldown/binding-linux-arm64-gnu` | 1.2.16 | MIT | не указан в поставке пакета |
-| `@rolldown/binding-linux-arm64-musl` | 1.2.16 | MIT | не указан в поставке пакета |
-| `@rolldown/binding-linux-ppc64-gnu` | 1.2.16 | MIT | не указан в поставке пакета |
-| `@rolldown/binding-linux-s390x-gnu` | 1.2.16 | MIT | не указан в поставке пакета |
-| `@rolldown/binding-linux-x64-gnu` | 1.2.16 | MIT | не указан в поставке пакета |
-| `@rolldown/binding-linux-x64-musl` | 1.2.16 | MIT | не указан в поставке пакета |
-| `@rolldown/binding-openharmony-arm64` | 1.2.16 | MIT | не указан в поставке пакета |
-| `@rolldown/binding-win32-arm64-msvc` | 1.2.16 | MIT | не указан в поставке пакета |
-| `@rolldown/binding-win32-x64-msvc` | 1.2.16 | MIT | не указан в поставке пакета |
+| `@rolldown/binding-android-arm-eabi` | 1.2.19 | MIT | не указан в поставке пакета |
+| `@rolldown/binding-android-arm64` | 1.2.19 | MIT | не указан в поставке пакета |
+| `@rolldown/binding-darwin-arm64` | 1.2.19 | MIT | не указан в поставке пакета |
+| `@rolldown/binding-darwin-x64` | 1.2.19 | MIT | не указан в поставке пакета |
+| `@rolldown/binding-freebsd-x64` | 1.2.19 | MIT | не указан в поставке пакета |
+| `@rolldown/binding-linux-arm-gnueabihf` | 1.2.19 | MIT | не указан в поставке пакета |
+| `@rolldown/binding-linux-arm64-gnu` | 1.2.19 | MIT | не указан в поставке пакета |
+| `@rolldown/binding-linux-arm64-musl` | 1.2.19 | MIT | не указан в поставке пакета |
+| `@rolldown/binding-linux-ppc64-gnu` | 1.2.19 | MIT | не указан в поставке пакета |
+| `@rolldown/binding-linux-s390x-gnu` | 1.2.19 | MIT | не указан в поставке пакета |
+| `@rolldown/binding-linux-x64-gnu` | 1.2.19 | MIT | не указан в поставке пакета |
+| `@rolldown/binding-linux-x64-musl` | 1.2.19 | MIT | не указан в поставке пакета |
+| `@rolldown/binding-openharmony-arm64` | 1.2.19 | MIT | не указан в поставке пакета |
+| `@rolldown/binding-wasm32-wasi` | 1.2.19 | MIT | не указан в поставке пакета |
+| `@rolldown/binding-win32-arm64-msvc` | 1.2.19 | MIT | не указан в поставке пакета |
+| `@rolldown/binding-win32-x64-msvc` | 1.2.19 | MIT | не указан в поставке пакета |
 | `fsevents` | 2.3.3 | не указана | не указан в поставке пакета |
 | `lightningcss-android-arm64` | 1.33.0 | MPL-2.0 | не указан в поставке пакета |
 | `lightningcss-darwin-arm64` | 1.33.0 | MPL-2.0 | не указан в поставке пакета |
@@ -362,15 +368,15 @@
 | `github.com/xuri/efp` | v0.0.3-0.20260924042702-217b81952dec | BSD-3-Clause | Copyright (c) 2017 - 2026 Ri Xu All rights reserved |
 | `github.com/xuri/excelize/v2` | v2.11.1 | BSD-3-Clause | Copyright (c) 2016-2026 The excelize Authors; Copyright (c) 2011-2017 Geoffrey J. Teale |
 | `github.com/xuri/nfp` | v0.0.2-0.20250530014748-2ddeb826f9a9 | BSD-3-Clause | Copyright (c) 2022-2025 Ri Xu All rights reserved |
-| `golang.org/x/crypto` | v0.58.0 | BSD-3-Clause | Copyright 2009 The Go Authors |
+| `golang.org/x/crypto` | v0.60.0 | BSD-3-Clause | Copyright 2009 The Go Authors |
 | `golang.org/x/image` | v0.47.0 | BSD-3-Clause | Copyright 2009 The Go Authors |
-| `golang.org/x/mod` | v0.41.0 | BSD-3-Clause | Copyright 2009 The Go Authors |
-| `golang.org/x/net` | v0.62.0 | BSD-3-Clause | Copyright 2009 The Go Authors |
-| `golang.org/x/sync` | v0.24.0 | BSD-3-Clause | Copyright 2009 The Go Authors |
-| `golang.org/x/sys` | v0.49.0 | BSD-3-Clause | Copyright 2009 The Go Authors |
-| `golang.org/x/text` | v0.43.0 | BSD-3-Clause | Copyright 2009 The Go Authors |
+| `golang.org/x/mod` | v0.42.0 | BSD-3-Clause | Copyright 2009 The Go Authors |
+| `golang.org/x/net` | v0.64.0 | BSD-3-Clause | Copyright 2009 The Go Authors |
+| `golang.org/x/sync` | v0.25.0 | BSD-3-Clause | Copyright 2009 The Go Authors |
+| `golang.org/x/sys` | v0.50.0 | BSD-3-Clause | Copyright 2009 The Go Authors |
+| `golang.org/x/text` | v0.44.0 | BSD-3-Clause | Copyright 2009 The Go Authors |
 | `golang.org/x/time` | v0.15.0 | BSD-3-Clause | Copyright 2009 The Go Authors |
-| `golang.org/x/tools` | v0.51.0 | BSD-3-Clause | Copyright 2009 The Go Authors |
+| `golang.org/x/tools` | v0.52.0 | BSD-3-Clause | Copyright 2009 The Go Authors |
 | `gopkg.in/natefinch/lumberjack.v2` | v2.2.1 | MIT | Copyright (c) 2014 Nate Finch |
 | `gopkg.in/yaml.v2` | v2.4.0 | Apache-2.0 | Copyright {yyyy} {name of copyright owner}; Copyright (c) 2006 Kirill Simonov |
 | `gopkg.in/yaml.v3` | v3.0.1 | Apache-2.0 | Copyright (c) 2006-2010 Kirill Simonov; Copyright (c) 2006-2011 Kirill Simonov; Copyright (c) 2011-2019 Canonical Ltd |
@@ -682,7 +688,7 @@ THE SOFTWARE.
 
 ### 7.5. BSD-3-Clause
 
-Компоненты: `filippo.io/hpke` v0.4.0, `golang.org/x/crypto` v0.58.0, `golang.org/x/image` v0.47.0, `golang.org/x/mod` v0.41.0, `golang.org/x/net` v0.62.0, `golang.org/x/sync` v0.24.0, `golang.org/x/sys` v0.49.0, `golang.org/x/text` v0.43.0, `golang.org/x/time` v0.15.0, `golang.org/x/tools` v0.51.0
+Компоненты: `filippo.io/hpke` v0.4.0, `golang.org/x/crypto` v0.60.0, `golang.org/x/image` v0.47.0, `golang.org/x/mod` v0.42.0, `golang.org/x/net` v0.64.0, `golang.org/x/sync` v0.25.0, `golang.org/x/sys` v0.50.0, `golang.org/x/text` v0.44.0, `golang.org/x/time` v0.15.0, `golang.org/x/tools` v0.52.0
 
 ```text
 Copyright 2009 The Go Authors.
@@ -853,6 +859,34 @@ SOFTWARE.
 
 ### 7.10. MIT
 
+Компоненты: `@emnapi/core` 2.0.0-beta.2, `@emnapi/runtime` 2.0.0-beta.2, `@emnapi/wasi-threads` 2.2.0
+
+```text
+MIT License
+
+Copyright (c) 2021-present Toyobayashi
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+### 7.11. MIT
+
 Компоненты: `@fast-csv/format` 4.3.5, `@fast-csv/parse` 4.3.6, `fast-csv` 4.3.6
 
 ```text
@@ -879,7 +913,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### 7.11. MIT
+### 7.12. MIT
 
 Компоненты: `@floating-ui/core` 1.8.0, `@floating-ui/dom` 1.8.0, `@floating-ui/utils` 0.2.12
 
@@ -906,7 +940,7 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### 7.12. MIT
+### 7.13. MIT
 
 Компоненты: `@types/estree` 1.0.8, `@types/node` 14.18.63, `@types/trusted-types` 2.0.7
 
@@ -934,7 +968,7 @@ MIT License
     SOFTWARE
 ```
 
-### 7.13. MIT
+### 7.14. MIT
 
 Компоненты: `@vue/devtools-api` 8.2.1, `@vue/devtools-kit` 8.2.1, `@vue/devtools-shared` 8.2.1
 
@@ -962,7 +996,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### 7.14. MIT
+### 7.15. MIT
 
 Компоненты: `ast-kit` 2.2.0, `ast-kit` 3.0.0, `magic-string-ast` 1.0.3
 
@@ -990,7 +1024,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### 7.15. MIT
+### 7.16. MIT
 
 Компоненты: `compress-commons` 7.0.1, `crc32-stream` 7.0.1, `zip-stream` 7.0.5
 
@@ -1019,7 +1053,7 @@ FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
 OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### 7.16. MIT
+### 7.17. MIT
 
 Компоненты: `lodash.escaperegexp` 4.1.2, `lodash.groupby` 4.6.0, `lodash.uniq` 4.5.0
 
@@ -1073,7 +1107,7 @@ licenses; we recommend you read them, as their terms may differ from the
 terms above.
 ```
 
-### 7.17. MIT
+### 7.18. MIT
 
 Компоненты: `@babel/parser` 7.29.13, `@babel/parser` 8.0.7
 
@@ -1099,7 +1133,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### 7.18. MIT
+### 7.19. MIT
 
 Компоненты: `birpc` 2.9.0, `local-pkg` 1.2.1
 
@@ -1127,7 +1161,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### 7.19. MIT
+### 7.20. MIT
 
 Компоненты: `confbox` 0.2.4, `confbox` 0.3.1
 
@@ -1161,7 +1195,7 @@ copyright notices for these dependencies are available in
 `dist/THIRD-PARTY-LICENSES.md` within the distributed package.
 ```
 
-### 7.20. MIT
+### 7.21. MIT
 
 Компоненты: `estree-walker` 2.0.2, `estree-walker` 3.0.3
 
@@ -1175,7 +1209,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### 7.21. MIT
+### 7.22. MIT
 
 Компоненты: `fast-fifo` 1.3.2, `streamx` 2.28.0
 
@@ -1203,7 +1237,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### 7.22. MIT
+### 7.23. MIT
 
 Компоненты: `github.com/go-playground/locales` v0.14.2, `github.com/go-playground/universal-translator` v0.18.2
 
@@ -1231,7 +1265,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### 7.23. MIT
+### 7.24. MIT
 
 Компоненты: `github.com/jinzhu/now` v1.1.5, `gorm.io/driver/postgres` v1.6.3
 
@@ -1259,7 +1293,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### 7.24. MIT
+### 7.25. MIT
 
 Компоненты: `github.com/swaggo/swag` v1.16.6, `github.com/swaggo/swag/v2` v2.0.0-rc4
 
@@ -1287,7 +1321,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### 7.25. MIT
+### 7.26. MIT
 
 Компоненты: `lodash.isboolean` 3.0.3, `lodash.isnil` 4.0.0
 
@@ -1316,7 +1350,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### 7.26. MIT
+### 7.27. MIT
 
 Компоненты: `lodash.isequal` 4.5.0, `lodash.isfunction` 3.0.9
 
@@ -1370,7 +1404,7 @@ licenses; we recommend you read them, as their terms may differ from the
 terms above.
 ```
 
-### 7.27. MIT
+### 7.28. MIT
 
 Компоненты: `magic-string` 0.30.21, `magic-string` 1.4.3
 
@@ -1384,7 +1418,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### 7.28. MIT
+### 7.29. MIT
 
 Компоненты: `orderedmap` 2.1.1, `w3c-keyname` 2.2.8
 
@@ -1410,7 +1444,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### 7.29. MIT
+### 7.30. MIT
 
 Компоненты: `pinia` 4.1.0, `vue-router` 5.4.0
 
@@ -1438,7 +1472,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### 7.30. MIT
+### 7.31. MIT
 
 Компоненты: `pkg-types` 1.3.1, `pkg-types` 2.3.1
 
@@ -1489,7 +1523,7 @@ OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE
 USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### 7.31. MIT
+### 7.32. MIT
 
 Компоненты: `restructure` 3.0.2, `tiny-inflate` 1.0.3
 
@@ -1517,7 +1551,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### 7.32. MIT
+### 7.33. MIT
 
 Компоненты: `safe-buffer` 5.1.2, `safe-buffer` 5.2.1
 
@@ -1545,7 +1579,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### 7.33. MIT
+### 7.34. MIT
 
 Компоненты: `unicode-properties` 1.4.1, `unicode-trie` 2.0.0
 
@@ -1559,7 +1593,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### 7.34. MIT
+### 7.35. MIT
 
 Компоненты: `@jridgewell/resolve-uri` 3.1.2
 
@@ -1585,7 +1619,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### 7.35. MIT
+### 7.36. MIT
 
 Компоненты: `@kurkle/color` 0.3.4
 
@@ -1601,7 +1635,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### 7.36. MIT
+### 7.37. MIT
 
 Компоненты: `@napi-rs/canvas` 1.1.0
 
@@ -1663,7 +1697,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### 7.37. MIT
+### 7.38. MIT
 
 Компоненты: `@noble/ciphers` 1.3.0
 
@@ -1692,7 +1726,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### 7.38. MIT
+### 7.39. MIT
 
 Компоненты: `@noble/hashes` 1.8.0
 
@@ -1720,7 +1754,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### 7.39. MIT
+### 7.40. MIT
 
 Компоненты: `@oxc-project/types` 0.156.0
 
@@ -1749,7 +1783,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### 7.40. MIT
+### 7.41. MIT
 
 Компоненты: `@rolldown/pluginutils` 1.0.1
 
@@ -1777,7 +1811,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### 7.41. Apache-2.0
+### 7.42. Apache-2.0
 
 Компоненты: `@swc/helpers` 0.5.23
 
@@ -1985,7 +2019,35 @@ See the License for the specific language governing permissions and
 limitations under the License.
 ```
 
-### 7.42. MIT
+### 7.43. MIT
+
+Компоненты: `@tybys/wasm-util` 0.10.5
+
+```text
+MIT License
+
+Copyright (c) 2022-present Toyobayashi
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+### 7.44. MIT
 
 Компоненты: `@vue-macros/common` 3.1.4
 
@@ -2013,7 +2075,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### 7.43. MIT
+### 7.45. MIT
 
 Компоненты: `abort-controller` 3.0.0
 
@@ -2041,7 +2103,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### 7.44. MIT
+### 7.46. MIT
 
 Компоненты: `acorn` 8.16.0
 
@@ -2069,7 +2131,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### 7.45. MIT
+### 7.47. MIT
 
 Компоненты: `archiver` 8.0.0
 
@@ -2098,7 +2160,7 @@ FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
 OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### 7.46. MIT
+### 7.48. MIT
 
 Компоненты: `ast-walker-scope` 0.10.0
 
@@ -2126,7 +2188,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### 7.47. MIT
+### 7.49. MIT
 
 Компоненты: `async` 3.2.6
 
@@ -2152,7 +2214,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### 7.48. MIT
+### 7.50. MIT
 
 Компоненты: `balanced-match` 4.0.4
 
@@ -2182,7 +2244,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### 7.49. MIT
+### 7.51. MIT
 
 Компоненты: `base64-js` 0.0.8
 
@@ -2210,7 +2272,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### 7.50. MIT
+### 7.52. MIT
 
 Компоненты: `base64-js` 1.5.1
 
@@ -2238,7 +2300,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### 7.51. MIT
+### 7.53. MIT
 
 Компоненты: `bluebird` 3.7.2
 
@@ -2266,7 +2328,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### 7.52. MIT
+### 7.54. MIT
 
 Компоненты: `brace-expansion` 5.0.12
 
@@ -2296,7 +2358,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### 7.53. MIT
+### 7.55. MIT
 
 Компоненты: `buffer` 6.0.3
 
@@ -2324,7 +2386,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### 7.54. MIT
+### 7.56. MIT
 
 Компоненты: `buffer-crc32` 1.0.0
 
@@ -2350,7 +2412,7 @@ FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TOR
 ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### 7.55. MIT
+### 7.57. MIT
 
 Компоненты: `chart.js` 4.6.1
 
@@ -2366,7 +2428,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### 7.56. MIT
+### 7.58. MIT
 
 Компоненты: `chokidar` 5.0.0
 
@@ -2394,7 +2456,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### 7.57. MIT
+### 7.59. MIT
 
 Компоненты: `clone` 2.1.2
 
@@ -2419,7 +2481,7 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### 7.58. MIT
+### 7.60. MIT
 
 Компоненты: `confbox` 0.1.8
 
@@ -2544,7 +2606,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### 7.59. MIT
+### 7.61. MIT
 
 Компоненты: `core-util-is` 1.0.3
 
@@ -2570,7 +2632,7 @@ FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
 IN THE SOFTWARE.
 ```
 
-### 7.60. Apache-2.0
+### 7.62. Apache-2.0
 
 Компоненты: `crc-32` 1.2.2
 
@@ -2778,7 +2840,7 @@ Apache License
    limitations under the License.
 ```
 
-### 7.61. MIT
+### 7.63. MIT
 
 Компоненты: `csstype` 3.2.3
 
@@ -2804,7 +2866,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### 7.62. MIT
+### 7.64. MIT
 
 Компоненты: `dayjs` 1.11.19
 
@@ -2832,7 +2894,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### 7.63. Apache-2.0
+### 7.65. Apache-2.0
 
 Компоненты: `detect-libc` 2.1.2
 
@@ -3040,7 +3102,7 @@ Apache License
    limitations under the License.
 ```
 
-### 7.64. (MPL-2.0 OR Apache-2.0)
+### 7.66. (MPL-2.0 OR Apache-2.0)
 
 Компоненты: `dompurify` 3.5.1
 
@@ -3624,7 +3686,7 @@ Exhibit B - "Incompatible With Secondary Licenses" Notice
   defined by the Mozilla Public License, v. 2.0.
 ```
 
-### 7.65. MIT
+### 7.67. MIT
 
 Компоненты: `driver.js` 1.10.2
 
@@ -3652,7 +3714,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### 7.66. BSD-3-Clause
+### 7.68. BSD-3-Clause
 
 Компоненты: `duplexer2` 0.1.4
 
@@ -3685,7 +3747,7 @@ ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### 7.67. BSD-2-Clause
+### 7.69. BSD-2-Clause
 
 Компоненты: `entities` 7.0.1
 
@@ -3703,7 +3765,7 @@ THIS IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRE
 EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### 7.68. MIT
+### 7.70. MIT
 
 Компоненты: `event-target-shim` 5.0.1
 
@@ -3731,7 +3793,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### 7.69. MIT
+### 7.71. MIT
 
 Компоненты: `events` 3.3.0
 
@@ -3760,7 +3822,7 @@ OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE
 USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### 7.70. MIT
+### 7.72. MIT
 
 Компоненты: `exceljs` 4.4.0
 
@@ -3788,7 +3850,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### 7.71. MIT
+### 7.73. MIT
 
 Компоненты: `exsolve` 1.1.1
 
@@ -3906,7 +3968,7 @@ IN THE SOFTWARE.
 """
 ```
 
-### 7.72. MIT
+### 7.74. MIT
 
 Компоненты: `fast-deep-equal` 3.1.3
 
@@ -3934,7 +3996,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### 7.73. MIT
+### 7.75. MIT
 
 Компоненты: `fdir` 6.5.0
 
@@ -3948,7 +4010,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### 7.74. MIT
+### 7.76. MIT
 
 Компоненты: `fflate` 0.8.3
 
@@ -3976,7 +4038,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### 7.75. BSD-3-Clause
+### 7.77. BSD-3-Clause
 
 Компоненты: `filippo.io/age` v1.3.2
 
@@ -4012,7 +4074,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### 7.76. MIT
+### 7.78. MIT
 
 Компоненты: `fs-extra` 11.3.1
 
@@ -4034,7 +4096,7 @@ OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHE
  ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### 7.77. MIT
+### 7.79. MIT
 
 Компоненты: `github.com/caarlos0/env/v11` v11.4.2
 
@@ -4062,7 +4124,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### 7.78. MIT
+### 7.80. MIT
 
 Компоненты: `github.com/gabriel-vasile/mimetype` v1.4.16
 
@@ -4090,7 +4152,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### 7.79. Apache-2.0
+### 7.81. Apache-2.0
 
 Компоненты: `github.com/go-openapi/spec` v0.20.9
 
@@ -4407,7 +4469,7 @@ func TestIntegrationLicense(t *testing.T) {
 }
 ```
 
-### 7.80. MIT
+### 7.82. MIT
 
 Компоненты: `github.com/go-pdf/fpdf` v0.9.0
 
@@ -4437,7 +4499,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### 7.81. MIT
+### 7.83. MIT
 
 Компоненты: `github.com/go-playground/validator/v10` v10.30.6
 
@@ -4465,7 +4527,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### 7.82. MIT
+### 7.84. MIT
 
 Компоненты: `github.com/golang-jwt/jwt/v5` v5.3.1
 
@@ -4480,7 +4542,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### 7.83. BSD-3-Clause
+### 7.85. BSD-3-Clause
 
 Компоненты: `github.com/google/uuid` v1.6.0
 
@@ -4514,7 +4576,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### 7.84. MIT
+### 7.86. MIT
 
 Компоненты: `github.com/jackc/pgpassfile` v1.0.0
 
@@ -4543,7 +4605,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### 7.85. MIT
+### 7.87. MIT
 
 Компоненты: `github.com/jackc/pgservicefile` v0.0.0-20240606120523-5a60cdf6a761
 
@@ -4572,7 +4634,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### 7.86. MIT
+### 7.88. MIT
 
 Компоненты: `github.com/jackc/pgx/v5` v5.12.0
 
@@ -4601,7 +4663,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### 7.87. MIT
+### 7.89. MIT
 
 Компоненты: `github.com/jackc/puddle/v2` v2.2.3
 
@@ -4630,7 +4692,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### 7.88. MIT
+### 7.90. MIT
 
 Компоненты: `github.com/jinzhu/inflection` v1.0.0
 
@@ -4658,7 +4720,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### 7.89. MIT
+### 7.91. MIT
 
 Компоненты: `github.com/josharian/intern` v1.0.0
 
@@ -4686,7 +4748,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### 7.90. MIT
+### 7.92. MIT
 
 Компоненты: `github.com/KyleBanks/depth` v1.2.1
 
@@ -4714,7 +4776,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### 7.91. MIT
+### 7.93. MIT
 
 Компоненты: `github.com/labstack/echo/v5` v5.4.5
 
@@ -4742,7 +4804,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### 7.92. MIT
+### 7.94. MIT
 
 Компоненты: `github.com/leodido/go-urn` v1.5.0
 
@@ -4770,7 +4832,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### 7.93. MIT
+### 7.95. MIT
 
 Компоненты: `github.com/mailru/easyjson` v0.7.7
 
@@ -4784,7 +4846,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### 7.94. BSD-2-Clause
+### 7.96. BSD-2-Clause
 
 Компоненты: `github.com/pkg/errors` v0.9.1
 
@@ -4814,7 +4876,7 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### 7.95. MIT
+### 7.97. MIT
 
 Компоненты: `github.com/SherClockHolmes/webpush-go` v1.4.0
 
@@ -4842,7 +4904,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### 7.96. MIT
+### 7.98. MIT
 
 Компоненты: `github.com/sv-tools/openapi` v0.2.1
 
@@ -4870,7 +4932,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### 7.97. MIT
+### 7.99. MIT
 
 Компоненты: `github.com/swaggo/echo-swagger/v2` v2.0.1
 
@@ -4898,7 +4960,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### 7.98. MIT
+### 7.100. MIT
 
 Компоненты: `github.com/swaggo/files/v2` v2.0.0
 
@@ -4926,7 +4988,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### 7.99. MIT
+### 7.101. MIT
 
 Компоненты: `github.com/tiendc/go-deepcopy` v1.7.2
 
@@ -4954,7 +5016,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### 7.100. MIT
+### 7.102. MIT
 
 Компоненты: `github.com/wneessen/go-mail` v0.8.1
 
@@ -4982,7 +5044,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### 7.101. BSD-3-Clause
+### 7.103. BSD-3-Clause
 
 Компоненты: `github.com/xuri/efp` v0.0.3-0.20260924042702-217b81952dec
 
@@ -5017,7 +5079,7 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### 7.102. BSD-3-Clause
+### 7.104. BSD-3-Clause
 
 Компоненты: `github.com/xuri/excelize/v2` v2.11.1
 
@@ -5054,7 +5116,7 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### 7.103. BSD-3-Clause
+### 7.105. BSD-3-Clause
 
 Компоненты: `github.com/xuri/nfp` v0.0.2-0.20250530014748-2ddeb826f9a9
 
@@ -5089,7 +5151,7 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### 7.104. MIT
+### 7.106. MIT
 
 Компоненты: `gopkg.in/natefinch/lumberjack.v2` v2.2.1
 
@@ -5117,7 +5179,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### 7.105. Apache-2.0
+### 7.107. Apache-2.0
 
 Компоненты: `gopkg.in/yaml.v2` v2.4.0
 
@@ -5359,7 +5421,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### 7.106. Apache-2.0
+### 7.108. Apache-2.0
 
 Компоненты: `gopkg.in/yaml.v3` v3.0.1
 
@@ -5415,7 +5477,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 ```
 
-### 7.107. MIT
+### 7.109. MIT
 
 Компоненты: `gorm.io/gorm` v1.31.2
 
@@ -5443,7 +5505,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### 7.108. ISC
+### 7.110. ISC
 
 Компоненты: `graceful-fs` 4.2.11
 
@@ -5465,7 +5527,7 @@ ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR
 IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 ```
 
-### 7.109. MIT
+### 7.111. MIT
 
 Компоненты: `hookable` 5.5.3
 
@@ -5493,7 +5555,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### 7.110. BSD-3-Clause
+### 7.112. BSD-3-Clause
 
 Компоненты: `ieee754` 1.2.1
 
@@ -5511,7 +5573,7 @@ Redistribution and use in source and binary forms, with or without modification,
 THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### 7.111. MIT
+### 7.113. MIT
 
 Компоненты: `immediate` 3.0.6
 
@@ -5538,7 +5600,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### 7.112. ISC
+### 7.114. ISC
 
 Компоненты: `inherits` 2.0.4
 
@@ -5560,7 +5622,7 @@ OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR
 PERFORMANCE OF THIS SOFTWARE.
 ```
 
-### 7.113. MIT
+### 7.115. MIT
 
 Компоненты: `is-stream` 4.0.1
 
@@ -5576,7 +5638,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### 7.114. MIT
+### 7.116. MIT
 
 Компоненты: `jsonfile` 6.2.1
 
@@ -5598,7 +5660,7 @@ OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHE
  ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### 7.115. (MIT OR GPL-3.0-or-later)
+### 7.117. (MIT OR GPL-3.0-or-later)
 
 Компоненты: `jszip` 3.10.2
 
@@ -6256,7 +6318,7 @@ copy of the Program in return for a fee.
                      END OF TERMS AND CONDITIONS
 ```
 
-### 7.116. MIT
+### 7.118. MIT
 
 Компоненты: `lazystream` 1.0.1
 
@@ -6285,7 +6347,7 @@ FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
 OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### 7.117. MIT
+### 7.119. MIT
 
 Компоненты: `lie` 3.3.0
 
@@ -6299,7 +6361,7 @@ The above copyright notice and this permission notice shall be included in all c
 **THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.**
 ```
 
-### 7.118. MPL-2.0
+### 7.120. MPL-2.0
 
 Компоненты: `lightningcss` 1.33.0
 
@@ -6679,7 +6741,7 @@ This Source Code Form is "Incompatible With Secondary Licenses", as
 defined by the Mozilla Public License, v. 2.0.
 ```
 
-### 7.119. MIT
+### 7.121. MIT
 
 Компоненты: `linebreak` 1.1.0
 
@@ -6707,7 +6769,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### 7.120. MIT
+### 7.122. MIT
 
 Компоненты: `linkifyjs` 4.4.0
 
@@ -6733,7 +6795,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### 7.121. MIT
+### 7.123. MIT
 
 Компоненты: `lodash.isundefined` 3.0.1
 
@@ -6762,7 +6824,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### 7.122. BlueOak-1.0.0
+### 7.124. BlueOak-1.0.0
 
 Компоненты: `minimatch` 10.2.5
 
@@ -6824,7 +6886,7 @@ will be liable to anyone for any damages related to this
 software or this license, under any kind of legal claim._**
 ```
 
-### 7.123. MIT
+### 7.125. MIT
 
 Компоненты: `mitt` 3.0.1
 
@@ -6852,7 +6914,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### 7.124. MIT
+### 7.126. MIT
 
 Компоненты: `muggle-string` 0.4.1
 
@@ -6880,7 +6942,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### 7.125. MIT
+### 7.127. MIT
 
 Компоненты: `nanoid` 3.3.20
 
@@ -6907,7 +6969,7 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### 7.126. MIT
+### 7.128. MIT
 
 Компоненты: `node-int64` 0.4.0
 
@@ -6933,7 +6995,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### 7.127. MIT
+### 7.129. MIT
 
 Компоненты: `normalize-path` 3.0.0
 
@@ -6961,7 +7023,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### 7.128. MIT
+### 7.130. MIT
 
 Компоненты: `nostics` 1.3.0
 
@@ -6989,7 +7051,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### 7.129. MIT
+### 7.131. MIT
 
 Компоненты: `pako` 0.2.9
 
@@ -7017,7 +7079,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### 7.130. (MIT AND Zlib)
+### 7.132. (MIT AND Zlib)
 
 Компоненты: `pako` 1.0.11
 
@@ -7045,7 +7107,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### 7.131. MIT
+### 7.133. MIT
 
 Компоненты: `pathe` 2.0.3
 
@@ -7122,7 +7184,7 @@ FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### 7.132. Apache-2.0
+### 7.134. Apache-2.0
 
 Компоненты: `pdfjs-dist` 6.5.438
 
@@ -7305,7 +7367,7 @@ Apache License
    END OF TERMS AND CONDITIONS
 ```
 
-### 7.133. MIT
+### 7.135. MIT
 
 Компоненты: `pdfkit` 0.20.2
 
@@ -7320,7 +7382,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### 7.134. MIT
+### 7.136. MIT
 
 Компоненты: `pdfmake` 0.3.14
 
@@ -7348,7 +7410,7 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### 7.135. ISC
+### 7.137. ISC
 
 Компоненты: `picocolors` 1.1.1
 
@@ -7370,7 +7432,7 @@ ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
 OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 ```
 
-### 7.136. MIT
+### 7.138. MIT
 
 Компоненты: `picomatch` 4.0.7
 
@@ -7398,7 +7460,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### 7.137. MIT
+### 7.139. MIT
 
 Компоненты: `png-js` 2.0.0
 
@@ -7426,7 +7488,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### 7.138. MIT
+### 7.140. MIT
 
 Компоненты: `postcss` 8.5.32
 
@@ -7453,7 +7515,7 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### 7.139. MIT
+### 7.141. MIT
 
 Компоненты: `process` 0.11.10
 
@@ -7482,7 +7544,7 @@ TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### 7.140. MIT
+### 7.142. MIT
 
 Компоненты: `process-nextick-args` 2.0.1
 
@@ -7508,7 +7570,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.**
 ```
 
-### 7.141. MIT
+### 7.143. MIT
 
 Компоненты: `prosemirror-changeset` 2.4.4
 
@@ -7534,7 +7596,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### 7.142. MIT
+### 7.144. MIT
 
 Компоненты: `prosemirror-tables` 1.8.5
 
@@ -7560,7 +7622,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### 7.143. MIT
+### 7.145. MIT
 
 Компоненты: `quansync` 0.2.11
 
@@ -7588,7 +7650,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### 7.144. Apache-2.0
+### 7.146. Apache-2.0
 
 Компоненты: `readdir-glob` 3.0.0
 
@@ -7796,7 +7858,7 @@ Apache License
    limitations under the License.
 ```
 
-### 7.145. MIT
+### 7.147. MIT
 
 Компоненты: `readdirp` 5.0.0
 
@@ -7824,9 +7886,9 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### 7.146. MIT
+### 7.148. MIT
 
-Компоненты: `rolldown` 1.2.16
+Компоненты: `rolldown` 1.2.19
 
 ```text
 MIT License
@@ -7856,7 +7918,7 @@ end of terms and conditions
 The licenses of externally maintained libraries from which parts of the Software is derived are listed [here](https://github.com/rolldown/rolldown/blob/main/THIRD-PARTY-LICENSE).
 ```
 
-### 7.147. MIT
+### 7.149. MIT
 
 Компоненты: `rope-sequence` 1.3.4
 
@@ -7882,7 +7944,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### 7.148. BlueOak-1.0.0
+### 7.150. BlueOak-1.0.0
 
 Компоненты: `sax` 1.6.0
 
@@ -7944,7 +8006,7 @@ will be liable to anyone for any damages related to this
 software or this license, under any kind of legal claim.***
 ```
 
-### 7.149. MIT
+### 7.151. MIT
 
 Компоненты: `setimmediate` 1.0.5
 
@@ -7971,7 +8033,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### 7.150. BSD-3-Clause
+### 7.152. BSD-3-Clause
 
 Компоненты: `sigs.k8s.io/yaml` v1.3.0
 
@@ -8028,7 +8090,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### 7.151. BSD-3-Clause
+### 7.153. BSD-3-Clause
 
 Компоненты: `source-map-js` 1.2.2
 
@@ -8062,7 +8124,7 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### 7.152. MIT
+### 7.154. MIT
 
 Компоненты: `tar-stream` 3.2.0
 
@@ -8090,7 +8152,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### 7.153. MIT
+### 7.155. MIT
 
 Компоненты: `teex` 1.0.1
 
@@ -8118,7 +8180,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### 7.154. MIT
+### 7.156. MIT
 
 Компоненты: `tinyglobby` 0.2.17
 
@@ -8146,7 +8208,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### 7.155. MIT
+### 7.157. MIT
 
 Компоненты: `tmp` 0.2.7
 
@@ -8174,7 +8236,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### 7.156. 0BSD
+### 7.158. 0BSD
 
 Компоненты: `tslib` 2.8.1
 
@@ -8193,7 +8255,7 @@ OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR
 PERFORMANCE OF THIS SOFTWARE.
 ```
 
-### 7.157. MIT
+### 7.159. MIT
 
 Компоненты: `universalify` 2.0.1
 
@@ -8220,7 +8282,7 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### 7.158. MIT
+### 7.160. MIT
 
 Компоненты: `unplugin` 3.4.0
 
@@ -8248,7 +8310,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### 7.159. MIT
+### 7.161. MIT
 
 Компоненты: `unplugin-utils` 0.3.2
 
@@ -8298,7 +8360,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### 7.160. MIT
+### 7.162. MIT
 
 Компоненты: `unzipper` 0.12.5
 
@@ -8330,7 +8392,7 @@ Commits in this fork are (c) Ziggy Jonsson (ziggy.jonsson.nyc@gmail.com)
 and fall under same licence structure as the original repo (MIT)
 ```
 
-### 7.161. MIT
+### 7.163. MIT
 
 Компоненты: `util-deprecate` 1.0.2
 
@@ -8361,7 +8423,7 @@ FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
 OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### 7.162. MIT
+### 7.164. MIT
 
 Компоненты: `uuid` 11.1.1
 
@@ -8377,9 +8439,9 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### 7.163. MIT
+### 7.165. MIT
 
-Компоненты: `vite` 8.3.6
+Компоненты: `vite` 8.3.7
 
 ```text
 # Vite core license
@@ -10468,7 +10530,7 @@ Repository: https://github.com/sveltejs/zimmerframe
 > SOFTWARE.
 ```
 
-### 7.164. MIT
+### 7.166. MIT
 
 Компоненты: `vue-select` 4.0.0-beta.6
 
@@ -10496,7 +10558,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### 7.165. MIT
+### 7.167. MIT
 
 Компоненты: `webpack-virtual-modules` 0.6.2
 
@@ -10524,7 +10586,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### 7.166. MIT
+### 7.168. MIT
 
 Компоненты: `xmlchars` 2.2.0
 
@@ -10549,7 +10611,7 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### 7.167. MIT
+### 7.169. MIT
 
 Компоненты: `xmldoc` 2.0.3
 
@@ -10658,6 +10720,7 @@ limitations under the License.
 
 | Компонент | Версия | Лицензия | Правообладатель |
 |---|---|---|---|
+| `@napi-rs/wasm-runtime` | 1.2.6 | MIT | LongYinan |
 | `brotli` | 1.3.3 | MIT | Devon Govett |
 | `dfa` | 1.2.0 | MIT | Devon Govett |
 | `fontkit` | 2.0.4 | MIT | Devon Govett |
