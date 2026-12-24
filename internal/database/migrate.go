@@ -34,6 +34,8 @@ func AllModels() []interface{} {
 
 		// Users (depends on UserType, Organization, Company)
 		&models.User{},
+		&models.LegalDocumentPublication{},
+		&models.PolicyAcknowledgement{},
 		&models.AccountOwnerConfirmation{},
 		&models.AccountOwnerVerification{},
 		&models.UserBanHistory{},
@@ -242,6 +244,9 @@ func AutoMigrate(db *gorm.DB) error {
 		return err
 	}
 	if err := db.AutoMigrate(AllModels()...); err != nil {
+		return err
+	}
+	if err := InstallPublicationConstraints(db); err != nil {
 		return err
 	}
 	if err := InitializeApplicationNumberCounters(db); err != nil {

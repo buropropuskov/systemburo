@@ -22,6 +22,9 @@ type PDConsent struct {
 	// редакция", хэш -- "какой именно текст": администратор может поправить
 	// формулировку, не двигая версию, и без хэша доказать было бы нечем.
 	DocumentHash string `gorm:"size:64" json:"document_hash"`
+
+	PublicationID *int                      `gorm:"index" json:"-"`
+	Publication   *LegalDocumentPublication `gorm:"constraint:OnDelete:RESTRICT" json:"-"`
 }
 
 func (PDConsent) TableName() string { return "pd_consents" }
