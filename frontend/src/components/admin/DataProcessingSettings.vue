@@ -408,6 +408,7 @@ import {
 } from '@/api/dataProcessing';
 import {
   getPDConsentSettings,
+  getPDConsentCollection,
   publishPolicy,
   savePDConsentText,
   setPDConsentRequired,
@@ -538,6 +539,56 @@ export default {
     this.pdcReady = this.fetchPdConsentSettings();
   },
   methods: {
+    async exportPdcPending() {
+      if (!this.pdcCollection?.pending_users?.length) return;
+      this.pdcExporting = true;
+      try {
+        // В файл идут ВСЕ, а не показанная часть: урезанная выгрузка тихо теряет людей.
+        // Полный список обычно уже на руках - его тянет таблица ради поиска.
+        // Идём на сервер только если догрузка не удалась.
+        let rows = this.pdcPendingFull || this.pdcCollection.pending_users || [];
+        if (this.pdcCollection.truncated && !this.pdcPendingFull) {
+          const full = await getPDConsentCollection({ full: true });
+          rows = full.pending_users || [];
+        }
+        const ExcelJS = (await import('exceljs')).default;
+        const workbook = new ExcelJS.Workbook();
+        const sheet = workbook.addWorksheet('Не подтвердили');
+
+        const headerRow = sheet.addRow(['ФИО', 'Логин', 'Организация']);
+        headerRow.height = 25;
+        headerRow.eachCell((cell) => {
+          cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF4F5BDF' } };
+          cell.font = { name: 'Verdana', size: 11, bold: true, color: { argb: 'FFFFFFFF' } };
+          cell.alignment = { vertical: 'middle', horizontal: 'center' };
+        });
+        rows.forEach((person) => {
+          sheet.addRow([person.full_name, person.username, person.organization]);
+        });
+        sheet.columns.forEach((column) => { column.width = 32; });
+
+        const buffer = await workbook.xlsx.writeBuffer();
+        const blob = new Blob([buffer], {
+          type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        });
+        const url = window.URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = `Не подтвердили согласие_Редакция № ${this.pdcCollection.version}.xlsx`;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        window.URL.revokeObjectURL(url);
+      } catch (error) {
+        useDeletionsStore().notify({
+          prefix: error?.message || 'Не удалось выгрузить список',
+          type: 'error',
+        });
+      } finally {
+        this.pdcExporting = false;
+      }
+    },
+
     async fetchDataProcessingDoc() {
       this.dpLoading = true;
       try {
