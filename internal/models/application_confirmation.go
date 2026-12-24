@@ -16,6 +16,8 @@ type ApplicationConfirmedRow struct {
 
 // ApplicationConfirmation records the sender's declaration for one operation.
 type ApplicationConfirmation struct {
+	PublicationID   *int                      `gorm:"index" json:"-"`
+	Publication     *LegalDocumentPublication `gorm:"constraint:OnDelete:RESTRICT" json:"-"`
 	ID              int
 	ApplicationID   int                    `gorm:"not null;index;uniqueIndex:idx_application_initial_confirmation,where:supplement_id IS NULL"`
 	Application     Application            `gorm:"constraint:OnDelete:CASCADE"`

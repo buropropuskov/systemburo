@@ -152,6 +152,7 @@ func organizationNodes() []Node {
 		// отдельный более долгий срок хранения именно доказательства согласия - это
 		// организационная процедура поверх пакета, вне этого среза.
 		{"pd_consents", "user_id IN (" + orgUsers + ")"},
+		{"policy_acknowledgements", "user_id IN (" + orgUsers + ")"},
 		{"push_subscriptions", "user_id IN (" + orgUsers + ")"}, // подписки на веб-push
 		// used_passwords - хеши прежних паролей пользователя, запрет их повторного
 		// использования (#1972). В пакете уже лежит users.password - хеш ДЕЙСТВУЮЩЕГО
