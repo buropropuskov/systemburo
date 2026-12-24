@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { desktopViewport } from '@/__tests__/helpers/desktopViewport'
 import { mount, flushPromises } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 
@@ -61,6 +62,7 @@ it('показывает бейдж мобильного меню отдельн
 describe('TheHeader — кнопка «Сообщить о проблеме» по праву', () => {
   let wrapper
   beforeEach(() => {
+    desktopViewport()
     setActivePinia(createPinia())
     hasPermission.mockReset()
     global.IntersectionObserver = class {
@@ -69,7 +71,10 @@ describe('TheHeader — кнопка «Сообщить о проблеме» п
       disconnect() {}
     }
   })
-  afterEach(() => wrapper?.unmount())
+  afterEach(() => {
+    wrapper?.unmount()
+    vi.unstubAllGlobals()
+  })
 
   const feedbackBtn = (w) => w.find('[data-testid="header-button-feedback"]')
 

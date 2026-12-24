@@ -1,6 +1,7 @@
 import {
-  describe, it, expect, vi, beforeEach,
+  describe, it, expect, vi, beforeEach, afterEach,
 } from 'vitest';
+import { desktopViewport } from '@/__tests__/helpers/desktopViewport';
 import { mount, flushPromises } from '@vue/test-utils';
 
 const listPDAudit = vi.fn();
@@ -42,7 +43,9 @@ async function mountLog() {
 }
 
 describe('PdAuditLog', () => {
+  afterEach(() => vi.unstubAllGlobals());
   beforeEach(() => {
+    desktopViewport();
     vi.clearAllMocks();
     listPDAudit.mockResolvedValue(page([row()]));
   });

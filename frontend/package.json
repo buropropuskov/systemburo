@@ -24,7 +24,7 @@
     "@vue/devtools-api": "^8.2.1",
     "chart.js": "^4.6.3",
     "dompurify": "^3.5.2",
-    "driver.js": "^1.14.0",
+    "driver.js": "^1.10.2",
     "exceljs": "^4.4.0",
     "jszip": "^3.10.2",
     "mitt": "^3.0.1",
