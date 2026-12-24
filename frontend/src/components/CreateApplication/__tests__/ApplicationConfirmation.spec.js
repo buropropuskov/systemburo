@@ -3,12 +3,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { h } from 'vue';
 import BaseModal from '@/components/ui/BaseModal.vue';
 import ApplicationConfirmation from '../ApplicationConfirmation.vue';
+import ApplicationDataNotice from '../ApplicationDataNotice.vue';
 import { getConsentGate } from '@/api/pdConsent';
 
 vi.mock('@/api/pdConsent', () => ({ getConsentGate: vi.fn() }));
 
 const props = { label: 'Подтверждение', testId: 'confirmation' };
 const revision = { version: 4, hash: 'current', text: '<p>Актуальный текст</p>' };
+const policy = { publication_id: 17, version: 3, hash: 'policy', text: '<p>Правила обработки</p>' };
 
 function mockScreen(matches) {
   vi.stubGlobal('matchMedia', vi.fn(() => ({
@@ -33,6 +35,52 @@ describe('ApplicationConfirmation', () => {
     expect(link.attributes('target')).toBe('_blank');
     expect(wrapper.emitted('update:modelValue')).toBeUndefined();
     wrapper.unmount();
+  });
+
+  it('без политики идентификатор личного согласия не попадает в подтверждение', async () => {
+    mockScreen(false);
+    getConsentGate.mockResolvedValue({ ...revision, publication_id: 42 });
+    const wrapper = mount(ApplicationConfirmation, { props });
+    await flushPromises();
+    expect(wrapper.get('a').attributes('href')).toBe('/data-processing#revision=4&hash=current');
+    await wrapper.get('input').setValue(true);
+    expect(wrapper.emitted('update:modelValue')).toEqual([[{ version: 4, hash: 'current' }]]);
+    wrapper.unmount();
+  });
+
+  it('обе отметки открывают одну публикацию, повторная публикация сбрасывает подтверждение', async () => {
+    mockScreen(false);
+    getConsentGate.mockResolvedValue({ ...revision, policy });
+    const form = mount(ApplicationConfirmation, {
+      props: { ...props, modelValue: { version: 3, hash: 'policy', publication_id: 16 } },
+    });
+    const employee = mount(ApplicationDataNotice, { props: { ...props, loadCurrent: true } });
+    await flushPromises();
+    for (const wrapper of [form, employee]) {
+      expect(wrapper.get('a').attributes('href')).toBe('/data-processing?document=policy#revision=3&hash=policy&publication_id=17');
+      expect(wrapper.get('a').text()).toContain('Политика обработки персональных данных');
+    }
+    expect(form.emitted('update:modelValue')).toEqual([[null]]);
+    await form.setProps({ modelValue: null });
+    await form.get('input').setValue(true);
+    expect(form.emitted('update:modelValue').at(-1)).toEqual([{ publication_id: 17, version: 3, hash: 'policy' }]);
+    form.unmount();
+    employee.unmount();
+  });
+
+  it('на телефоне из карточки сотрудника открывается только текст политики', async () => {
+    mockScreen(true);
+    getConsentGate.mockResolvedValue({ ...revision, policy });
+    const wrapper = mount(ApplicationDataNotice, { props: { ...props, loadCurrent: true } });
+    try {
+      await flushPromises();
+      await wrapper.get('.document-trigger').trigger('click');
+      await flushPromises();
+      expect(document.body.textContent).toContain('Правила обработки');
+      expect(document.body.textContent).not.toContain('Актуальный текст');
+    } finally {
+      wrapper.unmount();
+    }
   });
 
   it('на телефоне Escape закрывает документ, сохраняя форму дополнения', async () => {

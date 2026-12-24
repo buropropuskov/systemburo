@@ -9,6 +9,11 @@ vi.mock('@/api/client', () => ({
 
 import EmployeeEditModal from '../EmployeeEditModal.vue';
 
+// Загрузка документа независима от запросов сохранения карточки.
+vi.mock('@/api/pdConsent', () => ({
+  getConsentGate: async () => ({ policy: { version: 1, publication_id: 1, text: '<p>Политика</p>', hash: 'a'.repeat(64) } }),
+}));
+
 const CITIZENSHIPS = [{ id: 1, name: 'Россия', patent_required: false }];
 
 const OWNERSHIP_INFO = {

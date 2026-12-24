@@ -7,6 +7,8 @@ vi.mock('@/api/pdConsent', () => ({
 }));
 
 import { getConsentGate, acceptConsent } from '@/api/pdConsent';
+vi.mock('@/api/acknowledgePolicy', () => ({ acknowledgePolicy: vi.fn() }));
+import { acknowledgePolicy } from '@/api/acknowledgePolicy';
 import { usePDConsentStore } from '../pdConsent';
 
 const GATE_REQUIRED = {
@@ -22,6 +24,39 @@ describe('stores/pdConsent (#1567)', () => {
     setActivePinia(createPinia());
     getConsentGate.mockReset();
     acceptConsent.mockReset();
+    acknowledgePolicy.mockReset();
+  });
+
+  it('обновление политики при действующем согласии требует только ознакомления', async () => {
+    const policy = { publication_id: 4, version: 1, hash: 'policy', text: 'Политика' };
+    const state = { ...GATE_REQUIRED, publication_id: 3, policy, policy_acknowledged: false };
+    getConsentGate.mockResolvedValue(state);
+    acknowledgePolicy.mockResolvedValue({ ...state, policy_acknowledged: true, required: false });
+    const store = usePDConsentStore();
+    await store.refresh();
+    expect(store.pendingPolicy).toEqual(policy);
+    expect(store.html).toBe(state.text);
+    await store.accept();
+    expect(acknowledgePolicy).toHaveBeenCalledWith({ publication_id: 4, version: 1, hash: 'policy' });
+    expect(acceptConsent).not.toHaveBeenCalled();
+    expect(store.required).toBe(false);
+    expect(store.pendingPolicy).toBeNull();
+  });
+
+  it('при конфликте редакции показывает новую политику без автоматического согласия', async () => {
+    const policy = { publication_id: 8, version: 4, hash: 'first', text: 'Политика' };
+    getConsentGate.mockResolvedValueOnce({ ...GATE_REQUIRED, policy })
+      .mockResolvedValueOnce({ ...GATE_REQUIRED, policy: { ...policy, publication_id: 9, version: 5, hash: 'second' } });
+    acknowledgePolicy.mockRejectedValueOnce(Object.assign(new Error('Документ изменился'), { status: 409 }));
+    const store = usePDConsentStore();
+    await store.refresh();
+    await expect(store.accept()).rejects.toThrow('Документ изменился');
+    expect(store.pendingPolicy.publication_id).toBe(9);
+    expect(store.required).toBe(true);
+    expect(acceptConsent).not.toHaveBeenCalled();
+    store.reset();
+    expect(store.pendingPolicy).toBeNull();
+    expect(store.publicationId).toBeNull();
   });
 
   it('refresh раскладывает состояние гейта и поднимает resolved', async () => {

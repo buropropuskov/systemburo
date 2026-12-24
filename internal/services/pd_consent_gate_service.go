@@ -45,6 +45,8 @@ const consentReadAttempts = 3
 
 // PDConsentRequirement -- требование системы: что и какой редакции нужно принять.
 type PDConsentRequirement struct {
+	PublicationID *int
+	Policy        *models.PublishedDocument
 	// Enabled -- запрос согласия реально работает: тумблер включён И текст задан.
 	// Пустой текст при включённом тумблере это ошибка настройки, и гейт обязан
 	// пропускать (иначе система закрыта, а показать нечего).
@@ -113,6 +115,7 @@ func (s *PDConsentGateService) Requirement(ctx context.Context) (PDConsentRequir
 func consentRequirement(settings *models.PDConsentSettings) PDConsentRequirement {
 	sum := sha256.Sum256([]byte(settings.Text))
 	return PDConsentRequirement{
+		Policy: settings.Policy, PublicationID: settings.PublicationID,
 		Enabled:   settings.Required && hasVisibleText(settings.Text),
 		Requested: settings.Required,
 		Version:   settings.Version,

@@ -16,7 +16,7 @@
               tabindex="-1"
               class="pdc-modal__title"
             >
-              Согласие на обработку персональных данных
+              {{ policy ? 'Политика обработки персональных данных' : 'Согласие на обработку персональных данных' }}
             </h2>
             <p
               v-if="version"
@@ -36,7 +36,7 @@
               class="pdc-modal__doc"
               tabindex="0"
               role="document"
-              aria-label="Текст согласия на обработку персональных данных"
+              :aria-label="policy ? 'Текст политики обработки персональных данных' : 'Текст согласия на обработку персональных данных'"
               @scroll="updateProgress"
             >
               <!-- Только sanitizeHtml: в system_settings текст лежит сырым. -->
@@ -49,7 +49,7 @@
                 v-else
                 class="pdc-doc__missing"
               >
-                Текст согласия недоступен. Обновите страницу, а если сообщение осталось - обратитесь
+                {{ policy ? 'Текст политики' : 'Текст согласия' }} недоступен. Обновите страницу, а если сообщение осталось — обратитесь
                 к администратору системы.
               </p>
               <div
@@ -73,7 +73,11 @@
                 Данные нужны для подачи и согласования заявок, отображения
                 участников и учёта доступа.
               </p>
-              <p class="pdc-aside__note">
+              <p v-if="policy" class="pdc-aside__note">
+                Кнопка «Ознакомился» подтверждает только прочтение политики.
+                Если потребуется ваше согласие, оно будет запрошено отдельно.
+              </p>
+              <p v-else class="pdc-aside__note">
                 Отозвать согласие можно в личном кабинете или через бюро пропусков.
                 После отзыва работа в системе доступна только после нового согласия.
               </p>
@@ -102,6 +106,7 @@
             </p>
 
             <label
+              v-if="!policy"
               class="pdc-agree"
               :class="{ 'pdc-agree--locked': !canAgree }"
             >
@@ -123,7 +128,7 @@
                 data-testid="pdc-accept"
                 @click="submit"
               >
-                {{ store.needsReload ? 'Обновить документ' : busy ? 'Подтверждаем...' : 'Подтверждаю согласие' }}
+                {{ actionLabel }}
               </button>
               <button
                 v-if="hasDocument"
@@ -155,7 +160,7 @@
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import { usePDConsentStore } from '@/stores/pdConsent';
 import { useDeletionsStore } from '@/stores/deletions';
-import { sanitizeHtml } from '@/utils/sanitize';
+import { sanitizeHtml, stripHtml } from '@/utils/sanitize';
 import { downloadDataProcessingDoc } from '@/api/dataProcessing';
 import { setBodyScrollLock, releaseBodyScrollLock } from '@/utils/bodyScrollLock';
 import { formatMomentDate } from '@/utils/datetime';
@@ -200,31 +205,39 @@ let ro = null;
 // живут стопкой, и каждое снимает блокировку только за себя.
 const lockOwner = {};
 
-const version = computed(() => store.version);
+const policy = computed(() => store.pendingPolicy);
+const version = computed(() => policy.value ? policy.value.version : store.version);
 /**
  * Подпись редакции. Номер сам по себе человеку ничего не говорит - дата говорит,
  * с какого числа действует то, что ему показывают. Без даты (настройки заведены
  * до появления поля) остаётся один номер.
  */
 const versionLabel = computed(() => {
-  const at = store.versionAt ? new Date(store.versionAt) : null;
-  if (!at || Number.isNaN(at.getTime())) return `Редакция № ${store.version}`;
-  return `Редакция № ${store.version} от ${formatMomentDate(at)}`;
+  const date = policy.value ? policy.value.version_at : store.versionAt;
+  const at = date ? new Date(date) : null;
+  if (!at || Number.isNaN(at.getTime())) return `Редакция № ${version.value}`;
+  return `Редакция № ${version.value} от ${formatMomentDate(at)}`;
 });
-const hasText = computed(() => Boolean(store.html));
-const hasDocument = computed(() => Boolean(store.docMeta?.stored_name));
+const hasDocument = computed(() => !policy.value && Boolean(store.docMeta?.stored_name));
 // В system_settings HTML лежит сырым - это единственная точка его рендера, и она
 // обязана быть санитизированной, иначе редактор текста превращается в stored XSS
 // на каждого пользователя при каждом входе.
-const safeHtml = computed(() => sanitizeHtml(store.html));
+const safeHtml = computed(() => sanitizeHtml(policy.value ? policy.value.text || '' : store.html));
+const hasText = computed(() => Boolean(stripHtml(safeHtml.value).trim()));
 
 const progressPercent = computed(() => Math.round(progress.value * 100));
 const canAgree = computed(() => hasText.value && atEnd.value);
-const canAccept = computed(() => !busy.value && (store.needsReload || (canAgree.value && agreed.value)));
+const canAccept = computed(() => !busy.value && (store.needsReload || (canAgree.value && (Boolean(policy.value) || agreed.value))));
+const actionLabel = computed(() => {
+  if (store.needsReload) return 'Обновить документ';
+  if (busy.value) return 'Подтверждаем...';
+  return policy.value ? 'Ознакомился' : 'Подтверждаю согласие';
+});
 
 const hint = computed(() => {
-  if (!hasText.value) return 'Текст согласия не загружен';
+  if (!hasText.value) return policy.value ? 'Текст политики не загружен' : 'Текст согласия не загружен';
   if (!atEnd.value) return 'Прокрутите документ до конца';
+  if (policy.value) return 'Подтвердите ознакомление с политикой';
   if (!agreed.value) return 'Отметьте согласие с условиями';
   return 'Можно подтверждать';
 });
@@ -310,7 +323,7 @@ watch(
 // Смена редакции при открытом окне (текст подняли в другой вкладке) - читать
 // заново: прежний доскролл относился к другому документу.
 watch(
-  [() => store.version, () => store.hash],
+  [version, () => policy.value?.publication_id, () => policy.value?.hash, () => store.publicationId, () => store.hash],
   () => {
     if (!props.active) return;
     atEnd.value = false;
@@ -322,6 +335,7 @@ watch(
       if (columns.value) columns.value.scrollTop = 0;
       if (scroller.value) scroller.value.scrollTop = 0;
       observe();
+      title.value?.focus?.();
     });
   },
 );
@@ -334,12 +348,13 @@ onBeforeUnmount(() => {
 async function submit() {
   if (!canAccept.value) return;
   busy.value = true;
+  const readingPolicy = Boolean(policy.value);
   try {
     await store.accept();
   } catch (e) {
     useDeletionsStore().notify({
       type: 'error',
-      prefix: 'Не удалось подтвердить согласие: ',
+      prefix: readingPolicy ? 'Не удалось подтвердить ознакомление. ' : 'Не удалось подтвердить согласие: ',
       bold: e?.message || 'ошибка сети',
     });
   } finally {

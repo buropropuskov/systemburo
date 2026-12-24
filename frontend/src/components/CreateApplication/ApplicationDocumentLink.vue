@@ -61,19 +61,29 @@ const failed = ref(false);
 const expanded = ref(false);
 const documentRevision = computed(() => props.revision ?? current.value);
 const safeHtml = computed(() => formatDataProcessingHtml(documentRevision.value?.text || ''));
-const title = computed(() => documentRevision.value?.hash && stripHtml(safeHtml.value).trim()
-  ? `Обработка персональных данных · редакция № ${documentRevision.value.version}`
-  : '');
+const title = computed(() => {
+  const revision = documentRevision.value;
+  if (!revision?.hash || !stripHtml(safeHtml.value).trim()) return '';
+  const label = revision.publication_id ? 'Политика обработки персональных данных' : 'Обработка персональных данных';
+  return `${label} · редакция № ${revision.version}`;
+});
 const revisionURL = computed(() => {
   if (!title.value) return '';
-  const { version, hash } = documentRevision.value;
-  return `/data-processing#${new URLSearchParams({ revision: version, hash })}`;
+  const { version, hash, publication_id } = documentRevision.value;
+  const fragment = new URLSearchParams({ revision: version, hash });
+  if (publication_id) {
+    fragment.set('publication_id', publication_id);
+    return `/data-processing?document=policy#${fragment}`;
+  }
+  return `/data-processing#${fragment}`;
 });
 
 async function load() {
   failed.value = false;
   try {
-    current.value = await getConsentGate();
+    const gate = await getConsentGate();
+    current.value = gate?.policy ?? { version: gate?.version, hash: gate?.hash, text: gate?.text };
+    if (gate?.policy && !gate.policy.publication_id) current.value = null;
     failed.value = !title.value;
   } catch {
     failed.value = true;

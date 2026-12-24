@@ -122,25 +122,13 @@
       class="bim__consent"
       data-testid="bim-pd-consent"
     >
-      <label class="consent-option">
-        <input
-          v-model="pdConsent"
-          type="checkbox"
-          data-testid="bim-pd-consent-checkbox"
-        >
-        <span>
-          {{ consentSubjectsLabel }} уведомлены об <a
-            href="/data-processing"
-            target="_blank"
-            rel="noopener"
-            class="blue"
-            @click.stop
-          >обработке персональных данных</a><span
-            v-if="pdConsentRequired"
-            class="required"
-          >*</span>
-        </span>
-      </label>
+      <ApplicationDataNotice
+        v-model="pdConsent"
+        :label="consentNotice"
+        test-id="bim-pd-consent-checkbox"
+        :required="pdConsentRequired"
+        load-current
+      />
     </div>
 
     <!-- Строки, которые система поправила сама (раскладка в номере, омоглифы в ФИО,
@@ -407,6 +395,7 @@
 </template>
 
 <script>
+import ApplicationDataNotice from './ApplicationDataNotice.vue';
 import TargetTablesGrid from '@/components/CreateApplication/TargetTablesGrid.vue';
 import Badge from '@/components/ui/Badge.vue';
 import BaseDropdown from '@/components/ui/BaseDropdown.vue';
@@ -442,7 +431,7 @@ const VEHICLE_BY_FACT = 'По факту';
  */
 export default {
   name: 'BlankImportResult',
-  components: { TargetTablesGrid, Badge, BaseDropdown },
+  components: { ApplicationDataNotice, TargetTablesGrid, Badge, BaseDropdown },
   props: {
     attachmentType: {
       type: String,
@@ -508,15 +497,11 @@ export default {
     showPDConsent() {
       return this.fieldVisible('pd_consent');
     },
-    // У бланка машин поле по умолчанию выключено, но администратор может его включить -
-    // тогда подпись обязана говорить про владельцев машин, а не про работников.
-    consentSubjectsLabel() {
-      return this.isPeople ? 'Все работники списка' : 'Владельцы машин из списка';
+    consentNotice() {
+      const subjects = this.isPeople ? 'Все работники списка' : 'Владельцы машин из списка';
+      return `${subjects} уведомлены об обработке персональных данных`;
     },
-    // Обязательность выбора - ЗЕРКАЛО ручных форм (EmployeeForm.vue:491-492,
-    // VehicleForm.vue:573-574): "видимо И required", а не одно только "видимо".
-    // Видимое необязательное поле грид всё равно рисует (можно выбрать по желанию),
-    // но submit им не блокируется.
+    // Как и в ручных формах, только видимое обязательное поле блокирует отправку.
     targetTablesRequired() {
       return this.showTargetTables && this.fieldRequired('target_tables');
     },
@@ -1111,20 +1096,6 @@ export default {
    (EmployeeForm .consent-option): это подтверждение, а не поле данных. */
 .bim__consent {
   margin-top: 4px;
-}
-
-.bim__consent .consent-option {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  font-size: 11px;
-  line-height: 1.3;
-  cursor: pointer;
-}
-
-.bim__consent .consent-option input[type="checkbox"] {
-  margin-top: 2px;
-  flex-shrink: 0;
 }
 
 .bim__pending-hint {

@@ -37,13 +37,16 @@ async function load() {
   failed.value = false;
   document.value = null;
   try {
-    const current = await getConsentGate();
-    if (!current?.hash || !stripHtml(sanitizeHtml(current.text || '')).trim()) {
+    const gate = await getConsentGate();
+    const current = gate?.policy ?? { version: gate?.version, hash: gate?.hash, text: gate?.text };
+    if (!current.hash || (gate?.policy && !current.publication_id)
+      || !stripHtml(sanitizeHtml(current.text || '')).trim()) {
       failed.value = true;
       return;
     }
     document.value = current;
-    if (props.modelValue && (props.modelValue.version !== current.version || props.modelValue.hash !== current.hash)) {
+    if (props.modelValue && (props.modelValue.version !== current.version
+      || props.modelValue.hash !== current.hash || props.modelValue.publication_id !== current.publication_id)) {
       emit('update:modelValue', null);
     }
   } catch {
@@ -52,8 +55,9 @@ async function load() {
 }
 
 function confirm(checked) {
-  const { version, hash } = document.value;
-  emit('update:modelValue', checked ? { version, hash } : null);
+  const { version, hash, publication_id } = document.value;
+  const revision = publication_id ? { publication_id, version, hash } : { version, hash };
+  emit('update:modelValue', checked ? revision : null);
 }
 
 onMounted(load);

@@ -33,26 +33,16 @@
       >
         Уведомлён {{ formatDate(consentAt) }}
       </p>
-      <label
+      <ApplicationDataNotice
         v-else
-        class="consent-option"
-      >
-        <input
-          :checked="consent"
-          type="checkbox"
-          data-testid="employee-registry-pd-consent"
-          @change="$emit('update:consent', $event.target.checked)"
-        >
-        <span>
-          Работник уведомлён об <a
-            href="/data-processing"
-            target="_blank"
-            rel="noopener"
-            class="blue"
-            @click.stop
-          >обработке персональных данных</a><span class="required">*</span>
-        </span>
-      </label>
+        :model-value="consent"
+        label="Работник уведомлён об обработке персональных данных"
+        test-id="employee-registry-pd-consent"
+        required
+        load-current
+        :modal-z-index="1001"
+        @update:model-value="$emit('update:consent', $event)"
+      />
 
       <div class="pd-section__objection">
         <template v-if="localObjectedAt">
@@ -123,6 +113,7 @@
 </template>
 
 <script>
+import ApplicationDataNotice from './CreateApplication/ApplicationDataNotice.vue';
 import { setEmployeeObjection, clearEmployeeObjection } from '@/api/employees';
 import { useDeletionsStore } from '@/stores/deletions';
 
@@ -144,6 +135,7 @@ import { useDeletionsStore } from '@/stores/deletions';
  */
 export default {
     name: 'EmployeeObjectionControl',
+    components: { ApplicationDataNotice },
     props: {
         employeeId: { type: Number, default: null },
         objectedAt: { type: String, default: null },
@@ -276,21 +268,6 @@ export default {
     display: block;
     font-size: 13px;
     color: var(--text-muted);
-}
-
-.consent-option {
-    display: flex;
-    align-items: flex-start;
-    gap: 8px;
-    font-size: 11px;
-    line-height: 1.3;
-    cursor: pointer;
-    margin-top: 6px;
-}
-
-.consent-option input[type="checkbox"] {
-    margin-top: 2px;
-    flex-shrink: 0;
 }
 
 .pd-section__objection {

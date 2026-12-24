@@ -1,6 +1,9 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { setActivePinia, createPinia } from 'pinia';
 import { mount, flushPromises } from '@vue/test-utils';
+import { acknowledgePolicy } from '@/api/acknowledgePolicy';
+
+vi.mock('@/api/acknowledgePolicy', () => ({ acknowledgePolicy: vi.fn() }));
 
 vi.mock('@/api/pdConsent', () => ({
   getConsentGate: vi.fn(),
@@ -74,10 +77,47 @@ describe('PDConsentOverlay (#1567)', () => {
     ioDisconnects = 0;
     notify.mockReset();
     acceptConsent.mockReset();
+    acknowledgePolicy.mockReset();
     downloadDataProcessingDoc.mockReset().mockResolvedValue(undefined);
     resetBodyScrollLock();
     vi.stubGlobal('IntersectionObserver', IntersectionObserverStub);
     vi.stubGlobal('ResizeObserver', ResizeObserverStub);
+  });
+
+  it('показывает политику отдельно и заново требует прочтения согласия с тем же номером', async () => {
+    const store = primeStore({ document: { stored_name: 'consent.pdf' } });
+    store.publicationId = 11;
+    store.pendingPolicy = { version: 2, hash: store.hash, publication_id: 10, text: '<p>Текст политики</p>' };
+    acknowledgePolicy.mockResolvedValue({
+      required: true, policy_acknowledged: true, policy: store.pendingPolicy,
+      version: 2, hash: store.hash, publication_id: 11, text: store.html,
+    });
+    const wrapper = mountOverlay();
+    await flushPromises();
+    const button = wrapper.get('[data-testid="pdc-accept"]');
+    expect(button.text()).toBe('Ознакомился');
+    expect(button.attributes('disabled')).toBeDefined();
+    expect(wrapper.get('.pdc-doc').text()).toBe('Текст политики');
+    expect(wrapper.find('[data-testid="pdc-agree"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="pdc-download"]').exists()).toBe(false);
+    scrollToEnd();
+    await flushPromises();
+    await button.trigger('click');
+    await flushPromises();
+    expect(acknowledgePolicy).toHaveBeenCalledTimes(1);
+    expect(acceptConsent).not.toHaveBeenCalled();
+    expect(wrapper.get('.pdc-doc').text()).toBe('Текст согласия');
+    const agree = wrapper.get('[data-testid="pdc-agree"]');
+    expect(agree.attributes('disabled')).toBeDefined();
+    expect(button.attributes('disabled')).toBeDefined();
+    scrollToEnd();
+    await flushPromises();
+    await agree.setValue(true);
+    acceptConsent.mockResolvedValue({ required: false });
+    await button.trigger('click');
+    await flushPromises();
+    expect(acceptConsent).toHaveBeenCalledWith({ version: 2, hash: 'a'.repeat(64), publication_id: 11 });
+    expect(store.required).toBe(false);
   });
 
   afterEach(() => {

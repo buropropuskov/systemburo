@@ -17,17 +17,39 @@ type ApplicationConfirmationInput struct {
 	DocumentRevision models.PDConsentRevision `json:"document_revision,omitzero"`
 }
 
+// Submissions and supplements use the policy, independently of personal consent.
+// Installations without a published policy still use the legacy document.
+func applicationConfirmationDocument(settings *models.PDConsentSettings) models.ApplicationConfirmationDocument {
+	if p := settings.Policy; p != nil {
+		return models.ApplicationConfirmationDocument{
+			PublicationID: &p.ID, Version: p.Version, Hash: p.Hash, Text: p.Text,
+		}
+	}
+	legacy := consentRequirement(settings)
+	return models.ApplicationConfirmationDocument{Version: legacy.Version, Hash: legacy.Hash, Text: legacy.Text}
+}
+
+func matchesApplicationRevision(current models.ApplicationConfirmationDocument, shown models.PDConsentRevision) bool {
+	if !hasVisibleText(current.Text) || shown.Version != current.Version || shown.Hash != current.Hash {
+		return false
+	}
+	if current.PublicationID == nil {
+		return shown.PublicationID == nil
+	}
+	return shown.PublicationID != nil && *shown.PublicationID == *current.PublicationID
+}
+
 // CurrentApplicationConfirmationRevision reads the revision for synthetic submissions.
 func CurrentApplicationConfirmationRevision(ctx context.Context, db *gorm.DB) (models.PDConsentRevision, error) {
 	settings, err := readConsentSettings(db.WithContext(ctx))
 	if err != nil {
 		return models.PDConsentRevision{}, err
 	}
-	current := consentRequirement(settings)
+	current := applicationConfirmationDocument(settings)
 	if !hasVisibleText(current.Text) {
 		return models.PDConsentRevision{}, errors.New("документ обработки данных не настроен")
 	}
-	return models.PDConsentRevision{Version: current.Version, Hash: current.Hash}, nil
+	return models.PDConsentRevision{PublicationID: current.PublicationID, Version: current.Version, Hash: current.Hash}, nil
 }
 
 func loadApplicationConfirmationDocument(tx *gorm.DB, approved bool, shown models.PDConsentRevision) (models.ApplicationConfirmationDocument, error) {
@@ -41,11 +63,11 @@ func loadApplicationConfirmationDocument(tx *gorm.DB, approved bool, shown model
 	if err != nil {
 		return models.ApplicationConfirmationDocument{}, err
 	}
-	current := consentRequirement(settings)
-	if !hasVisibleText(current.Text) || shown.Version != current.Version || shown.Hash != current.Hash {
+	current := applicationConfirmationDocument(settings)
+	if !matchesApplicationRevision(current, shown) {
 		return models.ApplicationConfirmationDocument{}, apperr.Conflict("Подтвердите актуальную редакцию документа").WithHeader("X-Document-Revision-Changed", "true")
 	}
-	return models.ApplicationConfirmationDocument{Version: current.Version, Hash: current.Hash, Text: current.Text}, nil
+	return current, nil
 }
 
 func saveApplicationConfirmation(tx *gorm.DB, document models.ApplicationConfirmationDocument, applicationID int, supplementID *int, actorID int, at time.Time, rows []models.ApplicationConfirmedRow) error {
@@ -53,6 +75,7 @@ func saveApplicationConfirmation(tx *gorm.DB, document models.ApplicationConfirm
 		return err
 	}
 	return tx.Create(&models.ApplicationConfirmation{
+		PublicationID:   document.PublicationID,
 		ApplicationID:   applicationID,
 		SupplementID:    supplementID,
 		ActorUserID:     &actorID,

@@ -108,7 +108,8 @@ const props = defineProps({
 defineEmits(['close']);
 
 const consent = usePDConsentStore();
-const meta = ref(null);
+const legacyMeta = ref(null);
+const meta = computed(() => consent.publicationId ? null : legacyMeta.value);
 const blob = ref(null);
 const loading = ref(false);
 const error = ref(null);
@@ -136,14 +137,15 @@ async function load() {
   await consent.refresh();
   if (seq !== loadSeq) return;
   try {
+    if (consent.publicationId) return;
     const nextMeta = await getDataProcessingMeta();
     if (seq !== loadSeq) return;
-    meta.value = nextMeta;
+    legacyMeta.value = nextMeta;
     // Когда текст задан, файл не читаем вовсе - показывать будем текст, а блоб
     // весит мегабайты и грузился бы впустую.
     if (!hasText.value && isPdf.value) {
       const nextBlob = await fetchDataProcessingBlob();
-      if (seq !== loadSeq) return;
+      if (seq !== loadSeq || consent.publicationId) return;
       blob.value = nextBlob;
     }
     loaded.value = true;

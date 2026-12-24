@@ -751,6 +751,16 @@ func cleanupSQL() string {
 	cleanupOnce.Do(func() {
 		stmts := make([]string, 0, len(tables))
 		for _, table := range tables {
+			// Publication rows reject DELETE. Reset just this FK group in the
+			// test database, only after a test actually published a document.
+			if table == "legal_document_publications" {
+				stmts = append(stmts, `DO $$ BEGIN
+					IF EXISTS (SELECT 1 FROM legal_document_publications) THEN
+						TRUNCATE legal_document_publications, policy_acknowledgements, pd_consents, application_confirmations;
+					END IF;
+				END $$`)
+				continue
+			}
 			stmts = append(stmts, "DELETE FROM "+table)
 		}
 		cleanupStmt = strings.Join(stmts, "; ")

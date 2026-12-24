@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia';
 import { ref } from 'vue';
 import { getConsentGate, acceptConsent } from '@/api/pdConsent';
+import { acknowledgePolicy } from '@/api/acknowledgePolicy';
 
 /**
  * Стор гейта согласия на обработку персональных данных (#1567).
@@ -17,6 +18,9 @@ export const usePDConsentStore = defineStore('pdConsent', () => {
   const required = ref(false);
   const version = ref(0);
   const hash = ref('');
+  const publicationId = ref(null);
+  // Личный документ остаётся доступен независимо от текущего шага при входе.
+  const pendingPolicy = ref(null);
   const needsReload = ref(false);
   // Когда появилась действующая редакция: показывается человеку рядом с номером.
   const versionAt = ref('');
@@ -47,6 +51,8 @@ export const usePDConsentStore = defineStore('pdConsent', () => {
   function applyState(state) {
     needsReload.value = false;
     required.value = Boolean(state?.required);
+    pendingPolicy.value = required.value && state?.policy && !state.policy_acknowledged ? state.policy : null;
+    publicationId.value = state?.publication_id ?? null;
     version.value = Number(state?.version) || 0;
     hash.value = typeof state?.hash === 'string' ? state.hash : '';
     versionAt.value = typeof state?.version_at === 'string' ? state.version_at : '';
@@ -95,6 +101,8 @@ export const usePDConsentStore = defineStore('pdConsent', () => {
 
   function reloadShownDocument() {
     needsReload.value = true;
+    pendingPolicy.value = null;
+    publicationId.value = null;
     hash.value = '';
     html.value = '';
     docMeta.value = null;
@@ -102,7 +110,7 @@ export const usePDConsentStore = defineStore('pdConsent', () => {
   }
 
   /**
-   * Записывает согласие на текущую редакцию. Ошибку не глотает: показать её
+   * Подтверждает только текущий шаг. Ошибку не глотает: показать её
    * пользователю должен вызывающий компонент, иначе клик по кнопке выглядит
    * проигнорированным.
    * @returns {Promise<void>}
@@ -114,10 +122,14 @@ export const usePDConsentStore = defineStore('pdConsent', () => {
     }
     const startedAt = generation;
     const sessionAtStart = sessionGeneration;
-    const shown = { version: version.value, hash: hash.value };
+    const policy = pendingPolicy.value;
+    const shown = policy
+      ? { version: policy.version, hash: policy.hash, publication_id: policy.publication_id }
+      : { version: version.value, hash: hash.value };
+    if (!policy && publicationId.value != null) shown.publication_id = publicationId.value;
     let state;
     try {
-      state = await acceptConsent(shown);
+      state = policy ? await acknowledgePolicy(shown) : await acceptConsent(shown);
     } catch (error) {
       if (sessionAtStart !== sessionGeneration) return;
       if (error.status === 409) {
@@ -129,7 +141,9 @@ export const usePDConsentStore = defineStore('pdConsent', () => {
       throw error;
     }
     if (sessionAtStart !== sessionGeneration) return;
-    if (startedAt !== generation || shown.version !== version.value || shown.hash !== hash.value) {
+    if (startedAt !== generation || policy !== pendingPolicy.value ||
+        (!policy && (shown.version !== version.value || shown.hash !== hash.value ||
+         (shown.publication_id ?? null) !== publicationId.value))) {
       // Фоновый GET мог прочитать БД до commit подтверждения либо уже после отзыва.
       // Перечитываем один раз после успеха POST. При сетевой ошибке кнопка повторит только GET.
       if (await reloadShownDocument() === false) throw new Error('Не удалось обновить состояние согласия.');
@@ -164,6 +178,8 @@ export const usePDConsentStore = defineStore('pdConsent', () => {
     resolved.value = false;
     required.value = false;
     version.value = 0;
+    publicationId.value = null;
+    pendingPolicy.value = null;
     hash.value = '';
     needsReload.value = false;
     versionAt.value = '';
@@ -174,6 +190,8 @@ export const usePDConsentStore = defineStore('pdConsent', () => {
   return {
     resolved,
     required,
+    pendingPolicy,
+    publicationId,
     version,
     hash,
     needsReload,

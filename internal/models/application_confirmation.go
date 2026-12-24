@@ -4,9 +4,10 @@ import "time"
 
 // ApplicationConfirmationDocument retains the exact text associated with a confirmation.
 type ApplicationConfirmationDocument struct {
-	Version int    `gorm:"primaryKey;autoIncrement:false"`
-	Hash    string `gorm:"primaryKey;size:64"`
-	Text    string `gorm:"type:text;not null"`
+	PublicationID *int   `gorm:"-" json:"-"`
+	Version       int    `gorm:"primaryKey;autoIncrement:false"`
+	Hash          string `gorm:"primaryKey;size:64"`
+	Text          string `gorm:"type:text;not null"`
 }
 
 type ApplicationConfirmedRow struct {

@@ -5,6 +5,7 @@ vi.mock('@/api/client', () => ({
 }))
 import { apiRequest } from '@/api/client'
 import { getConsentGate, acceptConsent } from '../pdConsent'
+import { acknowledgePolicy } from '../acknowledgePolicy'
 
 function okJson(payload) {
   return { ok: true, status: 200, json: vi.fn().mockResolvedValue(payload) }
@@ -52,6 +53,23 @@ describe('api/pdConsent - гейт согласия (#1567)', () => {
   })
 
   describe('acceptConsent', () => {
+    it('различает ознакомление и согласие с одинаковой редакцией и текстом', async () => {
+      apiRequest.mockResolvedValue(okJson({ required: true, policy_acknowledged: true }))
+      const revision = { version: 3, hash: 'a'.repeat(64), publication_id: 10 }
+      await acknowledgePolicy(revision)
+      await acceptConsent({ ...revision, publication_id: 11 })
+      const [ack, grant] = apiRequest.mock.calls
+      expect(ack[0]).toBe('/consents/accept')
+      expect(ack[1].method).toBe('POST')
+      expect(JSON.parse(ack[1].body)).toEqual({ ...revision, action: 'acknowledge_policy' })
+      expect(JSON.parse(grant[1].body)).toEqual({ ...revision, publication_id: 11 })
+    })
+
+    it('ответ без состояния после ознакомления не открывает доступ', async () => {
+      apiRequest.mockResolvedValue(okJson({}))
+      await expect(acknowledgePolicy({ version: 1, hash: 'h', publication_id: 1 })).rejects.toThrow('состояние')
+    })
+
     it('POST /consents/accept передаёт версию и хеш показанного текста', async () => {
       apiRequest.mockResolvedValue(okJson({ required: false, version: 3, text: '<p>x</p>' }))
 

@@ -3,10 +3,45 @@
           <h3 class="section-title">
             Обработка данных
           </h3>
+          <FilterTabs
+            v-model="documentTab"
+            class="pdc-tabs"
+            testid-prefix="pdc-document-"
+            :tabs="documentTabs"
+          />
+          <p v-if="pdcLoading" class="form-hint">Загрузка...</p>
+          <div v-else-if="!pdcLoaded" class="pdc-actions">
+            Не удалось загрузить документы.
+            <button type="button" class="btn btn--ghost" @click="fetchPdConsentSettings">Повторить</button>
+          </div>
+          <template v-else-if="documentTab === 'policy' || policy">
+            <div class="pdc-heading">
+              <h4 class="subsection-title">
+                {{ documentTab === 'policy' ? 'Политика обработки персональных данных' : 'Личное согласие' }}
+              </h4>
+              <label class="btn btn--ghost" :class="{ 'btn--disabled': pdcBusy }">
+                {{ pdcExtracting || policyExtracting ? 'Чтение…' : 'Из файла' }}
+                <input
+                  type="file"
+                  accept=".docx,.pdf,.xlsx"
+                  hidden
+                  data-testid="pdc-import-text"
+                  :disabled="pdcBusy"
+                  @change="importLocalText"
+                >
+              </label>
+            </div>
+            <p class="dp-desc">
+              {{ documentTab === 'policy'
+                ? 'Ссылку на политику увидят при заполнении заявки. В Excel попадёт номер редакции на момент подачи.'
+                : 'Этот текст пользователь подтверждает от своего имени при входе.' }}
+              Из PDF, DOCX или XLSX переносится только текст. Проверьте его перед публикацией.
+            </p>
+          </template>
+          <template v-else>
           <p class="dp-desc">
-            Документ открывается по ссылке «согласие» при подаче заявки и доступен по адресу
-            <code>/data-processing</code>. PDF показывается прямо на странице, DOC, DOCX и XLSX —
-            только для скачивания.
+            До публикации политики этот документ используется и при подаче заявки.
+            PDF можно прочитать на странице, DOC, DOCX и XLSX доступны для скачивания.
           </p>
 
           <p
@@ -92,14 +127,30 @@
             поэтому результат нужно вычитать.
           </p>
 
-          <p
-            v-if="pdcLoading"
-            class="form-hint"
-          >
-            Загрузка...
-          </p>
-
-          <template v-else>
+          </template>
+          <template v-if="pdcLoaded && documentTab === 'policy'">
+            <TextConstructor
+              v-model="policyText"
+              class="pdc-editor"
+              data-testid="policy-editor"
+              :disabled="pdcBusy"
+              :rows="12"
+              placeholder="Текст политики обработки персональных данных"
+            />
+            <div class="pdc-actions">
+              <button
+                type="button"
+                class="btn btn--primary"
+                data-testid="policy-publish"
+                :disabled="!canPublishPolicy"
+                @click="publishCurrentPolicy"
+              >
+                {{ policySaving ? 'Публикация…' : 'Опубликовать' }}
+              </button>
+              <span class="form-hint" data-testid="policy-status">{{ policyStatus }}</span>
+            </div>
+          </template>
+          <template v-else-if="pdcLoaded">
             <div
               v-if="pdcRequired && !pdcHasText"
               class="pdc-warning"
@@ -120,7 +171,7 @@
             <TextConstructor
               v-model="pdcText"
               class="pdc-editor"
-              :disabled="pdcExtracting"
+              :disabled="pdcBusy"
               :rows="12"
               placeholder="Текст согласия на обработку персональных данных"
             />
@@ -128,17 +179,17 @@
             <div class="pdc-actions">
               <button
                 class="btn btn--primary"
-                :disabled="pdcBusy"
+                :disabled="pdcBusy || Boolean(policy && (!pdcTextChanged || !pdcHasText))"
                 data-testid="pdc-save"
                 @click="savePdcText"
               >
-                {{ pdcSaving ? 'Сохранение...' : 'Сохранить текст' }}
+                {{ pdcSaving ? 'Сохранение...' : policy ? 'Опубликовать' : 'Сохранить текст' }}
               </button>
               <span
                 v-if="pdcTextChanged"
                 class="form-hint"
                 data-testid="pdc-text-changed"
-              >Текст изменён: при сохранении спросим, требовать ли согласие заново.</span>
+              >{{ consentChangeHint }}</span>
               <span
                 v-else
                 class="form-hint"
@@ -178,7 +229,7 @@
                 {{ pdcRequiringAgain ? 'Обновление...' : 'Требовать согласие заново' }}
               </button>
               <span class="form-hint">
-                Поднимает редакцию: все, кто согласился с прежней, подтвердят снова.
+                Создаёт новую редакцию текущего текста. Подтверждение потребуется при включённом запросе согласия.
               </span>
             </div>
 
@@ -357,20 +408,21 @@ import {
 } from '@/api/dataProcessing';
 import {
   getPDConsentSettings,
+  getPDConsentCollection,
+  publishPolicy,
   savePDConsentText,
   setPDConsentRequired,
   requirePDConsentAgain,
-  getPDConsentCollection,
 } from '@/api/pdConsent';
 import { extractDocumentHtml } from '@/utils/documentTextExtract';
 import { stripHtml } from '@/utils/sanitize';
-import { formatLogin } from '@/utils/formatName';
 import { useDeletionsStore } from '@/stores/deletions';
 import { useUiStore } from '@/stores/ui';
 import TextConstructor from '@/components/text-constructor/TextConstructorLazy';
 import RefreshButton from '@/components/RefreshButton.vue';
 import BaseDropdown from '@/components/ui/BaseDropdown.vue';
-import { buildSearchVariants, matchesSearch } from '@/utils/searchVariants';
+import FilterTabs from '@/components/ui/FilterTabs.vue';
+import pdConsentCollectionMixin from './pdConsentCollectionMixin';
 import { formatMomentDate } from '@/utils/datetime';
 
 /**
@@ -382,10 +434,20 @@ import { formatMomentDate } from '@/utils/datetime';
  * людях. Соседство мешало и тем, и другим.
  */
 export default {
+  mixins: [pdConsentCollectionMixin],
   name: 'DataProcessingSettings',
-  components: { TextConstructor, RefreshButton, BaseDropdown },
+  components: { TextConstructor, RefreshButton, BaseDropdown, FilterTabs },
   data() {
     return {
+      documentTab: 'consent',
+      documentTabs: [
+        { key: 'consent', label: 'Личное согласие' },
+        { key: 'policy', label: 'Политика' },
+      ],
+      policy: null,
+      policyText: '',
+      policySaving: false,
+      policyExtracting: false,
       dpMeta: null,
       dpLoaded: false,
       dpLoading: false,
@@ -397,24 +459,13 @@ export default {
       pdcSavedText: '',
       pdcLoaded: false,
       pdcVersion: 1,
+      consentPublicationId: null,
       pdcRequired: false,
       pdcLoading: false,
       pdcSaving: false,
       pdcExtracting: false,
       pdcRequiringAgain: false,
       pdcTogglingRequired: false,
-      // Сводка сбора согласий: грузится вместе с разделом и после каждого действия,
-      // которое меняет состав согласившихся (подъём редакции).
-      pdcCollection: null,
-      pdcCollectionLoading: false,
-      pdcExporting: false,
-      // Поиск и фильтр по списку не подтвердивших. Сам список приходит урезанным
-      // (первые PendingListLimit), поэтому при первом же запросе догружаем полный:
-      // искать по видимой полусотне значит врать администратору «никого не нашлось».
-      pdcPendingQuery: '',
-      pdcPendingOrg: null,
-      pdcPendingFull: null,
-      pdcPendingFullLoading: false,
     };
   },
   computed: {
@@ -443,59 +494,29 @@ export default {
         : 'Выключено: согласие при входе не запрашивается.';
     },
 
-    pdcCollectionRatio() {
-      const c = this.pdcCollection;
-      if (!c || !c.total) return 1;
-      return Math.min(1, Math.max(0, c.accepted / c.total));
-    },
-
-    pdcCollectionPercent() {
-      return Math.round(this.pdcCollectionRatio * 100);
-    },
-
     pdcBusy() {
-      return this.pdcSaving || this.pdcExtracting || this.pdcRequiringAgain || this.pdcTogglingRequired;
+      return this.pdcSaving || this.dpBusy || this.pdcRequiringAgain || this.pdcTogglingRequired
+        || this.policySaving || this.policyExtracting;
     },
 
-    /** Список, по которому идут поиск и фильтр: полный, если он уже догружен. */
-    pdcPendingSource() {
-      return this.pdcPendingFull || this.pdcCollection?.pending_users || [];
+    consentChangeHint() {
+      if (!this.policy) return 'При сохранении можно запросить согласие заново.';
+      return this.pdcRequired
+        ? 'При следующем входе потребуется подтвердить новую редакцию.'
+        : 'Новая редакция вступит в силу после публикации. Запрос согласия выключен.';
     },
 
-    pdcPendingOrgOptions() {
-      const names = new Set();
-      for (const person of this.pdcPendingSource) {
-        if (person.organization) names.add(person.organization);
-      }
-      return [{ id: null, name: 'Все организации' }]
-        .concat([...names].sort((a, b) => a.localeCompare(b, 'ru')).map((name) => ({ id: name, name })));
+    policyStatus() {
+      if (!this.pdcHasText || this.pdcTextChanged) return 'Сначала сохраните текст личного согласия.';
+      if (!this.policy) return 'Пока не опубликована';
+      return this.policyText === this.policy.text
+        ? `Редакция ${this.policy.version}`
+        : `Действует редакция ${this.policy.version}. Изменения не опубликованы.`;
     },
 
-    pdcPendingRows() {
-      const variants = buildSearchVariants(this.pdcPendingQuery);
-      return this.pdcPendingSource.filter((person) => {
-        if (this.pdcPendingOrg && person.organization !== this.pdcPendingOrg) return false;
-        if (!this.pdcPendingQuery.trim()) return true;
-        return matchesSearch(
-          `${person.full_name || ''} ${person.username || ''} ${person.organization || ''}`,
-          variants,
-        );
-      });
-    },
-
-    /**
-     * Список на руках целиком. Пока это не так, поиск отвечает только за
-     * показанную часть, и молчать об этом нельзя: «никого не нашлось» тогда
-     * означает «не нашлось среди показанных», а выглядит как факт.
-     */
-    pdcPendingComplete() {
-      if (!this.pdcCollection) return true;
-      return !this.pdcCollection.truncated || Boolean(this.pdcPendingFull);
-    },
-
-    /** Поиск или фильтр сузили список - об этом стоит сказать числом. */
-    pdcPendingFiltered() {
-      return this.pdcPendingRows.length !== this.pdcPendingSource.length;
+    canPublishPolicy() {
+      return this.pdcLoaded && !this.pdcBusy && this.pdcHasText && !this.pdcTextChanged
+        && Boolean(stripHtml(this.policyText).trim()) && this.policyText !== this.policy?.text;
     },
 
     pdcHasText() {
@@ -512,198 +533,12 @@ export default {
       return (this.pdcText || '') !== (this.pdcSavedText || '');
     },
   },
-  watch: {
-    // Догрузка полного списка могла не удаться. Следующая же попытка поиска -
-    // самый естественный момент попробовать снова: именно она от полноты зависит.
-    pdcPendingQuery() {
-      if (!this.pdcPendingComplete) this.loadPdcPendingFull();
-    },
-    pdcPendingOrg() {
-      if (!this.pdcPendingComplete) this.loadPdcPendingFull();
-    },
-  },
   mounted() {
     this.fetchDataProcessingDoc();
     // Промис нужен переносу текста из документа: он не должен обогнать загрузку настроек.
     this.pdcReady = this.fetchPdConsentSettings();
   },
   methods: {
-    async fetchDataProcessingDoc() {
-      this.dpLoading = true;
-      try {
-        this.dpMeta = await getDataProcessingMeta();
-        this.dpLoaded = true;
-      } catch (error) {
-        console.error('Ошибка загрузки документа согласия:', error);
-        useDeletionsStore().notify({ prefix: 'Не удалось загрузить документ', type: 'error' });
-      } finally {
-        this.dpLoading = false;
-      }
-    },
-
-    async onDpFileChange(event) {
-      const file = event.target.files?.[0];
-      // Сбрасываем input, иначе повторный выбор того же файла не вызовет change.
-      event.target.value = '';
-      if (!file) return;
-      this.dpUploading = true;
-      let uploaded = null;
-      try {
-        this.dpMeta = await uploadDataProcessingDoc(file);
-        this.dpLoaded = true;
-        uploaded = this.dpMeta;
-        useDeletionsStore().notify({ prefix: 'Документ ', bold: this.dpMeta.file_name, suffix: ' загружен' });
-      } catch (error) {
-        useDeletionsStore().notify({ prefix: error?.message || 'Ошибка загрузки документа', type: 'error' });
-      } finally {
-        this.dpUploading = false;
-      }
-      if (uploaded) await this.importTextFromDocument(file, uploaded.ext);
-    },
-
-    /**
-     * Переносит текст только что загруженного документа в редактор. Читаем сам
-     * выбранный файл, а не скачиваем его обратно: он уже в руках и содержимое то же.
-     * @param {File} file
-     * @param {string} ext расширение, каким его сохранил сервер
-     */
-    async importTextFromDocument(file, ext) {
-      // Флаг поднимаем до вопроса о замене: он же гасит кнопки загрузки и
-      // редактор, пока перенос не закончится.
-      this.pdcExtracting = true;
-      try {
-        // Настройки согласия грузятся параллельно с разделом: их ответ перезаписал бы
-        // перенесённый текст, поэтому сперва дожидаемся его.
-        await this.pdcReady;
-        if (this.pdcHasText) {
-          const ok = await useUiStore().confirm({
-            title: 'Текст согласия',
-            message: 'Заменить текст согласия текстом из загруженного документа?'
-              + ' Нынешний текст будет потерян.',
-            confirmText: 'Заменить',
-            danger: false,
-          });
-          if (!ok) return;
-        }
-        const html = await extractDocumentHtml(file, ext);
-        if (!html) {
-          useDeletionsStore().notify({
-            prefix: ext === '.xlsx'
-              ? 'В книге не нашлось текста: все ячейки пусты.'
-              : 'В документе не нашлось текста. Возможно, это сканированные страницы.',
-            type: 'warning',
-          });
-          return;
-        }
-        this.pdcText = html;
-        useDeletionsStore().notify({
-          prefix: 'Текст перенесён из ',
-          bold: file.name,
-          suffix: '. Проверьте разметку и сохраните.',
-          type: 'info',
-        });
-      } catch (error) {
-        useDeletionsStore().notify({
-          prefix: error?.message || 'Не удалось перенести текст из документа',
-          type: 'warning',
-        });
-      } finally {
-        this.pdcExtracting = false;
-      }
-    },
-
-    async downloadDp() {
-      if (!this.dpMeta) return;
-      try {
-        await downloadDataProcessingDoc(this.dpMeta.file_name);
-      } catch (error) {
-        console.error('Ошибка скачивания документа согласия:', error);
-        useDeletionsStore().notify({ prefix: 'Не удалось скачать документ', type: 'error' });
-      }
-    },
-
-    async deleteDp() {
-      if (!this.dpMeta) return;
-      const ok = await useUiStore().confirm({
-        message: `Удалить документ «${this.dpMeta.file_name}»? Пользователи перестанут видеть его при подаче заявки.`,
-      });
-      if (!ok) return;
-      const name = this.dpMeta.file_name;
-      this.dpDeleting = true;
-      try {
-        await deleteDataProcessingDoc();
-        this.dpMeta = null;
-        useDeletionsStore().notify({ prefix: 'Документ ', bold: name, suffix: ' удалён' });
-      } catch (error) {
-        console.error('Ошибка удаления документа согласия:', error);
-        useDeletionsStore().notify({ prefix: 'Ошибка удаления документа', type: 'error' });
-      } finally {
-        this.dpDeleting = false;
-      }
-    },
-
-    applyPdConsentSettings(settings) {
-      this.pdcText = settings?.text || '';
-      this.pdcSavedText = this.pdcText;
-      this.pdcVersion = settings?.version || 1;
-      this.pdcRequired = Boolean(settings?.required);
-    },
-
-    async fetchPdConsentSettings() {
-      this.pdcLoading = true;
-      try {
-        this.applyPdConsentSettings(await getPDConsentSettings());
-        this.pdcLoaded = true;
-        this.fetchPdcCollection();
-      } catch (error) {
-        useDeletionsStore().notify({
-          prefix: error?.message || 'Не удалось загрузить текст согласия',
-          type: 'error',
-        });
-      } finally {
-        this.pdcLoading = false;
-      }
-    },
-
-    async fetchPdcCollection() {
-      this.pdcCollectionLoading = true;
-      try {
-        this.pdcCollection = await getPDConsentCollection();
-        this.pdcPendingFull = null;
-        if (this.pdcCollection?.truncated) this.loadPdcPendingFull();
-      } catch (error) {
-        console.error('Не удалось загрузить сводку по сбору согласий:', error);
-        this.pdcCollection = null;
-      } finally {
-        this.pdcCollectionLoading = false;
-      }
-    },
-
-    /**
-     * Догружает полный список не подтвердивших. Нужен поиску и фильтру: искать по
-     * показанной части значит отвечать «никого не нашлось» про человека, который в
-     * списке есть. Грузим один раз на обновление сводки.
-     */
-    async loadPdcPendingFull() {
-      if (this.pdcPendingFullLoading || this.pdcPendingFull) return;
-      this.pdcPendingFullLoading = true;
-      try {
-        const full = await getPDConsentCollection({ full: true });
-        this.pdcPendingFull = full?.pending_users || null;
-      } catch (error) {
-        // Молчать нельзя: подпись под таблицей скажет, что список неполный, а
-        // следующая попытка поиска попробует догрузить его снова.
-        console.error('Не удалось загрузить полный список не подтвердивших:', error);
-      } finally {
-        this.pdcPendingFullLoading = false;
-      }
-    },
-
-    /** Логин с собачкой; прочерк, когда логина нет. */
-    loginLabel(username) {
-      return formatLogin(username) || '-';
-    },
-
     async exportPdcPending() {
       if (!this.pdcCollection?.pending_users?.length) return;
       this.pdcExporting = true;
@@ -754,12 +589,221 @@ export default {
       }
     },
 
+    async fetchDataProcessingDoc() {
+      this.dpLoading = true;
+      try {
+        this.dpMeta = await getDataProcessingMeta();
+        this.dpLoaded = true;
+      } catch (error) {
+        console.error('Ошибка загрузки документа согласия:', error);
+        useDeletionsStore().notify({ prefix: 'Не удалось загрузить документ', type: 'error' });
+      } finally {
+        this.dpLoading = false;
+      }
+    },
+
+    async onDpFileChange(event) {
+      const file = event.target.files?.[0];
+      // Сбрасываем input, иначе повторный выбор того же файла не вызовет change.
+      event.target.value = '';
+      if (!file) return;
+      this.dpUploading = true;
+      let uploaded = null;
+      try {
+        this.dpMeta = await uploadDataProcessingDoc(file);
+        this.dpLoaded = true;
+        uploaded = this.dpMeta;
+        useDeletionsStore().notify({ prefix: 'Документ ', bold: this.dpMeta.file_name, suffix: ' загружен' });
+      } catch (error) {
+        useDeletionsStore().notify({ prefix: error?.message || 'Ошибка загрузки документа', type: 'error' });
+      } finally {
+        this.dpUploading = false;
+      }
+      if (uploaded) await this.importTextFromDocument(file, uploaded.ext);
+    },
+
+    async importLocalText(event) {
+      const file = event.target.files?.[0];
+      event.target.value = '';
+      if (!file || this.pdcBusy) return;
+      if (file.size > 10 * 1024 * 1024) {
+        useDeletionsStore().notify({ prefix: 'Выберите файл не больше 10 МБ.', type: 'warning' });
+        return;
+      }
+      const ext = file.name.match(/\.(docx|pdf|xlsx)$/i)?.[0].toLowerCase();
+      if (!ext) {
+        useDeletionsStore().notify({ prefix: 'Выберите PDF, DOCX или XLSX.', type: 'warning' });
+        return;
+      }
+      await this.importTextFromDocument(file, ext, this.documentTab === 'policy');
+    },
+
+    /**
+     * Переносит текст выбранного документа в редактор. Читаем сам
+     * выбранный файл, а не скачиваем его обратно: он уже в руках и содержимое то же.
+     * @param {File} file
+     * @param {string} ext расширение, каким его сохранил сервер
+     */
+    async importTextFromDocument(file, ext, isPolicy = false) {
+      // Флаг поднимаем до вопроса о замене: он же гасит кнопки загрузки и
+      // редактор, пока перенос не закончится.
+      if (isPolicy) this.policyExtracting = true;
+      else this.pdcExtracting = true;
+      try {
+        // Настройки согласия грузятся параллельно с разделом: их ответ перезаписал бы
+        // перенесённый текст, поэтому сперва дожидаемся его.
+        await this.pdcReady;
+        if (isPolicy ? stripHtml(this.policyText).trim() : this.pdcHasText) {
+          const ok = await useUiStore().confirm({
+            title: isPolicy ? 'Текст политики' : 'Текст согласия',
+            message: 'Заменить текст в редакторе текстом из файла? Несохранённые изменения будут потеряны.',
+            confirmText: 'Заменить',
+            danger: false,
+          });
+          if (!ok) return;
+        }
+        const html = await extractDocumentHtml(file, ext);
+        if (!html) {
+          useDeletionsStore().notify({
+            prefix: ext === '.xlsx'
+              ? 'В книге не нашлось текста: все ячейки пусты.'
+              : 'В документе не нашлось текста. Возможно, это сканированные страницы.',
+            type: 'warning',
+          });
+          return;
+        }
+        if (isPolicy) this.policyText = html;
+        else this.pdcText = html;
+        useDeletionsStore().notify({
+          prefix: 'Текст перенесён из ',
+          bold: file.name,
+          suffix: isPolicy || this.policy ? '. Проверьте текст перед публикацией.' : '. Проверьте разметку и сохраните.',
+          type: 'info',
+        });
+      } catch (error) {
+        useDeletionsStore().notify({
+          prefix: error?.message || 'Не удалось перенести текст из документа',
+          type: 'warning',
+        });
+      } finally {
+        if (isPolicy) this.policyExtracting = false;
+        else this.pdcExtracting = false;
+      }
+    },
+
+    async downloadDp() {
+      if (!this.dpMeta) return;
+      try {
+        await downloadDataProcessingDoc(this.dpMeta.file_name);
+      } catch (error) {
+        console.error('Ошибка скачивания документа согласия:', error);
+        useDeletionsStore().notify({ prefix: 'Не удалось скачать документ', type: 'error' });
+      }
+    },
+
+    async deleteDp() {
+      if (!this.dpMeta) return;
+      const ok = await useUiStore().confirm({
+        message: `Удалить документ «${this.dpMeta.file_name}»? Пользователи перестанут видеть его при подаче заявки.`,
+      });
+      if (!ok) return;
+      const name = this.dpMeta.file_name;
+      this.dpDeleting = true;
+      try {
+        await deleteDataProcessingDoc();
+        this.dpMeta = null;
+        useDeletionsStore().notify({ prefix: 'Документ ', bold: name, suffix: ' удалён' });
+      } catch (error) {
+        console.error('Ошибка удаления документа согласия:', error);
+        useDeletionsStore().notify({ prefix: 'Ошибка удаления документа', type: 'error' });
+      } finally {
+        this.dpDeleting = false;
+      }
+    },
+
+    applyPdConsentSettings(settings, { replacePolicy = false, keepConsentDraft = false } = {}) {
+      const editing = keepConsentDraft && this.pdcTextChanged;
+      this.pdcSavedText = settings?.text || '';
+      if (!editing) {
+        this.pdcText = this.pdcSavedText;
+        this.consentPublicationId = settings?.publication_id ?? null;
+      }
+      this.pdcVersion = settings?.version || 1;
+      this.pdcRequired = Boolean(settings?.required);
+      // Текст правки и ID открытой редакции должны оставаться парой, даже когда
+      // сохранение согласия вернуло более свежую политику из другой вкладки.
+      if (replacePolicy || this.policyText === (this.policy?.text || '')) {
+        this.policy = settings?.policy || null;
+        this.policyText = this.policy?.text || '';
+      }
+    },
+
+    async publishCurrentPolicy() {
+      if (!this.canPublishPolicy) return;
+      const first = !this.policy;
+      const message = first
+        ? 'Заявки и дополнения будут ссылаться на политику. Текущий текст личного согласия получит отдельную редакцию.'
+          + (this.pdcRequired ? ' При следующем входе пользователям придётся подтвердить согласие заново.' : '')
+        : 'Новые заявки и дополнения будут ссылаться на эту редакцию. Прежние подтверждения сохранятся.';
+      const ok = await useUiStore().confirm({
+        title: 'Опубликовать политику?',
+        message,
+        confirmText: 'Опубликовать',
+        cancelText: 'Отмена',
+        danger: false,
+      });
+      if (!ok || !this.canPublishPolicy) return;
+      this.policySaving = true;
+      try {
+        const settings = await publishPolicy(this.policyText, this.policy?.publication_id ?? 0);
+        if (!settings?.policy) throw new Error('Не удалось подтвердить публикацию политики');
+        this.applyPdConsentSettings(settings, { replacePolicy: true });
+        if (first) this.fetchPdcCollection();
+        useDeletionsStore().notify({ prefix: `Опубликована редакция ${this.policy.version} политики` });
+      } catch (error) {
+        useDeletionsStore().notify({
+          prefix: error?.status === 409
+            ? 'Политика уже изменилась. Скопируйте свои правки и обновите страницу.'
+            : error?.message || 'Не удалось опубликовать политику',
+          type: 'error',
+        });
+      } finally {
+        this.policySaving = false;
+      }
+    },
+
+    async fetchPdConsentSettings() {
+      this.pdcLoading = true;
+      try {
+        this.applyPdConsentSettings(await getPDConsentSettings(), { replacePolicy: true });
+        this.pdcLoaded = true;
+        this.fetchPdcCollection();
+      } catch (error) {
+        useDeletionsStore().notify({
+          prefix: error?.message || 'Не удалось загрузить текст согласия',
+          type: 'error',
+        });
+      } finally {
+        this.pdcLoading = false;
+      }
+    },
+
     async savePdcText() {
-      // Изменённый текст - это новая редакция согласия, и подтверждать её надо
-      // заново. Решение за администратором: правка опечатки не стоит того, чтобы
-      // поднимать окно у всех, а правка по существу стоит.
+      // Сохранение без новой редакции доступно только до первой публикации политики.
+      if (this.pdcBusy) return;
       let requireAgain = false;
-      if (this.pdcTextChanged) {
+      if (this.policy) {
+        if (!this.pdcTextChanged || !this.pdcHasText) return;
+        const ok = await useUiStore().confirm({
+          title: 'Опубликовать личное согласие?',
+          message: this.consentChangeHint,
+          confirmText: 'Опубликовать',
+          cancelText: 'Отмена',
+          danger: false,
+        });
+        if (!ok) return;
+        requireAgain = true;
+      } else if (this.pdcTextChanged) {
         const answer = await useUiStore().confirm({
           title: 'Текст изменён',
           message: this.pdcRequired
@@ -775,11 +819,14 @@ export default {
       }
       this.pdcSaving = true;
       try {
-        this.applyPdConsentSettings(await savePDConsentText(this.pdcText, requireAgain));
+        const settings = this.consentPublicationId
+          ? await savePDConsentText(this.pdcText, requireAgain, this.consentPublicationId)
+          : await savePDConsentText(this.pdcText, requireAgain);
+        this.applyPdConsentSettings(settings);
         this.pdcLoaded = true;
         useDeletionsStore().notify({
           prefix: requireAgain
-            ? `Текст сохранён, редакция ${this.pdcVersion}: согласие запросим заново`
+            ? `Сохранена редакция ${this.pdcVersion} личного согласия`
             : 'Текст согласия сохранён',
         });
         if (requireAgain) this.fetchPdcCollection();
@@ -807,7 +854,7 @@ export default {
       }
       this.pdcTogglingRequired = true;
       try {
-        this.applyPdConsentSettings(await setPDConsentRequired(next));
+        this.applyPdConsentSettings(await setPDConsentRequired(next), { keepConsentDraft: true });
         useDeletionsStore().notify({
           prefix: next ? 'Согласие запрашивается при входе' : 'Запрос согласия выключен',
         });
@@ -832,7 +879,7 @@ export default {
       if (!ok) return;
       this.pdcRequiringAgain = true;
       try {
-        this.applyPdConsentSettings(await requirePDConsentAgain());
+        this.applyPdConsentSettings(await requirePDConsentAgain(), { keepConsentDraft: true });
         // Состав согласившихся только что обнулился - сводка обязана это показать.
         this.fetchPdcCollection();
         useDeletionsStore().notify({ prefix: `Редакция согласия поднята до ${this.pdcVersion}` });
@@ -1197,6 +1244,28 @@ export default {
 }
 
 /* Текст согласия при первом входе */
+.pdc-tabs {
+  margin-bottom: 20px;
+}
+
+.pdc-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.pdc-heading .subsection-title {
+  margin: 0;
+}
+
+.pdc-heading .btn,
+.pdc-actions .btn {
+  flex: none;
+  white-space: nowrap;
+}
+
 .pdc-title {
   margin-top: 28px;
   padding-top: 20px;
@@ -1229,161 +1298,5 @@ export default {
 .pdc-editor {
   margin-bottom: 4px;
 }
-
-.pdc-collection {
-  margin-top: 20px;
-  padding: 16px 18px;
-  border: 1px solid var(--color-border, var(--border));
-  border-radius: var(--radius-md, 15px);
-  background: var(--surface);
-}
-
-.pdc-collection__head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-  margin-bottom: 12px;
-}
-
-.pdc-collection__title {
-  margin: 0;
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--color-text, var(--text));
-}
-
-/* Дорожка приглушена намеренно: на акцентном оттенке пустая полоса читалась как
-   заполненная, и «0 из 18» выглядело как «собрано всё» (замер на стенде). */
-.pdc-collection__bar {
-  height: 6px;
-  border-radius: 999px;
-  overflow: hidden;
-  background: color-mix(in srgb, var(--color-text, var(--text)) 12%, transparent);
-}
-
-.pdc-collection__fill {
-  height: 100%;
-  background: var(--accent);
-  transform: scaleX(0);
-  transform-origin: left center;
-  transition: transform 0.2s ease-out;
-}
-
-.pdc-collection__counts {
-  margin: 8px 0 12px;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--color-text, var(--text));
-}
-
-/* Не подтвердившие - обычная таблица проекта: шапка с поиском и фильтром,
-   строки с подписями колонок, на узком экране rt-* разворачивает их в карточки. */
-.pdc-pending {
-  margin-top: 14px;
-}
-
-.pdc-pending__toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 10px;
-  margin-bottom: 10px;
-}
-
-.pdc-pending__title {
-  margin: 0;
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--color-text, var(--text));
-}
-
-.pdc-pending__controls {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.pdc-pending__search {
-  width: 260px;
-  max-width: 100%;
-}
-
-.pdc-pending__filter {
-  min-width: 200px;
-}
-
-.pdc-pending__warn {
-  color: var(--warning-text);
-}
-
-.pdc-pending__table {
-  border: 1px solid var(--color-border, var(--border));
-  border-radius: var(--radius-md, 15px);
-  overflow: hidden;
-}
-
-.pdc-pending__head,
-.pdc-pending__row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 9px 14px;
-}
-
-.pdc-pending__head {
-  background: var(--color-bg-muted, color-mix(in srgb, var(--text) 4%, var(--surface)));
-  font-size: 12px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
-  color: var(--color-text-muted, var(--text-muted));
-}
-
-.pdc-pending__body {
-  max-height: 320px;
-  overflow-y: auto;
-}
-
-.pdc-pending__row {
-  border-top: 1px solid var(--color-border, var(--border));
-  font-size: 13px;
-  color: var(--color-text, var(--text));
-}
-
-.pdc-pending__col {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.pdc-pending__col--name {
-  flex: 1 1 40%;
-}
-
-.pdc-pending__col--login {
-  flex: 0 0 26%;
-  color: var(--color-text-muted, var(--text-muted));
-}
-
-.pdc-pending__col--org {
-  flex: 1 1 34%;
-  color: var(--color-text-muted, var(--text-muted));
-}
-
-@media (max-width: 767.98px) {
-  .pdc-pending__search,
-  .pdc-pending__filter {
-    width: 100%;
-  }
-
-  .pdc-pending__controls {
-    width: 100%;
-  }
-}
-
 </style>
+<style scoped src="./pdConsentCollection.css"></style>

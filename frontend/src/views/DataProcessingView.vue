@@ -5,7 +5,7 @@
         {{ revisionTitle }}
       </h1>
       <button
-        v-if="!requestedRevision && meta"
+        v-if="!isPolicy && !requestedRevision && meta"
         class="dp-button dp-button--primary"
         :disabled="downloading"
         @click="download"
@@ -105,23 +105,29 @@ import { formatDataProcessingHtml } from '@/utils/dataProcessingFormat';
 import { stripHtml } from '@/utils/sanitize';
 
 const consent = usePDConsentStore();
-const meta = ref(null);
+const legacyMeta = ref(null);
+const meta = computed(() => consent.publicationId ? null : legacyMeta.value);
 const loading = ref(true);
 const error = ref(null);
 const pdfUrl = ref(null);
 const pdfBlob = ref(null);
 const downloading = ref(false);
 const revisionText = ref('');
+const isPolicy = new URLSearchParams(window.location.search).get('document') === 'policy';
 // Фрагмент проверяет именно показанный документ, включая обновление текста без смены номера.
 // Браузер не отправляет фрагмент серверу. Текст всё равно читается из штатного API.
 const fragment = new URLSearchParams(window.location.hash.slice(1));
-const requestedRevision = fragment.has('revision') ? {
+const requestedRevision = fragment.has('revision') || (isPolicy && fragment.size > 0) ? {
   version: fragment.get('revision'),
   hash: fragment.get('hash'),
+  publicationId: fragment.get('publication_id'),
 } : null;
-const revisionTitle = computed(() => /^[0-9]{1,10}$/.test(requestedRevision?.version ?? '')
-  ? `Обработка персональных данных · редакция № ${requestedRevision.version}`
-  : 'Обработка персональных данных');
+const revisionTitle = computed(() => {
+  const label = isPolicy ? 'Политика обработки персональных данных' : 'Обработка персональных данных';
+  return /^[0-9]{1,10}$/.test(requestedRevision?.version ?? '')
+    ? `${label} · редакция № ${requestedRevision.version}`
+    : label;
+});
 // Порог 768px: телефон рендерит PDF через pdf.js (нативный embed не работает),
 // десктоп/планшет использует просмотрщик браузера. Реактивно - вью полноэкранная, ловим поворот/ресайз.
 const isMobile = ref(false);
@@ -133,7 +139,7 @@ const isPdf = computed(
 // Редактор на очищенном документе отдаёт "<p></p>": голый Boolean счёл бы это
 // текстом и показал пустой лист вместо файла. Считаем по видимому тексту -
 // той же меркой, что и серверный гейт (hasVisibleText).
-const safeHtml = computed(() => formatDataProcessingHtml(requestedRevision ? revisionText.value : consent.html));
+const safeHtml = computed(() => formatDataProcessingHtml(isPolicy || requestedRevision ? revisionText.value : consent.html));
 const hasText = computed(() => stripHtml(safeHtml.value).trim().length > 0);
 
 function revokePdf() {
@@ -147,7 +153,7 @@ function revokePdf() {
 async function load() {
   loading.value = true;
   error.value = null;
-  if (requestedRevision) {
+  if (isPolicy || requestedRevision) {
     await loadRequestedRevision();
     return;
   }
@@ -155,11 +161,13 @@ async function load() {
   // Сетевую ошибку стор глушит сам: текста просто не будет, и мы уйдём на файл.
   await consent.refresh();
   try {
-    meta.value = await getDataProcessingMeta();
+    if (consent.publicationId) return;
+    legacyMeta.value = await getDataProcessingMeta();
     // Когда текст задан, файл не читаем вовсе - показывать будем текст, а блоб
     // весит мегабайты и грузился бы впустую.
     if (!hasText.value && isPdf.value) {
       const blob = await fetchDataProcessingBlob();
+      if (consent.publicationId) return;
       pdfBlob.value = blob;
       // Внутри frame разрешён только документ с явно заданным типом PDF.
       pdfUrl.value = URL.createObjectURL(blob.slice(0, blob.size, 'application/pdf'));
@@ -179,9 +187,12 @@ async function load() {
 async function loadRequestedRevision() {
   revisionText.value = '';
   try {
-    const current = await getConsentGate();
-    if (String(current?.version) === requestedRevision.version
-      && current?.hash && current.hash === requestedRevision.hash) {
+    const gate = await getConsentGate();
+    const current = isPolicy ? gate?.policy : gate;
+    const matches = !requestedRevision || (String(current?.version) === requestedRevision.version
+      && current?.hash === requestedRevision.hash
+      && (!isPolicy || String(current?.publication_id) === requestedRevision.publicationId));
+    if (matches && current?.hash && (!isPolicy || current.publication_id)) {
       revisionText.value = current.text;
       if (hasText.value) return;
     }

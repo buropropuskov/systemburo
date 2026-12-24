@@ -47,9 +47,10 @@ type SettingsService interface {
 	SetDataProcessingDoc(ctx context.Context, meta *models.DataProcessingDocument) error
 	ClearDataProcessingDoc(ctx context.Context) error
 	GetPDConsentSettings(ctx context.Context) (*models.PDConsentSettings, error)
-	SetPDConsentText(ctx context.Context, text string, requireAgain bool) error
+	SetPDConsentText(ctx context.Context, text string, requireAgain bool, edit ...ConsentEdit) error
+	PublishPolicy(ctx context.Context, text string, expectedID, actor int, initial *InitialConsent) error
 	SetPDConsentRequired(ctx context.Context, required bool) error
-	BumpPDConsentVersion(ctx context.Context) (int, error)
+	BumpPDConsentVersion(ctx context.Context, actor ...int) (int, error)
 	GetApprovalReminderSettings(ctx context.Context) (enabled bool, firstDays int, repeatDays int)
 	GetArchiveSettings(ctx context.Context) (*models.ArchiveSettings, error)
 	UpdateArchiveSettings(ctx context.Context, req models.UpdateArchiveSettingsRequest) (*models.ArchiveSettings, error)
@@ -334,20 +335,28 @@ func readConsentSettings(db *gorm.DB) (*models.PDConsentSettings, error) {
 			result.VersionAt = st.Value
 		}
 	}
+	if err := loadPublications(db, result); err != nil {
+		return nil, err
+	}
 	return result, nil
 }
 
-// SetPDConsentText сохраняет текст согласия. Пустая строка допустима -- это очистка
-// текста; запрос согласия при этом перестаёт работать, и администратор видит
-// предупреждение в интерфейсе.
-//
-// Изменение текста с повторным подтверждением публикует текст, номер и дату вместе.
-func (s *settingsService) SetPDConsentText(ctx context.Context, text string, requireAgain bool) error {
+// Once published separately, every change must have its own immutable edition.
+func (s *settingsService) SetPDConsentText(ctx context.Context, text string, requireAgain bool, edit ...ConsentEdit) error {
 	if len(text) > PDConsentTextMaxBytes {
 		return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("Текст согласия больше %d КБ. Уберите вставленные картинки или сократите текст.", PDConsentTextMaxBytes/1024))
 	}
-	return s.updateConsentSettings(ctx, func(current *models.PDConsentSettings) ([]models.SystemSetting, error) {
+	return s.updateConsentSettings(ctx, func(tx *gorm.DB, current *models.PDConsentSettings) ([]models.SystemSetting, error) {
 		rows := []models.SystemSetting{{Key: pdConsentTextKey, Value: text, Type: "html"}}
+		if current.Policy != nil && (requireAgain || text != current.Text) {
+			if len(edit) != 1 || current.PublicationID == nil || edit[0].ExpectedID != *current.PublicationID {
+				return nil, echo.NewHTTPError(http.StatusConflict, "Согласие изменилось. Скопируйте свои правки и обновите страницу.")
+			}
+			if err := publishEdition(tx, "consent", current.Version+1, text, []int{edit[0].ActorID}); err != nil {
+				return nil, err
+			}
+			requireAgain = true
+		}
 		if requireAgain {
 			rows = append(rows, nextConsentRevision(current.Version)...)
 		}
@@ -356,7 +365,7 @@ func (s *settingsService) SetPDConsentText(ctx context.Context, text string, req
 }
 
 func (s *settingsService) SetPDConsentRequired(ctx context.Context, required bool) error {
-	return s.updateConsentSettings(ctx, func(current *models.PDConsentSettings) ([]models.SystemSetting, error) {
+	return s.updateConsentSettings(ctx, func(_ *gorm.DB, current *models.PDConsentSettings) ([]models.SystemSetting, error) {
 		if required && !hasVisibleText(current.Text) {
 			return nil, echo.NewHTTPError(http.StatusBadRequest, "Сначала задайте текст согласия")
 		}
@@ -371,10 +380,15 @@ func nextConsentRevision(version int) []models.SystemSetting {
 	}
 }
 
-func (s *settingsService) BumpPDConsentVersion(ctx context.Context) (int, error) {
+func (s *settingsService) BumpPDConsentVersion(ctx context.Context, actor ...int) (int, error) {
 	var next int
-	err := s.updateConsentSettings(ctx, func(current *models.PDConsentSettings) ([]models.SystemSetting, error) {
+	err := s.updateConsentSettings(ctx, func(tx *gorm.DB, current *models.PDConsentSettings) ([]models.SystemSetting, error) {
 		next = current.Version + 1
+		if current.Policy != nil {
+			if err := publishEdition(tx, "consent", next, current.Text, actor); err != nil {
+				return nil, err
+			}
+		}
 		return nextConsentRevision(current.Version), nil
 	})
 	if err != nil {
@@ -386,7 +400,7 @@ func (s *settingsService) BumpPDConsentVersion(ctx context.Context) (int, error)
 // Один ключ для транзакций публикации и подтверждения, включая первую публикацию.
 const pdConsentRevisionLock int64 = 2860
 
-func (s *settingsService) updateConsentSettings(ctx context.Context, change func(*models.PDConsentSettings) ([]models.SystemSetting, error)) error {
+func (s *settingsService) updateConsentSettings(ctx context.Context, change func(*gorm.DB, *models.PDConsentSettings) ([]models.SystemSetting, error)) error {
 	s.consentWriteMu.Lock()
 	defer s.consentWriteMu.Unlock()
 	var rows []models.SystemSetting
@@ -398,9 +412,12 @@ func (s *settingsService) updateConsentSettings(ctx context.Context, change func
 		if err != nil {
 			return err
 		}
-		rows, err = change(current)
+		rows, err = change(tx, current)
 		if err != nil {
 			return err
+		}
+		if len(rows) == 0 {
+			return nil
 		}
 		return tx.Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "key"}}, DoUpdates: clause.AssignmentColumns([]string{"value", "type"})}, clause.Returning{}).Create(&rows).Error
 	})

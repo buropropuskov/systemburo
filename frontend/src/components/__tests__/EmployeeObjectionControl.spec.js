@@ -1,7 +1,14 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { mount } from '@vue/test-utils';
+import { mount, flushPromises } from '@vue/test-utils';
 import { setActivePinia, createPinia } from 'pinia';
 import EmployeeObjectionControl from '../EmployeeObjectionControl.vue';
+
+vi.mock('@/api/pdConsent', () => ({
+  getConsentGate: async () => ({
+    version: 3, hash: 'consent', text: 'Личное согласие',
+    policy: { publication_id: 17, version: 5, hash: 'policy', text: 'Политика' },
+  }),
+}));
 
 const setObjection = vi.fn().mockResolvedValue(undefined);
 const clearObjection = vi.fn().mockResolvedValue(undefined);
@@ -21,6 +28,14 @@ describe('EmployeeObjectionControl — управление возражение
     setActivePinia(createPinia());
     setObjection.mockClear();
     clearObjection.mockClear();
+  });
+
+  it('показывает политику работника отдельно от отметки об уведомлении', async () => {
+    const wrapper = mountControl();
+    await flushPromises();
+    expect(wrapper.get('a.document-trigger').attributes('href')).toBe('/data-processing?document=policy#revision=5&hash=policy&publication_id=17');
+    expect(wrapper.find('label a').exists()).toBe(false);
+    expect(wrapper.emitted('update:consent')).toBeUndefined();
   });
 
   it('без основания отметку поставить нельзя: через полгода она была бы неотличима от случайного нажатия', async () => {

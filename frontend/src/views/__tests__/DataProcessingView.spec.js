@@ -37,6 +37,19 @@ describe('DataProcessingView', () => {
     global.URL.revokeObjectURL = vi.fn();
   });
 
+  it('для опубликованного личного согласия не запрашивает файл прежнего документа', async () => {
+    getConsentGate.mockResolvedValue({
+      publication_id: 23, version: 5, text: '<p>Новое согласие</p>',
+      policy: { publication_id: 24, text: 'Политика' },
+    });
+    const wrapper = mount(DataProcessingView);
+    await flushPromises();
+    expect(wrapper.get('article').text()).toBe('Новое согласие');
+    expect(wrapper.find('.dp-button--primary').exists()).toBe(false);
+    expect(getDataProcessingMeta).not.toHaveBeenCalled();
+    expect(fetchDataProcessingBlob).not.toHaveBeenCalled();
+  });
+
   it('показывает пустое состояние, если документ не загружен', async () => {
     getDataProcessingMeta.mockResolvedValue(null);
     const wrapper = mount(DataProcessingView);
@@ -46,6 +59,34 @@ describe('DataProcessingView', () => {
     expect(wrapper.find('.dp-pdf').exists()).toBe(false);
     expect(fetchDataProcessingBlob).not.toHaveBeenCalled();
   });
+
+  it.each(['', '#revision=4&hash=current&publication_id=8'])('политика без файла личного согласия %s', async fragment => {
+    window.history.replaceState(null, '', '/data-processing?document=policy' + fragment);
+    getConsentGate.mockResolvedValue({
+      text: 'Личное согласие',
+      policy: { version: 4, hash: 'current', publication_id: 8, text: '<p>Только политика</p>' },
+    });
+    const wrapper = mount(DataProcessingView);
+    await flushPromises();
+    expect(wrapper.get('h1').text()).toContain('Политика обработки персональных данных');
+    expect(wrapper.get('article').text()).toBe('Только политика');
+    expect(wrapper.find('.dp-button--primary').exists()).toBe(false);
+    expect(getDataProcessingMeta).not.toHaveBeenCalled();
+    expect(fetchDataProcessingBlob).not.toHaveBeenCalled();
+  });
+
+  it.each([null, { version: 4, hash: 'current', publication_id: 9, text: 'Другая публикация' }])(
+    'не подменяет недоступную публикацию политики другим документом %o', async policy => {
+      window.history.replaceState(null, '', '/data-processing?document=policy#revision=4&hash=current&publication_id=8');
+      getConsentGate.mockResolvedValue({ version: 4, hash: 'current', text: 'Личное согласие', policy });
+      const wrapper = mount(DataProcessingView);
+      await flushPromises();
+      expect(wrapper.text()).toContain('Эта редакция недоступна');
+      expect(wrapper.find('article').exists()).toBe(false);
+      expect(getDataProcessingMeta).not.toHaveBeenCalled();
+      expect(fetchDataProcessingBlob).not.toHaveBeenCalled();
+    },
+  );
 
   it('показывает только текст запрошенной редакции без файла другого документа', async () => {
     window.history.replaceState(null, '', '#revision=4&hash=current');

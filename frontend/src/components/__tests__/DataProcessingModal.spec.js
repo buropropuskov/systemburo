@@ -24,6 +24,7 @@ vi.mock('@/api/pdConsent', () => ({
 }));
 
 import DataProcessingModal from '../DataProcessingModal.vue';
+import { usePDConsentStore } from '@/stores/pdConsent';
 
 // BaseModal телепортится в body - подменяем простым враппером, чтобы читать содержимое
 // через wrapper и не гоняться за teleport; PdfDocumentViewer подменяем заглушкой.
@@ -51,6 +52,33 @@ describe('DataProcessingModal', () => {
     getDataProcessingMeta.mockReset();
     fetchDataProcessingBlob.mockReset();
     downloadDataProcessingDoc.mockReset();
+  });
+
+  it('для опубликованного согласия не запрашивает старый файл при открытии', async () => {
+    getConsentGate.mockResolvedValue({ publication_id: 23, version: 5, text: 'Новое согласие' });
+    const wrapper = mountClosed();
+    await wrapper.setProps({ show: true });
+    await flushPromises();
+    expect(wrapper.get('article').text()).toBe('Новое согласие');
+    expect(wrapper.find('.dp-modal__btn--primary').exists()).toBe(false);
+    expect(getDataProcessingMeta).not.toHaveBeenCalled();
+    expect(fetchDataProcessingBlob).not.toHaveBeenCalled();
+  });
+
+  it('после публикации не показывает ранее загруженный файл при повторном открытии', async () => {
+    getDataProcessingMeta.mockResolvedValue({ file_name: 'legacy.docx', ext: '.docx' });
+    const wrapper = mountClosed();
+    await wrapper.setProps({ show: true });
+    await flushPromises();
+    expect(wrapper.text()).toContain('legacy.docx');
+    await wrapper.setProps({ show: false });
+    getConsentGate.mockResolvedValue({ publication_id: 23, version: 5, text: 'Новое согласие' });
+    await usePDConsentStore().refresh(true);
+    await wrapper.setProps({ show: true });
+    await flushPromises();
+    expect(wrapper.get('article').text()).toBe('Новое согласие');
+    expect(wrapper.find('.dp-modal__btn--primary').exists()).toBe(false);
+    expect(getDataProcessingMeta).toHaveBeenCalledTimes(1);
   });
 
   // #1567: когда администратор задал текст согласия, окно показывает именно его -

@@ -5,9 +5,10 @@ import { apiRequest } from './client';
  * пользователя при первом входе (#1567): администраторские настройки (текст,
  * требуемая редакция, выключатель запроса) и состояние гейта для самого
  * пользователя.
- * @typedef {{text: string, version: number, required: boolean}} PDConsentSettings
+ * @typedef {{text: string, version: number, publication_id: number, hash: string, version_at: string}} PublishedPolicy
+ * @typedef {{text: string, version: number, required: boolean, policy?: PublishedPolicy}} PDConsentSettings
  * @typedef {{stored_name: string, file_name: string, mime_type: string, ext: string, uploaded_at: string}} PDConsentDocument
- * @typedef {{required: boolean, version: number, hash: string, text: string, document: PDConsentDocument|null}} PDConsentGateState
+ * @typedef {{required: boolean, version: number, hash: string, text: string, document: PDConsentDocument|null, publication_id?: number, policy?: PublishedPolicy}} PDConsentGateState
  */
 
 const BASE = '/settings/pd-consent';
@@ -21,7 +22,7 @@ const CONSENTS = '/consents';
  * @param {string} fallback
  * @returns {Promise<any>}
  */
-async function unwrap(res, fallback) {
+export async function unwrap(res, fallback) {
   const body = await res.json().catch(() => null);
   if (!res.ok) {
     const error = new Error(body?.message || fallback);
@@ -41,17 +42,29 @@ export async function getPDConsentSettings() {
 }
 
 /**
- * Сохраняет текст согласия. Редакцию двигает только по requireAgain, и тем же
- * запросом: отдельный вызов мог бы не дойти, оставив новый текст со старой
- * редакцией - то есть согласие, данное не тому тексту.
+ * Публикует политику, только если открытая редакция всё ещё актуальна.
+ * @param {string} text HTML политики
+ * @param {number} expectedID идентификатор публикации, 0 для первой редакции
+ * @returns {Promise<PDConsentSettings>}
+ */
+export async function publishPolicy(text, expectedID) {
+  const res = await apiRequest(`${BASE}/policy`, {
+    method: 'PUT',
+    body: JSON.stringify({ text, expected_id: expectedID }),
+  });
+  return unwrap(res, 'Не удалось опубликовать политику');
+}
+
+/**
+ * После разделения документов изменение текста согласия всегда создаёт новую редакцию.
  * @param {string} text HTML согласия; пустая строка означает очистку
  * @param {boolean} [requireAgain] поднять редакцию, чтобы согласие подтвердили заново
  * @returns {Promise<PDConsentSettings>}
  */
-export async function savePDConsentText(text, requireAgain = false) {
+export async function savePDConsentText(text, requireAgain = false, expectedId) {
   const res = await apiRequest(`${BASE}/text`, {
     method: 'PUT',
-    body: JSON.stringify({ text, require_again: requireAgain }),
+    body: JSON.stringify({ text, require_again: requireAgain, expected_id: expectedId }),
   });
   return unwrap(res, 'Не удалось сохранить текст согласия');
 }
@@ -132,13 +145,13 @@ export async function getConsentGate() {
 
 /**
  * Подтверждает редакцию и текст, показанные пользователю.
- * @param {{version: number, hash: string}} revision
+ * @param {{version: number, hash: string, publication_id?: number}} revision
  * @returns {Promise<PDConsentGateState>}
  */
-export async function acceptConsent({ version, hash }) {
+export async function acceptConsent({ version, hash, publication_id }) {
   const res = await apiRequest(`${CONSENTS}/accept`, {
     method: 'POST',
-    body: JSON.stringify({ version, hash }),
+    body: JSON.stringify({ version, hash, publication_id }),
   });
   return unwrap(res, 'Не удалось подтвердить согласие');
 }

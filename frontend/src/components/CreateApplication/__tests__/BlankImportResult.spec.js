@@ -1,6 +1,13 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { mount, flushPromises } from '@vue/test-utils';
 
+vi.mock('@/api/pdConsent', () => ({
+  getConsentGate: async () => ({
+    version: 3, hash: 'consent', text: 'Личное согласие',
+    policy: { publication_id: 17, version: 5, hash: 'policy', text: 'Политика' },
+  }),
+}));
+
 const listCitizenshipsMock = vi.fn();
 vi.mock('@/api/citizenships', () => ({
   listCitizenships: (...args) => listCitizenshipsMock(...args),
@@ -217,6 +224,15 @@ async function markConsent(wrapper) {
   const box = wrapper.find('[data-testid="bim-pd-consent-checkbox"]');
   if (box.exists()) await box.setValue(true);
 }
+
+it.each(['people', 'cars'])('в импорте %s отметка относится к политике обработки данных', async (attachmentType) => {
+  const wrapper = mountPanel({ attachmentType, fieldConfig: { pd_consent: { visible: true, required: true } } });
+  await flushPromises();
+  const notice = wrapper.get('[data-testid="bim-pd-consent"]');
+  expect(notice.get('a.document-trigger').attributes('href')).toBe('/data-processing?document=policy#revision=5&hash=policy&publication_id=17');
+  expect(notice.get('input').element.checked).toBe(false);
+  wrapper.unmount();
+});
 
 describe('BlankImportResult - номер вводится по ячейкам формата, обязан в него лечь', () => {
   beforeEach(() => {

@@ -489,6 +489,7 @@ var routeAccessRegistry = map[string]routeAccess{
 	"POST /api/settings/pd-consent/require-again":     perm("page.admin"),
 	"PUT /api/settings/pd-consent/required":           perm("page.admin"),
 	"PUT /api/settings/pd-consent/text":               perm("page.admin"),
+	"PUT /api/settings/pd-consent/policy":             perm("page.admin"),
 	"GET /api/settings/upload":                        open("лимит размера файла для форм загрузки"),
 
 	// system-tables
