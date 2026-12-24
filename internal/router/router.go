@@ -1319,6 +1319,7 @@ func Setup(e *echo.Echo, d Dependencies) {
 		pdcGroup.GET("", settings.GetPDConsentSettings)
 		pdcGroup.GET("/collection", settings.GetPDConsentCollection)
 		pdcGroup.PUT("/text", settings.UpdatePDConsentText)
+		pdcGroup.PUT("/policy", settings.PublishPolicy)
 		pdcGroup.PUT("/required", settings.UpdatePDConsentRequired)
 		pdcGroup.POST("/require-again", settings.BumpPDConsentVersion)
 	}

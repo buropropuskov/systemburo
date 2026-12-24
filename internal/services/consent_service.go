@@ -48,7 +48,7 @@ func (s *consentService) Grant(ctx context.Context, userID int, req models.Grant
 			return echo.NewHTTPError(http.StatusInternalServerError, "Error granting consent").Wrap(err)
 		}
 		var err error
-		consent, err = insertConsent(tx, userID, req.ConsentType, ip, ua, version, hash)
+		consent, err = insertConsent(tx, userID, req.ConsentType, ip, ua, version, hash, nil)
 		return err
 	})
 	if err == nil {
@@ -74,13 +74,23 @@ func (s *consentService) AcceptProcessing(ctx context.Context, userID int, shown
 		if onlyIfRequired && !req.Enabled {
 			return nil
 		}
-		if !hasVisibleText(req.Text) || shown.Version != req.Version || shown.Hash != req.Hash {
+		if !hasVisibleText(req.Text) || shown.Version != req.Version || shown.Hash != req.Hash ||
+			(shown.PublicationID == nil) != (req.PublicationID == nil) || (req.PublicationID != nil && *shown.PublicationID != *req.PublicationID) {
 			return echo.NewHTTPError(http.StatusConflict, "Обновите страницу и прочитайте актуальную редакцию согласия.")
+		}
+		if req.Policy != nil && req.Enabled {
+			ack, err := PolicyAcknowledged(tx, userID, req.Policy.ID)
+			if err != nil {
+				return err
+			}
+			if !ack {
+				return echo.NewHTTPError(http.StatusConflict, "Сначала ознакомьтесь с политикой обработки данных.")
+			}
 		}
 		if err := lockConsentSubject(tx, userID); err != nil {
 			return echo.NewHTTPError(http.StatusInternalServerError, "Error granting consent").Wrap(err)
 		}
-		consent, err = insertConsent(tx, userID, ConsentTypePDProcessing, ip, ua, req.Version, req.Hash)
+		consent, err = insertConsent(tx, userID, ConsentTypePDProcessing, ip, ua, req.Version, req.Hash, req.PublicationID)
 		return err
 	})
 	if err != nil {
@@ -101,11 +111,12 @@ func lockConsentSubject(tx *gorm.DB, userID int) error {
 		Clauses(clause.Locking{Strength: "UPDATE"}).Take(&subject).Error
 }
 
-func insertConsent(db *gorm.DB, userID int, consentType, ip, ua string, version int, hash string) (*models.PDConsent, error) {
+func insertConsent(db *gorm.DB, userID int, consentType, ip, ua string, version int, hash string, publicationID *int) (*models.PDConsent, error) {
 	if version < 1 {
 		version = 1
 	}
 	consent := models.PDConsent{
+		PublicationID:   publicationID,
 		UserID:          userID,
 		ConsentType:     consentType,
 		Granted:         true,
@@ -176,8 +187,14 @@ func (s *consentService) List(ctx context.Context, userID int) ([]models.PDConse
 // решает, устроит ли его прежнее согласие после подъёма редакции текста.
 func (s *consentService) ActiveVersion(ctx context.Context, userID int, consentType string) (int, error) {
 	var version *int
-	err := s.db.WithContext(ctx).Model(&models.PDConsent{}).
-		Where("user_id = ? AND consent_type = ? AND granted = true AND revoked_at IS NULL", userID, consentType).
+	query := s.db.WithContext(ctx).Model(&models.PDConsent{}).
+		Where("user_id = ? AND consent_type = ? AND granted = true AND revoked_at IS NULL", userID, consentType)
+	if consentType == ConsentTypePDProcessing {
+		query = query.Where(`publication_id IS NOT DISTINCT FROM (SELECT id FROM legal_document_publications WHERE kind='consent' ORDER BY version DESC LIMIT 1)
+			AND NOT EXISTS (SELECT 1 FROM (SELECT id FROM legal_document_publications WHERE kind='policy' ORDER BY version DESC LIMIT 1) p
+			WHERE NOT EXISTS (SELECT 1 FROM policy_acknowledgements a WHERE a.user_id=? AND a.publication_id=p.id))`, userID)
+	}
+	err := query.
 		Select("MAX(document_version)").
 		Scan(&version).Error
 	if err != nil {

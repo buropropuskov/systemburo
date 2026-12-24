@@ -27,8 +27,10 @@ type TestMailRequest struct {
 // первый же ввод в редакторе включал бы запрос согласия до нажатия "Сохранить", а
 // первый деплой закрывал бы систему до того, как администратор вставит текст.
 type PDConsentSettings struct {
-	Text    string `json:"text"`
-	Version int    `json:"version"`
+	PublicationID *int               `json:"publication_id,omitempty"`
+	Policy        *PublishedDocument `json:"policy,omitempty"`
+	Text          string             `json:"text"`
+	Version       int                `json:"version"`
 	// VersionAt -- когда появилась действующая редакция. Пользователь по номеру
 	// «редакция 17» не поймёт ничего, а по дате видит, с какого числа действует то,
 	// что ему показывают. Пустая строка у настроек, заведённых до появления поля.
@@ -47,6 +49,15 @@ type PDConsentSettings struct {
 type UpdatePDConsentTextRequest struct {
 	Text         string `json:"text"`
 	RequireAgain bool   `json:"require_again"`
+	ExpectedID   int    `json:"expected_id" validate:"gte=0"`
+}
+
+type PublishedDocument struct {
+	ID        int    `json:"publication_id"`
+	Version   int    `json:"version"`
+	Hash      string `json:"hash"`
+	Text      string `json:"text"`
+	VersionAt string `json:"version_at"`
 }
 
 // UpdatePDConsentRequiredRequest -- переключение запроса согласия при входе.

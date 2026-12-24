@@ -21,12 +21,14 @@ vi.mock('@/api/dataProcessing', () => ({
 }));
 
 const getPDConsentSettings = vi.fn();
+const publishPolicy = vi.fn();
 const savePDConsentText = vi.fn();
 const setPDConsentRequired = vi.fn();
 const requirePDConsentAgain = vi.fn();
 const getPDConsentCollection = vi.fn();
 vi.mock('@/api/pdConsent', () => ({
   getPDConsentSettings: (...a) => getPDConsentSettings(...a),
+  publishPolicy: (...a) => publishPolicy(...a),
   savePDConsentText: (...a) => savePDConsentText(...a),
   setPDConsentRequired: (...a) => setPDConsentRequired(...a),
   requirePDConsentAgain: (...a) => requirePDConsentAgain(...a),
@@ -74,7 +76,7 @@ describe('Обработка данных - текст согласия при �
   beforeEach(() => {
     setActivePinia(createPinia());
     [getSettings, getDataProcessingMeta, uploadDataProcessingDoc, getPDConsentSettings,
-      savePDConsentText, setPDConsentRequired, requirePDConsentAgain,
+      publishPolicy, savePDConsentText, setPDConsentRequired, requirePDConsentAgain,
       extractDocumentHtml, getPDConsentCollection].forEach((m) => m.mockReset());
     uploadDataProcessingDoc.mockResolvedValue(pdfMeta);
     getPDConsentCollection.mockResolvedValue({
@@ -94,6 +96,85 @@ describe('Обработка данных - текст согласия при �
     expect(wrapper.vm.pdcText).toBe('<p>Текст</p>');
     expect(wrapper.vm.pdcVersion).toBe(3);
     expect(wrapper.vm.pdcRequired).toBe(true);
+  });
+
+  describe('Отдельная политика обработки данных', () => {
+    const policy = { publication_id: 17, version: 3, text: '<p>Условия</p>' };
+    const consent = { text: '<p>Личное согласие</p>', version: 22, required: true };
+
+    it('не публикует политику до сохранения согласия и при пустом тексте', async () => {
+      const wrapper = await openSection();
+      await wrapper.setData({ documentTab: 'policy', policyText: '<p>Политика</p>' });
+      expect(wrapper.get('[data-testid="policy-publish"]').element.disabled).toBe(true);
+      expect(wrapper.get('[data-testid="policy-status"]').text()).toContain('сохраните текст');
+      wrapper.vm.applyPdConsentSettings(state(consent));
+      await wrapper.setData({ policyText: '<p>&nbsp;</p>' });
+      expect(wrapper.get('[data-testid="policy-publish"]').element.disabled).toBe(true);
+      expect(publishPolicy).not.toHaveBeenCalled();
+    });
+
+    it('при первой публикации предупреждает о повторном согласии и обновляет обе редакции', async () => {
+      getPDConsentSettings.mockResolvedValue(state(consent));
+      publishPolicy.mockResolvedValue(state({ ...consent, version: 23, policy }));
+      const wrapper = await openSection();
+      const confirm = vi.spyOn(useUiStore(), 'confirm').mockResolvedValue(true);
+      await wrapper.setData({ documentTab: 'policy', policyText: policy.text });
+      await wrapper.get('[data-testid="policy-publish"]').trigger('click');
+      await flushPromises();
+      expect(confirm).toHaveBeenCalledWith(expect.objectContaining({
+        message: expect.stringContaining('подтвердить согласие заново'),
+      }));
+      expect(publishPolicy).toHaveBeenCalledWith(policy.text, 0);
+      expect(wrapper.get('[data-testid="policy-status"]').text()).toContain('Редакция 3');
+      expect(wrapper.vm.pdcVersion).toBe(23);
+      expect(wrapper.vm.pdcText).toBe(consent.text);
+      expect(savePDConsentText).not.toHaveBeenCalled();
+    });
+
+    it('сохраняет правки и исходный ID при конфликте, включая обновление других настроек', async () => {
+      getPDConsentSettings.mockResolvedValue(state({ ...consent, policy }));
+      const wrapper = await openSection();
+      vi.spyOn(useUiStore(), 'confirm').mockResolvedValue(true);
+      publishPolicy.mockRejectedValue(Object.assign(new Error('conflict'), { status: 409 }));
+      const edit = '<p>Новые условия</p>';
+      await wrapper.setData({ documentTab: 'policy', policyText: edit });
+      wrapper.vm.applyPdConsentSettings(state({ ...consent, policy: { ...policy, publication_id: 18 } }));
+      await wrapper.vm.publishCurrentPolicy();
+      expect(publishPolicy).toHaveBeenCalledWith(edit, 17);
+      expect(wrapper.vm.policyText).toBe(edit);
+      expect(wrapper.vm.policySaving).toBe(false);
+    });
+
+    it('извлекает политику локально, не заменяя файл согласия', async () => {
+      getPDConsentSettings.mockResolvedValue(state(consent));
+      const wrapper = await openSection();
+      await wrapper.setData({ documentTab: 'policy' });
+      const { event, file } = fileEvent('policy.pdf');
+      extractDocumentHtml.mockResolvedValue(policy.text);
+      await wrapper.vm.importLocalText(event);
+      expect(extractDocumentHtml).toHaveBeenCalledWith(file, '.pdf');
+      expect(wrapper.vm.policyText).toBe(policy.text);
+      expect(wrapper.vm.pdcText).toBe(consent.text);
+      expect(uploadDataProcessingDoc).not.toHaveBeenCalled();
+      expect(publishPolicy).not.toHaveBeenCalled();
+    });
+
+    it('после разделения скрывает прежний файл и сохраняет согласие только новой редакцией', async () => {
+      getDataProcessingMeta.mockResolvedValue(pdfMeta);
+      getPDConsentSettings.mockResolvedValue(state({ ...consent, policy }));
+      const wrapper = await openSection();
+      expect(wrapper.find('.dp-card').exists()).toBe(false);
+      const text = '<p>Новый текст согласия</p>';
+      await wrapper.setData({ pdcText: text });
+      expect(wrapper.get('[data-testid="pdc-text-changed"]').text()).toContain('новую редакцию');
+      vi.spyOn(useUiStore(), 'confirm').mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+      await wrapper.vm.savePdcText();
+      expect(savePDConsentText).not.toHaveBeenCalled();
+      savePDConsentText.mockResolvedValue(state({ ...consent, policy, text, version: 23 }));
+      await wrapper.vm.savePdcText();
+      expect(savePDConsentText).toHaveBeenCalledWith(text, true);
+      expect(wrapper.vm.policyText).toBe(policy.text);
+    });
   });
 
   it('повторное открытие секции не перезапрашивает настройки', async () => {

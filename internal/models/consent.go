@@ -30,8 +30,9 @@ type PDConsent struct {
 func (PDConsent) TableName() string { return "pd_consents" }
 
 type PDConsentRevision struct {
-	Version int    `json:"version"`
-	Hash    string `json:"hash"`
+	PublicationID *int   `json:"publication_id,omitempty"`
+	Version       int    `json:"version"`
+	Hash          string `json:"hash"`
 }
 
 type GrantConsentRequest struct {
@@ -43,9 +44,12 @@ type GrantConsentRequest struct {
 // учитывает исключения (супер-админ) и то, задан ли текст, поэтому фронту не нужно
 // повторять эти правила у себя.
 type PDConsentGateState struct {
-	Required bool   `json:"required"`
-	Version  int    `json:"version"`
-	Hash     string `json:"hash"`
+	PublicationID      *int               `json:"publication_id,omitempty"`
+	Policy             *PublishedDocument `json:"policy,omitempty"`
+	PolicyAcknowledged bool               `json:"policy_acknowledged"`
+	Required           bool               `json:"required"`
+	Version            int                `json:"version"`
+	Hash               string             `json:"hash"`
 	// VersionAt -- с какого числа действует показываемая редакция. Номер редакции
 	// человеку ничего не говорит, дата говорит.
 	VersionAt string                  `json:"version_at"`

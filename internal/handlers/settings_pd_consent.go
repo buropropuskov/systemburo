@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"systemburo/internal/models"
+	"systemburo/internal/services"
 
 	"github.com/labstack/echo/v5"
 )
@@ -16,16 +17,30 @@ func (h *SettingsHandler) GetPDConsentSettings(c *echo.Context) error {
 	return RespondSuccess(c, settings)
 }
 
-// UpdatePDConsentText сохраняет текст согласия. Редакцию двигает только по явному
-// require_again: правка опечатки не должна заставлять всех соглашаться заново, а
-// правка по существу должна -- решает администратор при сохранении.
+func (h *SettingsHandler) PublishPolicy(c *echo.Context) error {
+	var req struct {
+		Text       string                   `json:"text"`
+		ExpectedID *int                     `json:"expected_id" validate:"required,gte=0"`
+		Initial    *services.InitialConsent `json:"initial_consent"`
+	}
+	if err := BindAndValidate(c, &req); err != nil {
+		return err
+	}
+	if err := h.service.PublishPolicy(c.Request().Context(), req.Text, *req.ExpectedID, GetUserID(c), req.Initial); err != nil {
+		return err
+	}
+	h.invalidateConsentGate()
+	return h.GetPDConsentSettings(c)
+}
+
+// UpdatePDConsentText сохраняет текст личного согласия.
 func (h *SettingsHandler) UpdatePDConsentText(c *echo.Context) error {
 	var req models.UpdatePDConsentTextRequest
 	if err := BindAndValidate(c, &req); err != nil {
 		return err
 	}
 	ctx := c.Request().Context()
-	if err := h.service.SetPDConsentText(ctx, req.Text, req.RequireAgain); err != nil {
+	if err := h.service.SetPDConsentText(ctx, req.Text, req.RequireAgain, services.ConsentEdit{ActorID: GetUserID(c), ExpectedID: req.ExpectedID}); err != nil {
 		return err
 	}
 	h.invalidateConsentGate()
@@ -59,7 +74,7 @@ func (h *SettingsHandler) UpdatePDConsentRequired(c *echo.Context) error {
 // заново у всех, кто соглашался с прежней редакцией текста.
 func (h *SettingsHandler) BumpPDConsentVersion(c *echo.Context) error {
 	ctx := c.Request().Context()
-	if _, err := h.service.BumpPDConsentVersion(ctx); err != nil {
+	if _, err := h.service.BumpPDConsentVersion(ctx, GetUserID(c)); err != nil {
 		return err
 	}
 	h.invalidateConsentGate()

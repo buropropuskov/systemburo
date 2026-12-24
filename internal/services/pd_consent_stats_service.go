@@ -46,6 +46,7 @@ const acceptedExists = `EXISTS (
 	  AND c.granted = true
 	  AND c.revoked_at IS NULL
 	  AND c.document_version >= ?
+	  AND c.publication_id IS NOT DISTINCT FROM (SELECT id FROM legal_document_publications WHERE kind='consent' ORDER BY version DESC LIMIT 1)
 )`
 
 // PendingListLimit -- сколько не подтвердивших отдаём в обычном ответе. Список нужен

@@ -49,14 +49,14 @@ func (s *attachmentBlankService) loadBlankDocumentRevisions(ctx context.Context,
 				supplementIDs = append(supplementIDs, *employee.SupplementID)
 			}
 		}
-		query = query.Select("supplement_id", "document_version", "rows")
+		query = query.Select("supplement_id", "document_version", "publication_id", "rows")
 		if len(supplementIDs) != 0 {
 			query = query.Where("(supplement_id IS NULL OR supplement_id IN ?)", supplementIDs)
 		} else {
 			query = query.Where("supplement_id IS NULL")
 		}
 	} else {
-		query = query.Select("supplement_id", "document_version").Where("supplement_id IS NULL")
+		query = query.Select("supplement_id", "document_version", "publication_id").Where("supplement_id IS NULL")
 	}
 
 	var confirmations []models.ApplicationConfirmation
@@ -68,6 +68,9 @@ func (s *attachmentBlankService) loadBlankDocumentRevisions(ctx context.Context,
 	employeeVersions := make(map[employeeOperation]string)
 	for _, confirmation := range confirmations {
 		revision := "№ " + strconv.Itoa(confirmation.DocumentVersion)
+		if confirmation.PublicationID != nil {
+			revision = "Политика " + revision
+		}
 		supplementID := 0
 		if confirmation.SupplementID == nil {
 			bctx.documentRevisions.submission = revision
