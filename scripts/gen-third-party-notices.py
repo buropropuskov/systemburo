@@ -270,11 +270,12 @@ def verify_reviewed() -> dict:
 
 
 def font_notices() -> list[str]:
+    pdf_version = json.loads(read_text(REPO_ROOT / "scripts/notices-reviewed.json"))["packages"]["pdfmake"]["version"]
     ofl = read_text(REPO_ROOT / "frontend/src/assets/fonts/OFL.txt")
     dejavu = read_text(REPO_ROOT / "internal/export/fonts/LICENSE")
     fonts = [
         ("Montserrat · четыре локальных WOFF2 для интерфейса", ofl),
-        ("Roboto 3.016 · PDF в браузере, pdfmake 0.3.14, Regular, Medium, Italic, MediumItalic",
+        (f"Roboto 3.016 · PDF в браузере, pdfmake {pdf_version}, Regular, Medium, Italic, MediumItalic",
          "Copyright 2011 The Roboto Project Authors (https://github.com/googlefonts/roboto-classic)\n\n"
          + ofl[ofl.index("This Font Software is licensed"):]),
         ("DejaVu Sans · PDF на сервере · `internal/export/fonts/LICENSE`", dejavu),

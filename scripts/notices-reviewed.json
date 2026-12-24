@@ -11,21 +11,21 @@
       }
     },
     "dompurify": {
-      "version": "3.5.1",
+      "version": "3.5.2",
       "license": "(MPL-2.0 OR Apache-2.0)",
-      "integrity": "sha512-9fRTM0QJhaSDzR2y4Ym59AW3J3wvNIsQrFQmDilCsExEA/Daks2t5UXh75tE38PB7v8S2/3+JP1UT89Zo9YvEg==",
+      "integrity": "sha512-RvrJuC66vrhoj+qX7KJCM8b4831WYkav0NakRZhnAT283CIBYTfl87wAkqO6r9OPKJDoaNcMexNQRIDW94azOg==",
       "choice": "Apache-2.0",
       "holder": "(c) Cure53 and other contributors",
       "sha256": {
         "LICENSE": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
         "LICENSE-MPL": "fab3dd6bdab226f1c08630b1dd917e11fcb4ec5e1e020e2c16f83a0a13863e85",
-        "dist/purify.es.mjs": "28fc777156fb3fcd565e6cd6521743b8928191517ea795c8a86913bfd1c8b8d7"
+        "dist/purify.es.mjs": "aa3b20de26dbda544430da8270bb0dae20ca999d5d0fd8217631f0aeaef476c4"
       }
     },
     "pdfmake": {
-      "version": "0.3.14",
+      "version": "0.3.16",
       "license": "MIT",
-      "integrity": "sha512-EDyOlwiDnE8e0eITSpHwZCVAP/veWq0TxA2RyhoDO0cSLat7HEGNtKUN6UiW9+YovO2GhcWlK99Q7tj9sof9gg==",
+      "integrity": "sha512-wrdckurUpvIl8xcROjIoC1bCN5/t8+sezUR2yeKYqS+QE7HDWFom5acWmWEKZ5V1sIq5k/jCc68qvg+G1qzI/w==",
       "choice": "",
       "holder": "",
       "sha256": {

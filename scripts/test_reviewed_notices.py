@@ -152,13 +152,19 @@ class NoticesTest(unittest.TestCase):
         self.assertTrue(issues())
 
     def test_optional_wasm_without_native_install(self):
-        rules = self.use_materials()
-        optional = {k: v for k, v in rules.items() if v.get("optional_author")}
-        self.assertEqual(len(optional), 5)
-        self.supplements.write_text(json.dumps(optional), encoding="utf-8")
+        # Эти пакеты больше не входят в lock. Сохраняем проверку на пяти учебных записях.
         lock = json.loads(self.lock.read_bytes())
-        for key in optional:
-            lock["packages"][key] = self.packages[key]
+        optional = {}
+        for i in range(5):
+            key = f"node_modules/example-wasm-{i}"
+            entry = {"version": "1.0.0", "optional": True, "license": "MIT",
+                     "integrity": f"test-{i}", "resolved": f"https://example.org/{i}"}
+            lock["packages"][key] = entry
+            body = f"sample {i}"
+            optional[key] = {**entry, "optional_author": "Test", "source": "fixture",
+                             "materials": [{"kind": "license", "body": body,
+                                            "sha256": notices.hashlib.sha256(body.encode()).hexdigest()}]}
+        self.supplements.write_text(json.dumps(optional), encoding="utf-8")
         self.lock.write_text(json.dumps(lock), encoding="utf-8")
         components, _ = notices.collect_npm()
         self.assertEqual(sum(bool(c.license_text) for c in components
@@ -172,12 +178,24 @@ class NoticesTest(unittest.TestCase):
         for name in ("imurmurhash", "isarray", "esrecurse"):
             with self.subTest(name=name):
                 key = "node_modules/" + name
-                directory = SCRIPT.parent.parent / "frontend" / key
-                meta = json.loads((directory / "package.json").read_bytes())
                 path = self.root / "README.md"
-                shutil.copyfile(directory / "README.md", path)
-                entry = self.packages[key]
+                if name == "esrecurse" and key not in self.packages:
+                    # Локальная фикстура для старого формата README с лицензией в конце.
+                    policy = self.root / "scripts/notices-reviewed.json"
+                    rules = json.loads(policy.read_bytes())
+                    rule = rules["readmes"][name]
+                    path.write_bytes(b"intro\n" * (rule["start"] - 1) + b"Copyright\nTHIS SOFTWARE")
+                    rule["sha256"] = notices.hashlib.sha256(path.read_bytes()).hexdigest()
+                    policy.write_text(json.dumps(rules), encoding="utf-8")
+                    meta = {"name": name, "license": rule["license"]}
+                    entry = dict(rule)
+                else:
+                    directory = SCRIPT.parent.parent / "frontend" / key
+                    meta = json.loads((directory / "package.json").read_bytes())
+                    shutil.copyfile(directory / "README.md", path)
+                    entry = self.packages[key]
                 text = notices.npm_license(self.root, entry, meta)
+                self.assertNotIn("intro\n", text)
                 self.assertIn("Copyright", text)
                 self.assertIn("THIS SOFTWARE" if name == "esrecurse" else "THE SOFTWARE", text)
                 with self.assertRaises(SystemExit):
@@ -258,7 +276,7 @@ class NoticesTest(unittest.TestCase):
 
     def test_pins(self):
         rules = self.use_materials()
-        self.assertEqual(len(rules), 57)
+        self.assertEqual(len(rules), 54)
         self.assertTrue(all(rule.get("source") for rule in rules.values()))
         for key in rules:
             changed = dict(self.packages)
@@ -280,7 +298,10 @@ class NoticesTest(unittest.TestCase):
             name = key.split("node_modules/")[-1]
             c = notices.platform_component(name, self.packages[key])
             notices.supplement_npm(c, key, rules)
-            self.assertEqual(bool(c.license_text), name.startswith("lightningcss-"))
+            expected = name.startswith("lightningcss-") or name in {
+                "@rolldown/binding-wasm32-wasi", "napi-windows-process-start-time",
+            }
+            self.assertEqual(bool(c.license_text), expected)
         path.write_bytes(b"changed")
         key = "node_modules/lightningcss-linux-x64-gnu"
         with self.assertRaises(SystemExit):
