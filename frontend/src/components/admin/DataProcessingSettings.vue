@@ -412,18 +412,16 @@ import {
   savePDConsentText,
   setPDConsentRequired,
   requirePDConsentAgain,
-  getPDConsentCollection,
 } from '@/api/pdConsent';
 import { extractDocumentHtml } from '@/utils/documentTextExtract';
 import { stripHtml } from '@/utils/sanitize';
-import { formatLogin } from '@/utils/formatName';
 import { useDeletionsStore } from '@/stores/deletions';
 import { useUiStore } from '@/stores/ui';
 import TextConstructor from '@/components/text-constructor/TextConstructorLazy';
 import RefreshButton from '@/components/RefreshButton.vue';
 import BaseDropdown from '@/components/ui/BaseDropdown.vue';
 import FilterTabs from '@/components/ui/FilterTabs.vue';
-import { buildSearchVariants, matchesSearch } from '@/utils/searchVariants';
+import pdConsentCollectionMixin from './pdConsentCollectionMixin';
 import { formatMomentDate } from '@/utils/datetime';
 
 /**
@@ -435,6 +433,7 @@ import { formatMomentDate } from '@/utils/datetime';
  * людях. Соседство мешало и тем, и другим.
  */
 export default {
+  mixins: [pdConsentCollectionMixin],
   name: 'DataProcessingSettings',
   components: { TextConstructor, RefreshButton, BaseDropdown, FilterTabs },
   data() {
@@ -466,18 +465,6 @@ export default {
       pdcExtracting: false,
       pdcRequiringAgain: false,
       pdcTogglingRequired: false,
-      // Сводка сбора согласий: грузится вместе с разделом и после каждого действия,
-      // которое меняет состав согласившихся (подъём редакции).
-      pdcCollection: null,
-      pdcCollectionLoading: false,
-      pdcExporting: false,
-      // Поиск и фильтр по списку не подтвердивших. Сам список приходит урезанным
-      // (первые PendingListLimit), поэтому при первом же запросе догружаем полный:
-      // искать по видимой полусотне значит врать администратору «никого не нашлось».
-      pdcPendingQuery: '',
-      pdcPendingOrg: null,
-      pdcPendingFull: null,
-      pdcPendingFullLoading: false,
     };
   },
   computed: {
@@ -506,16 +493,6 @@ export default {
         : 'Выключено: согласие при входе не запрашивается.';
     },
 
-    pdcCollectionRatio() {
-      const c = this.pdcCollection;
-      if (!c || !c.total) return 1;
-      return Math.min(1, Math.max(0, c.accepted / c.total));
-    },
-
-    pdcCollectionPercent() {
-      return Math.round(this.pdcCollectionRatio * 100);
-    },
-
     pdcBusy() {
       return this.pdcSaving || this.dpBusy || this.pdcRequiringAgain || this.pdcTogglingRequired
         || this.policySaving || this.policyExtracting;
@@ -541,47 +518,6 @@ export default {
         && Boolean(stripHtml(this.policyText).trim()) && this.policyText !== this.policy?.text;
     },
 
-    /** Список, по которому идут поиск и фильтр: полный, если он уже догружен. */
-    pdcPendingSource() {
-      return this.pdcPendingFull || this.pdcCollection?.pending_users || [];
-    },
-
-    pdcPendingOrgOptions() {
-      const names = new Set();
-      for (const person of this.pdcPendingSource) {
-        if (person.organization) names.add(person.organization);
-      }
-      return [{ id: null, name: 'Все организации' }]
-        .concat([...names].sort((a, b) => a.localeCompare(b, 'ru')).map((name) => ({ id: name, name })));
-    },
-
-    pdcPendingRows() {
-      const variants = buildSearchVariants(this.pdcPendingQuery);
-      return this.pdcPendingSource.filter((person) => {
-        if (this.pdcPendingOrg && person.organization !== this.pdcPendingOrg) return false;
-        if (!this.pdcPendingQuery.trim()) return true;
-        return matchesSearch(
-          `${person.full_name || ''} ${person.username || ''} ${person.organization || ''}`,
-          variants,
-        );
-      });
-    },
-
-    /**
-     * Список на руках целиком. Пока это не так, поиск отвечает только за
-     * показанную часть, и молчать об этом нельзя: «никого не нашлось» тогда
-     * означает «не нашлось среди показанных», а выглядит как факт.
-     */
-    pdcPendingComplete() {
-      if (!this.pdcCollection) return true;
-      return !this.pdcCollection.truncated || Boolean(this.pdcPendingFull);
-    },
-
-    /** Поиск или фильтр сузили список - об этом стоит сказать числом. */
-    pdcPendingFiltered() {
-      return this.pdcPendingRows.length !== this.pdcPendingSource.length;
-    },
-
     pdcHasText() {
       const html = this.pdcText || '';
       if (/<img/i.test(html)) return true;
@@ -594,16 +530,6 @@ export default {
     // тому тексту, который человеку показывают.
     pdcTextChanged() {
       return (this.pdcText || '') !== (this.pdcSavedText || '');
-    },
-  },
-  watch: {
-    // Догрузка полного списка могла не удаться. Следующая же попытка поиска -
-    // самый естественный момент попробовать снова: именно она от полноты зависит.
-    pdcPendingQuery() {
-      if (!this.pdcPendingComplete) this.loadPdcPendingFull();
-    },
-    pdcPendingOrg() {
-      if (!this.pdcPendingComplete) this.loadPdcPendingFull();
     },
   },
   mounted() {
@@ -808,95 +734,6 @@ export default {
         });
       } finally {
         this.pdcLoading = false;
-      }
-    },
-
-    async fetchPdcCollection() {
-      this.pdcCollectionLoading = true;
-      try {
-        this.pdcCollection = await getPDConsentCollection();
-        this.pdcPendingFull = null;
-        if (this.pdcCollection?.truncated) this.loadPdcPendingFull();
-      } catch (error) {
-        console.error('Не удалось загрузить сводку по сбору согласий:', error);
-        this.pdcCollection = null;
-      } finally {
-        this.pdcCollectionLoading = false;
-      }
-    },
-
-    /**
-     * Догружает полный список не подтвердивших. Нужен поиску и фильтру: искать по
-     * показанной части значит отвечать «никого не нашлось» про человека, который в
-     * списке есть. Грузим один раз на обновление сводки.
-     */
-    async loadPdcPendingFull() {
-      if (this.pdcPendingFullLoading || this.pdcPendingFull) return;
-      this.pdcPendingFullLoading = true;
-      try {
-        const full = await getPDConsentCollection({ full: true });
-        this.pdcPendingFull = full?.pending_users || null;
-      } catch (error) {
-        // Молчать нельзя: подпись под таблицей скажет, что список неполный, а
-        // следующая попытка поиска попробует догрузить его снова.
-        console.error('Не удалось загрузить полный список не подтвердивших:', error);
-      } finally {
-        this.pdcPendingFullLoading = false;
-      }
-    },
-
-    /** Логин с собачкой; прочерк, когда логина нет. */
-    loginLabel(username) {
-      return formatLogin(username) || '-';
-    },
-
-    async exportPdcPending() {
-      if (!this.pdcCollection?.pending_users?.length) return;
-      this.pdcExporting = true;
-      try {
-        // В файл идут ВСЕ, а не показанная часть: урезанная выгрузка тихо теряет людей.
-        // Полный список обычно уже на руках - его тянет таблица ради поиска.
-        // Идём на сервер только если догрузка не удалась.
-        let rows = this.pdcPendingFull || this.pdcCollection.pending_users || [];
-        if (this.pdcCollection.truncated && !this.pdcPendingFull) {
-          const full = await getPDConsentCollection({ full: true });
-          rows = full.pending_users || [];
-        }
-        const ExcelJS = (await import('exceljs')).default;
-        const workbook = new ExcelJS.Workbook();
-        const sheet = workbook.addWorksheet('Не подтвердили');
-
-        const headerRow = sheet.addRow(['ФИО', 'Логин', 'Организация']);
-        headerRow.height = 25;
-        headerRow.eachCell((cell) => {
-          cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF4F5BDF' } };
-          cell.font = { name: 'Verdana', size: 11, bold: true, color: { argb: 'FFFFFFFF' } };
-          cell.alignment = { vertical: 'middle', horizontal: 'center' };
-        });
-        rows.forEach((person) => {
-          sheet.addRow([person.full_name, person.username, person.organization]);
-        });
-        sheet.columns.forEach((column) => { column.width = 32; });
-
-        const buffer = await workbook.xlsx.writeBuffer();
-        const blob = new Blob([buffer], {
-          type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-        });
-        const url = window.URL.createObjectURL(blob);
-        const link = document.createElement('a');
-        link.href = url;
-        link.download = `Не подтвердили согласие_Редакция № ${this.pdcCollection.version}.xlsx`;
-        document.body.appendChild(link);
-        link.click();
-        link.remove();
-        window.URL.revokeObjectURL(url);
-      } catch (error) {
-        useDeletionsStore().notify({
-          prefix: error?.message || 'Не удалось выгрузить список',
-          type: 'error',
-        });
-      } finally {
-        this.pdcExporting = false;
       }
     },
 
@@ -1410,161 +1247,5 @@ export default {
 .pdc-editor {
   margin-bottom: 4px;
 }
-
-.pdc-collection {
-  margin-top: 20px;
-  padding: 16px 18px;
-  border: 1px solid var(--color-border, var(--border));
-  border-radius: var(--radius-md, 15px);
-  background: var(--surface);
-}
-
-.pdc-collection__head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-  margin-bottom: 12px;
-}
-
-.pdc-collection__title {
-  margin: 0;
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--color-text, var(--text));
-}
-
-/* Дорожка приглушена намеренно: на акцентном оттенке пустая полоса читалась как
-   заполненная, и «0 из 18» выглядело как «собрано всё» (замер на стенде). */
-.pdc-collection__bar {
-  height: 6px;
-  border-radius: 999px;
-  overflow: hidden;
-  background: color-mix(in srgb, var(--color-text, var(--text)) 12%, transparent);
-}
-
-.pdc-collection__fill {
-  height: 100%;
-  background: var(--accent);
-  transform: scaleX(0);
-  transform-origin: left center;
-  transition: transform 0.2s ease-out;
-}
-
-.pdc-collection__counts {
-  margin: 8px 0 12px;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--color-text, var(--text));
-}
-
-/* Не подтвердившие - обычная таблица проекта: шапка с поиском и фильтром,
-   строки с подписями колонок, на узком экране rt-* разворачивает их в карточки. */
-.pdc-pending {
-  margin-top: 14px;
-}
-
-.pdc-pending__toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 10px;
-  margin-bottom: 10px;
-}
-
-.pdc-pending__title {
-  margin: 0;
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--color-text, var(--text));
-}
-
-.pdc-pending__controls {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.pdc-pending__search {
-  width: 260px;
-  max-width: 100%;
-}
-
-.pdc-pending__filter {
-  min-width: 200px;
-}
-
-.pdc-pending__warn {
-  color: var(--warning-text);
-}
-
-.pdc-pending__table {
-  border: 1px solid var(--color-border, var(--border));
-  border-radius: var(--radius-md, 15px);
-  overflow: hidden;
-}
-
-.pdc-pending__head,
-.pdc-pending__row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 9px 14px;
-}
-
-.pdc-pending__head {
-  background: var(--color-bg-muted, color-mix(in srgb, var(--text) 4%, var(--surface)));
-  font-size: 12px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
-  color: var(--color-text-muted, var(--text-muted));
-}
-
-.pdc-pending__body {
-  max-height: 320px;
-  overflow-y: auto;
-}
-
-.pdc-pending__row {
-  border-top: 1px solid var(--color-border, var(--border));
-  font-size: 13px;
-  color: var(--color-text, var(--text));
-}
-
-.pdc-pending__col {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.pdc-pending__col--name {
-  flex: 1 1 40%;
-}
-
-.pdc-pending__col--login {
-  flex: 0 0 26%;
-  color: var(--color-text-muted, var(--text-muted));
-}
-
-.pdc-pending__col--org {
-  flex: 1 1 34%;
-  color: var(--color-text-muted, var(--text-muted));
-}
-
-@media (max-width: 767.98px) {
-  .pdc-pending__search,
-  .pdc-pending__filter {
-    width: 100%;
-  }
-
-  .pdc-pending__controls {
-    width: 100%;
-  }
-}
-
 </style>
+<style scoped src="./pdConsentCollection.css"></style>

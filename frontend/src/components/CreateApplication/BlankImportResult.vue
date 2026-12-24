@@ -124,7 +124,7 @@
     >
       <ApplicationDataNotice
         v-model="pdConsent"
-        :label="consentSubjectsLabel + ' уведомлены об обработке персональных данных'"
+        :label="consentNotice"
         test-id="bim-pd-consent-checkbox"
         :required="pdConsentRequired"
         load-current
@@ -497,15 +497,11 @@ export default {
     showPDConsent() {
       return this.fieldVisible('pd_consent');
     },
-    // У бланка машин поле по умолчанию выключено, но администратор может его включить -
-    // тогда подпись обязана говорить про владельцев машин, а не про работников.
-    consentSubjectsLabel() {
-      return this.isPeople ? 'Все работники списка' : 'Владельцы машин из списка';
+    consentNotice() {
+      const subjects = this.isPeople ? 'Все работники списка' : 'Владельцы машин из списка';
+      return `${subjects} уведомлены об обработке персональных данных`;
     },
-    // Обязательность выбора - ЗЕРКАЛО ручных форм (EmployeeForm.vue:491-492,
-    // VehicleForm.vue:573-574): "видимо И required", а не одно только "видимо".
-    // Видимое необязательное поле грид всё равно рисует (можно выбрать по желанию),
-    // но submit им не блокируется.
+    // Как и в ручных формах, только видимое обязательное поле блокирует отправку.
     targetTablesRequired() {
       return this.showTargetTables && this.fieldRequired('target_tables');
     },
