@@ -42,10 +42,25 @@ vi.mock('@/components/onboarding/demoBackend', () => ({
  * нужно сперва «завести» человеку заявку - как это делает gatingData на старте.
  */
 async function withOwnApplication(store) {
-  if (!useAuthStore().userId) useAuthStore().setTokens(createMockJWT({ username: 'fixture', user_id: 101 }));
+  if (!useAuthStore().userId) enterWithFixture(createMockJWT({ username: 'fixture', user_id: 101 }));
   store.ownApplicationLoaded = false;
   getUserApplicationsPaginated.mockResolvedValue({ items: [{ id: 1 }], meta: { total: 1 } });
   await store.ensureOwnApplication();
+}
+
+// Эти сценарии начинаются с уже загруженными правами учебного пользователя.
+// Применяем заданные тестом данные после первого входа, когда очищен гостевой контекст.
+function enterWithFixture(token) {
+  const auth = useAuthStore();
+  const permissions = usePermissionsStore();
+  const { mode, effective, loaded } = permissions;
+  const type = auth.userTypeCode;
+  const initial = !auth.token;
+  auth.setTokens(token);
+  if (initial) {
+    Object.assign(permissions, { mode, effective, loaded });
+    auth.userTypeCode = type;
+  }
 }
 
 function createMockJWT(payload, expiresInSeconds = 3600) {
@@ -254,7 +269,7 @@ describe('onboarding store', () => {
       syncDemoBackend.mockClear();
       const store = useOnboardingStore(); store.ownApplicationLoaded = false;
       store.approvalRoleLoaded = true; store.approvalRole = { isApprover: true, isReviewer: false };
-      grant('page.center'); useAuthStore().setTokens(createMockJWT({ username: 'fixture', user_id: 101 }));
+      grant('page.center'); enterWithFixture(createMockJWT({ username: 'fixture', user_id: 101 }));
     });
 
     it('без своей заявки тур поднимает пример', async () => {
@@ -396,7 +411,7 @@ describe('onboarding store', () => {
   describe('состав тура не зависит от данных', () => {
     beforeEach(() => {
       useOnboardingStore().ownApplicationLoaded = false;
-      useAuthStore().setTokens(createMockJWT({ username: 'fixture', user_id: 101 }));
+      enterWithFixture(createMockJWT({ username: 'fixture', user_id: 101 }));
     });
     it('без своей заявки шаги про её карточку остаются', async () => {
       grant(...USER_TOUR_RIGHTS);
@@ -565,7 +580,7 @@ describe('onboarding store', () => {
     const keys = (store) => store.availableTours.map((t) => t.key);
 
     it('обычный аутентифицированный пользователь видит только тур заявителя', () => {
-      useAuthStore().setTokens(createMockJWT({ username: 'ivanov' }));
+      enterWithFixture(createMockJWT({ username: 'ivanov' }));
       const store = useOnboardingStore();
       expect(keys(store)).toEqual(['user']);
     });
@@ -577,7 +592,7 @@ describe('onboarding store', () => {
 
     it('охранник по типу пользователя видит тур охраны', async () => {
       const auth = useAuthStore();
-      auth.setTokens(createMockJWT({ username: 'guard1' }));
+      enterWithFixture(createMockJWT({ username: 'guard1' }));
       auth.userTypeCode = 'security';
       getMe.mockResolvedValue({ user_type_code: 'security' });
       const store = useOnboardingStore();
@@ -586,14 +601,14 @@ describe('onboarding store', () => {
     });
 
     it('тур охраны доступен и по праву page.available без типа security', () => {
-      useAuthStore().setTokens(createMockJWT({ username: 'ivanov' }));
+      enterWithFixture(createMockJWT({ username: 'ivanov' }));
       grant('page.available');
       const store = useOnboardingStore();
       expect(keys(store)).toContain('guard');
     });
 
     it('тур охраны доступен по праву page.available', () => {
-      useAuthStore().setTokens(createMockJWT({ username: 'ivanov' }));
+      enterWithFixture(createMockJWT({ username: 'ivanov' }));
       grant('page.available');
       const store = useOnboardingStore();
       expect(keys(store)).toContain('guard');
@@ -602,7 +617,7 @@ describe('onboarding store', () => {
     // Одного page.tables мало: большая часть тура живёт на «Доступных мне», куда
     // это право не пускает, и тур обрывался бы на первом шаге сегмента.
     it('тур охраны не появляется по одному праву page.tables', () => {
-      useAuthStore().setTokens(createMockJWT({ username: 'ivanov' }));
+      enterWithFixture(createMockJWT({ username: 'ivanov' }));
       grant('page.tables');
       const store = useOnboardingStore();
       expect(keys(store)).not.toContain('guard');
@@ -611,7 +626,7 @@ describe('onboarding store', () => {
     it('согласующий (isReviewer) получает тур approve', async () => {
       getMyApprovalRole.mockResolvedValue({ is_approver: false, is_reviewer: true });
       grant('page.center'); // чужие заявки согласуют только из центра
-      useAuthStore().setTokens(createMockJWT({ username: 'ivanov' }));
+      enterWithFixture(createMockJWT({ username: 'ivanov' }));
       const store = useOnboardingStore();
       await store.ensureApprovalRole();
 
@@ -622,7 +637,7 @@ describe('onboarding store', () => {
 
     it('принимающий (isApprover) прошёл бы гейт accept', async () => {
       getMyApprovalRole.mockResolvedValue({ is_approver: true, is_reviewer: false });
-      useAuthStore().setTokens(createMockJWT({ username: 'ivanov' }));
+      enterWithFixture(createMockJWT({ username: 'ivanov' }));
       const store = useOnboardingStore();
       await store.ensureApprovalRole();
       expect(store.tourContext.approvalRole).toEqual({ isApprover: true, isReviewer: false });
@@ -632,7 +647,7 @@ describe('onboarding store', () => {
       const permissions = usePermissionsStore();
       permissions.mode = 'super';
       const auth = useAuthStore();
-      auth.setTokens(createMockJWT({ username: 'root', is_super_admin: true }));
+      enterWithFixture(createMockJWT({ username: 'root', is_super_admin: true }));
       auth.userTypeCode = 'security';
       const store = useOnboardingStore();
       // Право approve супер-админу даёт режим super, а вот accept гейтится
@@ -643,7 +658,7 @@ describe('onboarding store', () => {
 
   describe('pickAutostartTour (приоритет автозапуска)', () => {
     function setupAdmin(mode) {
-      useAuthStore().setTokens(createMockJWT({ username: 'fixture', user_id: 101, is_super_admin: mode === 'super' }));
+      enterWithFixture(createMockJWT({ username: 'fixture', user_id: 101, is_super_admin: mode === 'super' }));
       usePermissionsStore().mode = mode;
       getOnboardingStatus.mockResolvedValue({ completed: {}, finished: [] });
       return useOnboardingStore();
@@ -689,9 +704,102 @@ describe('onboarding store', () => {
       expect(store.isManual).toBe(true);
     });
 
+    async function reloadAdmin() {
+      setActivePinia(createPinia());
+      usePermissionsStore().loaded = true;
+      const store = setupAdmin('admin');
+      await createAutostart(store, () => '/news')();
+      return store;
+    }
+
+    it.each([['admin', false], ['guard', false], ['guard', true]])(
+      'старая запись %s при наличии истории %s', async (key, seen) => {
+        if (seen) getOnboardingStatus.mockResolvedValueOnce({ completed: { admin: 1 }, finished: [] });
+        saveProgress(101, key, 1, true);
+        const storageKey = 'ob:progress:101:' + key;
+        const saved = JSON.parse(localStorage.getItem(storageKey));
+        delete saved.automatic;
+        localStorage.setItem(storageKey, JSON.stringify(saved));
+        const resumed = await reloadAdmin();
+        expect(resumed.resumedFrom).toBe(1);
+        expect(resumed.isManual).toBe(seen);
+      },
+    );
+
+    it('после потери связи сохраняет выбор, повторяет запись и допускает последующий сброс', async () => {
+      const first = await reloadAdmin();
+      first.setIndex(1);
+      markOnboardingComplete.mockRejectedValueOnce(new Error('offline'));
+      first.markCompleted(false);
+      first.stop();
+      await Promise.resolve();
+      expect(markOnboardingComplete).toHaveBeenCalledOnce();
+      const next = await reloadAdmin();
+      expect(next.isActive).toBe(false);
+      expect(next.hasFinished('admin')).toBe(false);
+      expect(markOnboardingComplete).toHaveBeenCalledTimes(2);
+      expect(markOnboardingComplete.mock.calls[1]).toEqual(markOnboardingComplete.mock.calls[0]);
+      expect(next.start({ tour: 'admin', manual: true })).toBe(true);
+      expect(next.currentIndex).toBe(1);
+      next.stop();
+      // После подтверждения записи пустой статус снова означает сброс на сервере.
+      expect((await reloadAdmin()).isActive).toBe(true);
+      expect(markOnboardingComplete).toHaveBeenCalledTimes(2);
+    });
+
+    it('не передаёт чужую отметку и не повторяет уже принятую сервером запись', async () => {
+      const first = await reloadAdmin();
+      markOnboardingComplete.mockRejectedValueOnce(new Error('offline'));
+      first.markCompleted(false);
+      first.stop();
+      await Promise.resolve();
+      const version = first.completedByTour.admin;
+      useAuthStore().setTokens(createMockJWT({ username: 'other', user_id: 202 }));
+      await first.loadStatus();
+      expect(first.hasSeenAnyTour()).toBe(false);
+      getOnboardingStatus.mockResolvedValueOnce({ completed: { admin: version }, finished: ['admin'] });
+      const confirmed = await reloadAdmin();
+      expect(confirmed.hasFinished('admin')).toBe(true);
+      expect(markOnboardingComplete).toHaveBeenCalledOnce();
+      expect((await reloadAdmin()).isActive).toBe(true);
+    });
+
+    it.each([false, true])('после перезагрузки сохраняет способ запуска тура (ручной %s)', async (manual) => {
+      const initial = setupAdmin('admin');
+      const launch = store => createAutostart(store, () => '/news')();
+      if (manual) {
+        await initial.ensureSelectionContext();
+        expect(initial.start({ tour: 'admin', manual: true })).toBe(true);
+      } else {
+        await launch(initial);
+      }
+      initial.setIndex(1);
+
+      // Новое хранилище приложения, тот же браузер и тот же пользователь.
+      setActivePinia(createPinia());
+      usePermissionsStore().loaded = true;
+      const resumed = setupAdmin('admin');
+      await launch(resumed);
+      expect(resumed.activeTourKey).toBe('admin');
+      expect(resumed.resumedFrom).toBe(1);
+      expect(resumed.isManual).toBe(manual);
+      if (!resumed.isManual) resumed.markCompleted(false);
+      resumed.stop();
+      expect(resumed.hasFinished('admin')).toBe(false);
+      if (!manual) {
+        expect(markOnboardingComplete).toHaveBeenCalledOnce();
+        await launch(resumed);
+        expect(resumed.isActive).toBe(false);
+      } else {
+        expect(markOnboardingComplete).not.toHaveBeenCalled();
+      }
+      expect(resumed.start({ tour: 'admin', manual: true })).toBe(true);
+      expect(resumed.currentIndex).toBe(1);
+    });
+
     it('охрана приоритетнее заявителя', async () => {
       const auth = useAuthStore();
-      auth.setTokens(createMockJWT({ username: 'guard1' }));
+      enterWithFixture(createMockJWT({ username: 'guard1' }));
       auth.userTypeCode = 'security';
       getMe.mockResolvedValue({ user_type_code: 'security' });
       const store = useOnboardingStore();
@@ -704,7 +812,7 @@ describe('onboarding store', () => {
     // охрану, вернулся на «Обзор», поехал тур пользователя, и так по всем.
     it('после любого показанного тура автозапуск молчит - остальные только вручную', () => {
       const auth = useAuthStore();
-      auth.setTokens(createMockJWT({ username: 'guard1' }));
+      enterWithFixture(createMockJWT({ username: 'guard1' }));
       auth.userTypeCode = 'security';
       const store = useOnboardingStore();
       store.completedByTour = { guard: SECURITY_ONBOARDING_VERSION };
@@ -713,7 +821,7 @@ describe('onboarding store', () => {
 
     it('брошенный на середине тур автозапуск тоже гасит', () => {
       const auth = useAuthStore();
-      auth.setTokens(createMockJWT({ username: 'guard1' }));
+      enterWithFixture(createMockJWT({ username: 'guard1' }));
       auth.userTypeCode = 'security';
       const store = useOnboardingStore();
       // Версия записана, но до финала не дошли - finishedTours пуст.
@@ -724,7 +832,7 @@ describe('onboarding store', () => {
 
     it('все доступные туры пройдены - автозапускать нечего', () => {
       const auth = useAuthStore();
-      auth.setTokens(createMockJWT({ username: 'guard1' }));
+      enterWithFixture(createMockJWT({ username: 'guard1' }));
       auth.userTypeCode = 'security';
       const store = useOnboardingStore();
       store.completedByTour = {
@@ -773,7 +881,7 @@ describe('onboarding store', () => {
 
     it('после ожидания автозапуск видит тур, гейтящийся правом', async () => {
       const auth = useAuthStore();
-      auth.setTokens(createMockJWT({ username: 'admin1' }));
+      enterWithFixture(createMockJWT({ username: 'admin1' }));
       auth.loadUserTypeCode = vi.fn();
       const permissions = usePermissionsStore();
       permissions.loaded = false;

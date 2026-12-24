@@ -1,5 +1,5 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { shallowMount, mount, flushPromises } from '@vue/test-utils';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { enableAutoUnmount, shallowMount, mount, flushPromises } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import CreateApplication from '../CreateApplication.vue';
 import UserInfoRow from '../UserInfoRow.vue';
@@ -24,6 +24,8 @@ const hasPermission = vi.fn().mockReturnValue(false);
 vi.mock('@/stores/permissions', () => ({
   usePermissionsStore: () => ({ hasPermission }),
 }));
+
+enableAutoUnmount(afterEach);
 
 beforeEach(() => {
   setActivePinia(createPinia());
@@ -136,23 +138,19 @@ describe('CreateApplication - организация и компания в по
     expect(body.organization_name).toBe(expected.organization_name);
   });
 
-  it('черновик хранит id рядом с наименованием', async () => {
+  it('в памяти наименование применяется вместе с идентификатором', async () => {
     const w = await mountApp();
-    w.vm.organization = 'ООО "Максима Групп"';
-    w.vm.organizationId = 42;
-    w.vm.company = 'ООО "Победа"';
-    w.vm.companyId = 7;
-
-    w.vm.saveToLocalStorage();
-    const draft = JSON.parse(localStorage.getItem('draftApplicationState'));
-    expect(draft.organizationId).toBe(42);
-    expect(draft.companyId).toBe(7);
-
-    w.vm.organizationId = null;
-    w.vm.companyId = null;
-    w.vm.restoreFromLocalStorage();
+    const data = {
+      organization: 'ООО "Максима Групп"', organizationId: 42,
+      company: 'ООО "Победа"', companyId: 7,
+    };
+    await w.vm.applyDraftData(data);
+    expect(w.vm.organization).toBe(data.organization);
     expect(w.vm.organizationId).toBe(42);
+    expect(w.vm.company).toBe(data.company);
     expect(w.vm.companyId).toBe(7);
+    expect(localStorage.getItem('draftApplicationState')).toBeNull();
+    expect(sessionStorage.getItem('draftApplicationState')).toBeNull();
   });
 });
 

@@ -5,6 +5,8 @@ import permissionsKeysPlugin from './build/vite-plugin-permissions.js'
 
 export default defineConfig({
   plugins: [vue(), permissionsKeysPlugin()],
+  // Метки ставим при сборке, до подстановки уникального значения прокси.
+  html: { cspNonce: '__CSP_NONCE__' },
   resolve: {
     alias: {
       '@': path.resolve(__dirname, 'src'),

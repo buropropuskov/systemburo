@@ -1,263 +1,303 @@
 <template>
-  <Teleport to="body">
-    <transition
-      name="modal-fade"
-      @after-leave="onAfterLeave"
+  <BaseModal
+    :show="true"
+    appear
+    title="Настройка полей"
+    width="min(840px, 95vw)"
+    content-class="attachment-fields-editor"
+    content-testid="attachment-fields-modal"
+    :z-index="12000"
+    :closable="!isSaving"
+    :close-on-overlay="!isSaving"
+    @close="requestClose"
+  >
+    <template #header>
+      <div class="fields-heading">
+        <h2>Настройка полей</h2>
+        <span
+          v-if="attachmentName"
+          :title="attachmentName"
+        >{{ attachmentName }}</span>
+      </div>
+    </template>
+
+    <div
+      v-if="loading"
+      class="modal-state"
     >
+      <LoaderSpinner label="Загрузка настройки полей..." />
+    </div>
+    <template v-else>
       <div
-        v-if="visible"
-        class="modal-overlay"
-        data-testid="attachment-fields-modal"
-        @mousedown="onOverlayMousedown"
-        @mouseup="onOverlayMouseup"
+        class="fields-tabs"
+        role="group"
+        aria-label="Группы полей"
+      >
+        <button
+          v-for="tab in tabs"
+          :key="tab.key"
+          type="button"
+          :aria-label="tab.label"
+          :aria-pressed="activeTab === tab.key"
+          :data-testid="`fields-tab-${tab.key}`"
+          @click="activeTab = tab.key"
+        >
+          <template v-if="tab.key === 'custom'">
+            <span class="wide-only">{{ tab.label }}</span>
+            <span class="compact-only">Доп. поля</span>
+          </template>
+          <template v-else>
+            {{ tab.label }}
+          </template>
+        </button>
+      </div>
+
+      <fieldset
+        class="fields-body"
+        :disabled="isSaving"
       >
         <div
-          class="fields-modal"
-          @mousedown.stop
+          v-for="group in groups"
+          v-show="activeTab === group.key"
+          :key="group.key"
         >
-          <div class="modal-header">
-            <h3>Настройка полей{{ attachmentName ? ` «${attachmentName}»` : '' }}</h3>
-            <button
-              class="close-btn"
-              aria-label="Закрыть"
-              @click="requestClose"
+          <div class="matrix">
+            <div class="matrix-head">
+              <strong>Поле в заявке</strong>
+              <span>Показывать</span>
+              <span>Обязательно</span>
+            </div>
+            <div
+              v-for="field in group.fields"
+              :key="field.key"
+              class="matrix-row"
+              :class="{ 'is-hidden': !field.visible }"
+              :data-testid="`field-row-${field.key}`"
             >
-              ×
-            </button>
+              <span>{{ field.label }}</span>
+              <ToggleSwitch
+                v-model="field.visible"
+                :input-label="`Показывать — ${field.label}`"
+                :data-testid="`field-visible-${field.key}`"
+              />
+              <ToggleSwitch
+                v-if="field.requirable"
+                v-model="field.required"
+                :disabled="!field.visible"
+                :input-label="`Обязательно — ${field.label}`"
+                :data-testid="`field-required-${field.key}`"
+              />
+              <span
+                v-else
+                class="matrix-dash"
+                title="Обязательность не настраивается"
+              >—</span>
+            </div>
+          </div>
+          <p class="fields-hint">
+            Скрытые поля не видны при подаче заявки. Обязательные нужно заполнить перед отправкой.
+          </p>
+        </div>
+
+        <div
+          v-show="activeTab === 'custom'"
+          ref="customPanel"
+          class="custom-body"
+        >
+          <p class="custom-hint">
+            Произвольные текстовые поля заявки. Стрелки справа задают порядок в форме подачи.
+          </p>
+
+          <div
+            v-if="!customFields.length"
+            class="custom-empty"
+          >
+            Дополнительных полей нет
           </div>
 
-          <div class="modal-content">
-            <div
-              v-if="loading"
-              class="modal-state"
-            >
-              <LoaderSpinner label="Загрузка настройки полей..." />
+          <div
+            v-else
+            class="ctable"
+          >
+            <div class="ctable-head">
+              <span>Заголовок</span>
+              <span>Плейсхолдер</span>
+              <span class="ctable-head--c">Обязательно</span>
+              <span />
             </div>
-
-            <template v-else>
-              <p class="fields-hint">
-                Скрытые поля не показываются при подаче заявки.
-              </p>
-
-              <div class="groups">
-                <div
-                  v-for="group in groups"
-                  :key="group.key"
-                  class="gcard"
+            <div class="ctable-scroll">
+              <div
+                v-for="(cf, i) in customFields"
+                :key="cf.uid"
+                class="ctable-row"
+                :data-testid="`custom-row-${i}`"
+              >
+                <input
+                  v-model="cf.label"
+                  type="text"
+                  aria-label="Заголовок"
+                  class="lk-input ctable-input"
+                  :class="{ 'ctable-input--invalid': invalidCustomUid === cf.uid }"
+                  maxlength="200"
+                  placeholder="Заголовок"
+                  :data-testid="`custom-label-${i}`"
+                  @input="invalidCustomUid === cf.uid && (invalidCustomUid = null)"
                 >
-                  <div class="ghead">
-                    <span class="ghead-dot" />
-                    <h4>{{ group.label }}</h4>
-                    <span class="ghead-count">{{ group.fields.length }}</span>
-                  </div>
-                  <div class="matrix">
-                    <div class="matrix-head">
-                      <span>Поле</span>
-                      <span>Показывать</span>
-                      <span>Обязательно</span>
-                    </div>
-                    <div
-                      v-for="field in group.fields"
-                      :key="field.key"
-                      class="matrix-row"
-                      :data-testid="`field-row-${field.key}`"
-                    >
-                      <div class="matrix-name">{{ field.label }}</div>
-                      <div class="matrix-cell">
-                        <ToggleSwitch
-                          v-model="field.visible"
-                          :data-testid="`field-visible-${field.key}`"
-                        />
-                      </div>
-                      <div class="matrix-cell matrix-cell--req">
-                        <ToggleSwitch
-                          v-if="field.requirable"
-                          v-model="field.required"
-                          :disabled="!field.visible"
-                          :data-testid="`field-required-${field.key}`"
-                        />
-                        <span
-                          v-else
-                          class="matrix-dash"
-                        >—</span>
-                      </div>
-                    </div>
-                  </div>
+                <input
+                  v-model="cf.placeholder"
+                  type="text"
+                  aria-label="Плейсхолдер"
+                  class="lk-input ctable-input"
+                  maxlength="200"
+                  placeholder="Плейсхолдер"
+                  :data-testid="`custom-placeholder-${i}`"
+                >
+                <div class="ctable-req">
+                  <span class="compact-only">Обязательно</span>
+                  <ToggleSwitch
+                    v-model="cf.required"
+                    :input-label="`Обязательно — ${cf.label || i + 1}`"
+                    :data-testid="`custom-required-${i}`"
+                  />
                 </div>
-              </div>
-
-              <div class="gcard custom-card">
-                <div class="ghead">
-                  <span class="ghead-dot" />
-                  <h4>Дополнительные поля</h4>
-                  <span class="ghead-count">{{ customFields.length }}</span>
-                </div>
-                <div class="custom-body">
-                  <p class="custom-hint">
-                    Произвольные текстовые поля заявки. Стрелки справа задают порядок в форме подачи.
-                  </p>
-
-                  <div
-                    v-if="!customFields.length"
-                    class="custom-empty"
-                  >
-                    Дополнительных полей нет
-                  </div>
-
-                  <div
-                    v-else
-                    class="ctable"
-                  >
-                    <div class="ctable-head">
-                      <span>Заголовок</span>
-                      <span>Плейсхолдер</span>
-                      <span class="ctable-head--c">Обязат.</span>
-                      <span />
-                    </div>
-                    <div class="ctable-scroll">
-                      <div
-                        v-for="(cf, i) in customFields"
-                        :key="cf.uid"
-                        class="ctable-row"
-                        :data-testid="`custom-row-${i}`"
-                      >
-                        <input
-                          ref="labelInputs"
-                          v-model="cf.label"
-                          class="lk-input ctable-input"
-                          :class="{ 'ctable-input--invalid': invalidCustomIndex === i }"
-                          maxlength="200"
-                          placeholder="Заголовок"
-                          :data-testid="`custom-label-${i}`"
-                          @input="invalidCustomIndex = null"
-                        >
-                        <input
-                          v-model="cf.placeholder"
-                          class="lk-input ctable-input"
-                          maxlength="200"
-                          placeholder="Плейсхолдер"
-                          :data-testid="`custom-placeholder-${i}`"
-                        >
-                        <div class="ctable-req">
-                          <ToggleSwitch
-                            v-model="cf.required"
-                            :data-testid="`custom-required-${i}`"
-                          />
-                        </div>
-                        <div class="ctable-ctl">
-                          <button
-                            type="button"
-                            class="order-btn"
-                            aria-label="Переместить выше"
-                            :disabled="i === 0"
-                            :data-testid="`custom-up-${i}`"
-                            @click="moveCustom(i, -1)"
-                          >
-                            ↑
-                          </button>
-                          <button
-                            type="button"
-                            class="order-btn"
-                            aria-label="Переместить ниже"
-                            :disabled="i === customFields.length - 1"
-                            :data-testid="`custom-down-${i}`"
-                            @click="moveCustom(i, 1)"
-                          >
-                            ↓
-                          </button>
-                          <button
-                            type="button"
-                            class="custom-delete"
-                            aria-label="Удалить поле"
-                            :data-testid="`custom-delete-${i}`"
-                            @click="removeCustom(i)"
-                          >
-                            ×
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-
+                <div class="ctable-ctl">
                   <button
                     type="button"
-                    class="lk-button lk-button--ghost custom-add"
-                    data-testid="custom-add"
-                    @click="addCustom"
+                    class="order-btn"
+                    aria-label="Переместить выше"
+                    :disabled="i === 0"
+                    :data-testid="`custom-up-${i}`"
+                    @click="moveCustom(i, -1)"
                   >
-                    + Добавить поле
+                    ↑
+                  </button>
+                  <button
+                    type="button"
+                    class="order-btn"
+                    aria-label="Переместить ниже"
+                    :disabled="i === customFields.length - 1"
+                    :data-testid="`custom-down-${i}`"
+                    @click="moveCustom(i, 1)"
+                  >
+                    ↓
+                  </button>
+                  <button
+                    type="button"
+                    class="custom-delete"
+                    aria-label="Удалить поле"
+                    :data-testid="`custom-delete-${i}`"
+                    @click="removeCustom(i)"
+                  >
+                    ×
                   </button>
                 </div>
               </div>
-            </template>
+            </div>
           </div>
 
-          <div class="modal-footer">
-            <button
-              class="lk-button lk-button--ghost"
-              :disabled="isSaving"
-              @click="requestClose"
-            >
-              Отмена
-            </button>
-            <button
-              class="lk-button lk-button--primary"
-              :disabled="loading || isSaving || !isDirty"
-              data-testid="fields-save"
-              @click="save"
-            >
-              {{ isSaving ? 'Сохранение...' : 'Сохранить' }}
-            </button>
-          </div>
+          <button
+            type="button"
+            class="lk-button lk-button--ghost custom-add"
+            data-testid="custom-add"
+            @click="addCustom"
+          >
+            + Добавить поле
+          </button>
         </div>
+      </fieldset>
+    </template>
+
+    <template #actions>
+      <div class="fields-actions">
+        <button
+          type="button"
+          class="preview-link"
+          aria-label="Как выглядит заявка"
+          :disabled="loading || isSaving"
+          data-testid="fields-preview"
+          @click="showPreview = true"
+        >
+          <AppIcon
+            name="applicationOpen"
+            :size="17"
+          />
+          <span class="wide-only">Как выглядит заявка</span>
+          <span class="compact-only">Заявка</span>
+        </button>
+        <button
+          type="button"
+          class="lk-button lk-button--ghost"
+          :disabled="isSaving"
+          @click="requestClose"
+        >
+          Отмена
+        </button>
+        <button
+          type="button"
+          class="lk-button lk-button--primary"
+          :disabled="loading || isSaving || !isDirty"
+          data-testid="fields-save"
+          @click="save"
+        >
+          {{ isSaving ? 'Сохранение...' : 'Сохранить' }}
+        </button>
       </div>
-    </transition>
-  </Teleport>
+    </template>
+  </BaseModal>
+  <AttachmentFieldsPreview
+    v-if="showPreview"
+    :name="attachmentName"
+    :fields="fields"
+    :groups="groups"
+    :custom-fields="customFields"
+    @close="showPreview = false"
+  />
 </template>
 
 <script>
-import { ref } from 'vue';
+import BaseModal from '@/components/ui/BaseModal.vue';
+import AppIcon from '@/components/icons/AppIcon.vue';
+import AttachmentFieldsPreview from './AttachmentFieldsPreview.vue';
 import {
   getFieldConfig, saveFieldConfig,
   createCustomField, updateCustomField, deleteCustomField,
 } from '@/api/attachment-templates';
 import { useDeletionsStore } from '@/stores/deletions';
-import { useOverlayClose } from '@/composables/useOverlayClose';
 import ToggleSwitch from '@/components/ui/ToggleSwitch.vue';
 import LoaderSpinner from '@/components/ui/LoaderSpinner.vue';
-import { setBodyScrollLock, releaseBodyScrollLock } from '@/utils/bodyScrollLock';
 
 // Подписи групп полей реестра. Порядок групп в ответе сохраняется (common впереди),
 // поэтому собираем группы в порядке появления полей.
 const GROUP_LABELS = {
-  common: 'Общие поля',
-  people: 'Поля сотрудников',
-  cars: 'Поля транспорта',
-  items: 'Поля ТМЦ',
+  common: 'Общие',
+  people: 'Сотрудники',
+  cars: 'Транспорт',
+  items: 'ТМЦ',
 };
+
+// apiRequest разворачивает ошибку envelope в { message }, а успешный
+// RespondMessage — в строку. Не считать отказ выполненным шагом при повторе.
+function checked(data) {
+  if (data == null || (typeof data === 'object' && 'message' in data)) {
+    throw new Error(data?.message || 'Нет подтверждения операции');
+  }
+  return data;
+}
 
 export default {
   name: 'AttachmentFieldsModal',
-  components: { ToggleSwitch, LoaderSpinner },
+  components: { AppIcon, BaseModal, ToggleSwitch, LoaderSpinner, AttachmentFieldsPreview },
   props: {
     uniqueAttachmentId: { type: Number, required: true },
     attachmentName: { type: String, default: '' },
     attachmentType: { type: String, default: '' },
   },
   emits: ['close', 'saved'],
-  setup(_, { emit }) {
-    // Анимация открытия/закрытия по образцу UniqueAttachmentHistoryModal: внутренний
-    // visible управляет enter/leave, emit('close') шлём только @after-leave - иначе
-    // родительский v-if размонтирует нас мгновенно и leave-анимация не проиграется.
-    const visible = ref(false);
-    const requestClose = () => { visible.value = false; };
-    const onAfterLeave = () => emit('close');
-    const { onOverlayMousedown, onOverlayMouseup } = useOverlayClose(requestClose);
-    return { visible, requestClose, onAfterLeave, onOverlayMousedown, onOverlayMouseup };
-  },
   data() {
     return {
-      loading: false,
+      loading: true,
+      activeTab: null,
+      showPreview: false,
       isSaving: false,
       fields: [],
       // Снимок настраиваемых полей на момент загрузки - для проверки "грязности".
@@ -269,9 +309,7 @@ export default {
       originalCustom: '',
       deletedCustomIds: [],
       customUidSeq: 0,
-      // Индекс поля, у которого не заполнен заголовок: подсвечивается после
-      // неудачной попытки сохранить. Уведомление не говорит, какое поле пустое.
-      invalidCustomIndex: null,
+      invalidCustomUid: null,
     };
   },
   computed: {
@@ -290,6 +328,9 @@ export default {
         group.fields.push(f);
       });
       return out;
+    },
+    tabs() {
+      return [...this.groups, { key: 'custom', label: 'Дополнительные поля' }];
     },
     // Тело PUT: только настраиваемые поля (залоченные бэк игнорирует).
     payload() {
@@ -314,23 +355,16 @@ export default {
     },
   },
   mounted() {
-    this.visible = true;
     this.load();
-    document.addEventListener('keydown', this.onKeydown);
-    setBodyScrollLock(this, true);
-  },
-  beforeUnmount() {
-    document.removeEventListener('keydown', this.onKeydown);
-    releaseBodyScrollLock(this);
   },
   methods: {
-    onKeydown(e) {
-      if (e.key === 'Escape') this.requestClose();
+    requestClose() {
+      if (!this.isSaving && !this.showPreview) this.$emit('close');
     },
     async load() {
       this.loading = true;
       try {
-        const data = await getFieldConfig(this.uniqueAttachmentId);
+        const data = checked(await getFieldConfig(this.uniqueAttachmentId));
         const base = Array.isArray(data?.base) ? data.base : [];
         this.fields = base.map((f) => ({
           key: f.key,
@@ -341,6 +375,9 @@ export default {
           requirable: f.requirable,
           locked: f.locked,
         }));
+        this.activeTab = this.groups.find((group) => group.key === this.attachmentType)?.key
+          || this.groups.find((group) => group.key !== 'common')?.key
+          || this.tabs[0].key;
         this.original = JSON.stringify(this.payload);
 
         const custom = Array.isArray(data?.custom) ? data.custom : [];
@@ -383,7 +420,7 @@ export default {
     // успеха, чтобы повторный "Сохранить" после частичного сбоя не дублировал.
     async commitCustom() {
       while (this.deletedCustomIds.length) {
-        await deleteCustomField(this.deletedCustomIds[0]);
+        checked(await deleteCustomField(this.deletedCustomIds[0]));
         this.deletedCustomIds.shift();
       }
       for (let i = 0; i < this.customFields.length; i += 1) {
@@ -395,10 +432,10 @@ export default {
           isRequired: cf.required,
         };
         if (cf.id == null) {
-          const created = await createCustomField(this.uniqueAttachmentId, body);
+          const created = checked(await createCustomField(this.uniqueAttachmentId, body));
           if (created?.id != null) cf.id = created.id;
         } else {
-          await updateCustomField(cf.id, body);
+          checked(await updateCustomField(cf.id, body));
         }
       }
     },
@@ -406,20 +443,20 @@ export default {
       if (!this.isDirty || this.isSaving) return;
       const emptyIndex = this.customFields.findIndex((c) => !c.label.trim());
       if (emptyIndex !== -1) {
-        this.invalidCustomIndex = emptyIndex;
+        this.activeTab = 'custom';
+        this.invalidCustomUid = this.customFields[emptyIndex].uid;
         useDeletionsStore().notify({ prefix: 'Заполните ', bold: 'заголовок поля', type: 'error' });
-        const inputs = this.$refs.labelInputs;
-        const input = Array.isArray(inputs) ? inputs[emptyIndex] : inputs;
-        input?.focus();
+        await this.$nextTick();
+        this.$refs.customPanel?.querySelector('.ctable-input--invalid')?.focus();
         return;
       }
       this.isSaving = true;
       try {
-        if (this.isBaseDirty) await saveFieldConfig(this.uniqueAttachmentId, this.payload);
+        if (this.isBaseDirty) checked(await saveFieldConfig(this.uniqueAttachmentId, this.payload));
         if (this.isCustomDirty) await this.commitCustom();
         useDeletionsStore().notify({ prefix: 'Настройка полей ', bold: 'сохранена', type: 'success' });
         this.$emit('saved');
-        this.requestClose();
+        this.$emit('close');
       } catch (error) {
         console.error('Error saving field config:', error);
         useDeletionsStore().notify({ prefix: 'Не удалось ', bold: 'сохранить настройку полей', type: 'error' });
@@ -431,325 +468,205 @@ export default {
 };
 </script>
 
-<style scoped>
-.modal-overlay {
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  background: var(--overlay);
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  z-index: 12000;
-  backdrop-filter: blur(0.1px);
-  -webkit-backdrop-filter: blur(0.1px);
-}
-
-.fields-modal {
-  background: var(--surface);
-  border-radius: 30px;
-  width: 960px;
-  max-width: 95%;
-  max-height: calc(var(--app-vh, 1vh) * 85);
+<style>
+/* BaseModal переносит контейнер в body, поэтому граница стилей — content-class. */
+.attachment-fields-editor.base-modal {
   display: flex;
   flex-direction: column;
-  box-shadow: 0 10px 30px var(--shadow-drop);
-}
-
-/* Анимация открытия/закрытия (паттерн BaseModal): overlay fade + контент scale */
-.modal-fade-enter-active {
-  transition: opacity 0.25s ease;
-}
-
-.modal-fade-leave-active {
-  transition: opacity 0.2s ease;
-}
-
-.modal-fade-enter-from,
-.modal-fade-leave-to {
-  opacity: 0;
-}
-
-.modal-fade-enter-active .fields-modal {
-  animation: modal-scale-in 0.25s ease;
-}
-
-.modal-fade-leave-active .fields-modal {
-  animation: modal-scale-out 0.2s ease;
-}
-
-@keyframes modal-scale-in {
-  from { transform: scale(0.95); opacity: 0; }
-  to { transform: scale(1); opacity: 1; }
-}
-
-@keyframes modal-scale-out {
-  from { transform: scale(1); opacity: 1; }
-  to { transform: scale(0.95); opacity: 0; }
-}
-
-.modal-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 15px 25px;
-  border-bottom: 1px solid var(--border);
-}
-
-.modal-header h3 {
-  margin: 0;
-  font-size: 18px;
-  font-weight: 600;
+  overflow: hidden;
   color: var(--text);
+  font-size: 14px;
 }
-
-.close-btn {
-  background: none;
-  border: none;
-  font-size: 24px;
-  color: var(--text-muted);
-  cursor: pointer;
-  width: 32px;
-  height: 32px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 50%;
-  transition: all 0.2s ease;
-}
-
-.close-btn:hover {
-  background: var(--surface-2);
-  color: var(--text);
-}
-
-.modal-content {
-  padding: 20px 25px;
+.attachment-fields-editor > .base-modal__body {
+  min-height: 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.attachment-fields-editor > .base-modal__header,
+.attachment-fields-editor > .base-modal__actions {
+  flex-shrink: 0;
+}
+@media (min-width: 768px) {
+  .attachment-fields-editor > .base-modal__header { padding: 21px 26px; gap: 25px; }
+  .attachment-fields-editor > .base-modal__actions { padding: 16px 26px; }
+}
+</style>
+
+<style scoped>
+.fields-heading,
+.fields-actions,
+.preview-link,
+.fields-tabs {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.fields-heading {
+  gap: 16px;
+  flex: 1;
+}
+
+.fields-heading h2 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.4px;
+  white-space: nowrap;
+}
+
+.fields-heading span {
+  padding-left: 16px;
+  border-left: 1px solid var(--border);
+  font-size: 15px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  max-width: 100%;
 }
 
 .modal-state {
-  display: flex;
-  align-items: center;
-  justify-content: center;
   padding: 40px;
-  color: var(--text-muted);
+  text-align: center;
 }
 
-.fields-hint {
-  margin: 0 0 16px;
-  font-size: 12px;
-  line-height: 1.5;
-  color: var(--text-muted);
-}
-
-/* Группы - явные блоки-карточки, тайлятся горизонтально; узко -> в столбец. */
-.groups {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 16px;
-  align-items: flex-start;
-}
-
-.gcard {
-  flex: 1 1 300px;
-  min-width: 280px;
-  border: 1px solid color-mix(in srgb, var(--accent) 25%, var(--surface));
-  border-radius: var(--radius-md);
+.fields-tabs {
+  position: sticky;
+  top: 0;
+  z-index: 1;
   background: var(--surface);
-  overflow: hidden;
-  box-shadow: 0 1px 2px rgba(20, 24, 40, 0.04);
+  gap: 24px;
+  border-bottom: 1px solid var(--border);
+  padding: 0 27px;
 }
 
-/* Доп. поля - отдельный блок на всю ширину снизу. */
-.custom-card {
-  flex: none;
-  width: 100%;
-  margin-top: 16px;
-}
-
-.ghead {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  padding: 11px 16px;
-  background: var(--accent-tint);
-  border-bottom: 1px solid color-mix(in srgb, var(--accent) 25%, var(--surface));
-}
-
-.ghead-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--color-primary);
-  flex: none;
-}
-
-.ghead h4 {
-  margin: 0;
-  font-size: 13px;
-  font-weight: 700;
-  color: var(--text);
-}
-
-.ghead-count {
-  margin-left: auto;
-  font-size: 11px;
+.fields-tabs button,
+.preview-link {
+  font: inherit;
+  font-weight: 550;
   color: var(--text-muted);
+  white-space: nowrap;
+  padding: 17px 0 15px;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  cursor: pointer;
+  background: none;
 }
 
-/* Матрица: Поле | Показывать | Обязательно - колонки чётко разделены. */
+.fields-tabs button[aria-pressed="true"] {
+  border-color: var(--accent);
+  color: var(--accent-text);
+  font-weight: 650;
+}
+
+.fields-tabs button:hover,
+.preview-link:hover {
+  color: var(--accent-text);
+}
+
+.fields-body {
+  border: 0;
+  padding: 20px 26px 23px;
+  margin: 0;
+  min-width: 0;
+}
+
+.matrix,
+.ctable {
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  overflow: hidden;
+}
+
 .matrix-head,
 .matrix-row {
   display: grid;
-  grid-template-columns: 1fr 92px 92px;
   align-items: center;
+  grid-template-columns: minmax(0, 1fr) 146px 146px;
+  min-height: 46px;
+  padding: 0 8px 0 20px;
 }
 
-.matrix-head {
-  background: var(--accent-tint);
-  border-bottom: 1px solid color-mix(in srgb, var(--accent) 25%, var(--surface));
+.matrix-head > :not(:first-child),
+.matrix-row > :not(:first-child) {
+  justify-self: center;
+  white-space: nowrap;
 }
 
-.matrix-head span {
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  color: var(--text-muted);
-  text-align: center;
-  padding: 9px 6px;
-}
-
-.matrix-head span:first-child {
-  text-align: left;
-  padding-left: 16px;
-}
-
-.matrix-head span:nth-child(2),
-.matrix-head span:nth-child(3) {
-  border-left: 1px solid color-mix(in srgb, var(--accent) 25%, var(--surface));
-}
-
-.matrix-head span:nth-child(3) {
-  background: var(--accent-tint);
-}
-
-.matrix-row {
-  border-bottom: 1px solid color-mix(in srgb, var(--accent) 25%, var(--surface));
-}
-
-.matrix-row:last-child {
-  border-bottom: none;
-}
-
-.matrix-name {
-  font-size: 13.5px;
+.matrix-head,
+.ctable-head {
+  background: var(--surface-2);
   font-weight: 600;
-  color: var(--text);
-  padding: 11px 8px 11px 16px;
+  font-size: 13px;
+  min-height: 42px;
 }
 
-.matrix-cell {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  align-self: stretch;
-  border-left: 1px solid color-mix(in srgb, var(--accent) 25%, var(--surface));
-  padding: 9px 0;
-}
-
-.matrix-cell--req {
-  background: var(--accent-tint);
-}
-
-.matrix-dash {
-  color: var(--accent-text);
-  font-size: 16px;
-}
-
-.modal-footer {
-  display: flex;
-  justify-content: flex-end;
-  gap: 10px;
-  padding: 15px 25px;
+.matrix-row,
+.ctable-row {
   border-top: 1px solid var(--border);
 }
 
-.custom-hint {
-  margin: 0 0 12px;
-  font-size: 12px;
-  line-height: 1.5;
+.matrix-row > span:first-child {
+  overflow-wrap: anywhere;
+  padding: 7px 0;
+}
+
+.matrix-row.is-hidden,
+.matrix-dash {
   color: var(--text-muted);
 }
 
+.fields-hint,
+.custom-hint,
 .custom-empty {
-  font-size: 13px;
+  padding: 18px 0 0;
+  margin: 0;
   color: var(--text-muted);
-  padding: 8px 0 12px;
+  font-size: 13px;
+  line-height: 1.55;
+}
+.custom-hint { padding: 0 0 12px; }
+.custom-empty { padding: 12px 0; }
+
+.fields-actions {
+  width: 100%;
+  gap: 12px;
 }
 
-.custom-body {
-  padding: 14px 16px;
+.fields-actions .lk-button {
+  padding: 9px 19px;
+  font-size: 13px;
+  font-weight: 600;
+  min-height: 36px;
 }
 
-/* Доп. поля - компактная таблица со скроллом (масштабируется при многих). */
-.ctable {
-  border: 1px solid color-mix(in srgb, var(--accent) 25%, var(--surface));
-  border-radius: 12px;
-  overflow: hidden;
+.preview-link {
+  margin-right: auto;
+  gap: 8px;
+  padding: 0;
+  border: 0;
+  color: var(--accent-text);
+  font-size: 13px;
+  min-height: 36px;
 }
+.preview-link:disabled { opacity: 0.5; cursor: default; }
+.preview-link:hover:not(:disabled) { text-decoration: underline; }
 
 .ctable-head,
 .ctable-row {
   display: grid;
-  grid-template-columns: 1.2fr 1.2fr 84px 96px;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) 108px 96px;
   gap: 8px;
   align-items: center;
-}
-
-.ctable-head {
-  background: var(--accent-tint);
-  padding: 8px 12px;
-}
-
-.ctable-head span {
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--text-muted);
-}
-
-.ctable-head--c {
-  text-align: center;
-}
-
-.ctable-scroll {
-  max-height: 220px;
-  overflow-y: auto;
-}
-
-.ctable-row {
   padding: 7px 12px;
-  border-top: 1px solid color-mix(in srgb, var(--accent) 25%, var(--surface));
 }
 
-.ctable-input--invalid {
-  border-color: var(--danger);
-}
-
-.ctable-input {
-  width: 100%;
-  min-width: 0;
-}
-
-.ctable-req {
-  display: flex;
-  justify-content: center;
-}
+.ctable-head--c { text-align: center; }
+.ctable-input--invalid { border-color: var(--danger); }
+.ctable-input { width: 100%; min-width: 0; }
+.ctable-req { display: flex; justify-content: center; }
+.compact-only { display: none; }
 
 .ctable-ctl {
   display: flex;
@@ -804,5 +721,43 @@ export default {
 
 .custom-add {
   margin-top: 12px;
+}
+
+@media (max-width: 767.98px) {
+  .fields-heading { flex-direction: column; align-items: flex-start; gap: 2px; }
+  .fields-heading h2 { font-size: 16px; }
+  .fields-heading span { font-size: 13px; padding: 0; border: 0; }
+  .fields-tabs { gap: 16px; padding: 0 16px; }
+  .fields-tabs button { font-size: 13px; padding: 13px 0 11px; }
+  .fields-body { padding: 14px 16px; }
+  .matrix-head,
+  .matrix-row { grid-template-columns: minmax(0, 1fr) 100px 100px; padding: 0 4px 0 12px; }
+  .matrix-head { font-size: 12px; }
+  .matrix-row { font-size: 13px; }
+  .matrix-row :deep(.toggle-switch) { min-height: 44px; padding-inline: 5px; }
+  .fields-actions { gap: 8px; }
+  .fields-actions .lk-button { padding: 8px 14px; min-height: 40px; }
+}
+
+@media (max-width: 620px) {
+  .wide-only, .ctable-head { display: none; }
+  .compact-only { display: inline; }
+  .ctable-row { grid-template-columns: 1fr auto; padding: 12px; }
+  .ctable-row:first-child { border-top: 0; }
+  .ctable-input { grid-column: 1 / -1; font-size: 16px; }
+  .ctable-req { align-items: center; justify-content: flex-start; gap: 6px; font-size: 12px; }
+  .order-btn, .custom-delete { width: 36px; height: 40px; }
+  .fields-actions .lk-button { padding: 8px 12px; }
+}
+
+@media (max-width: 420px) {
+  .fields-tabs { padding: 0 12px; gap: 12px; }
+  .fields-tabs button { font-size: 12px; }
+  .fields-body { padding: 12px; }
+  .matrix-head,
+  .matrix-row { grid-template-columns: minmax(0, 1fr) 79px 85px; padding: 0 4px 0 9px; }
+  .matrix-head { font-size: 11px; }
+  .fields-actions .lk-button { font-size: 12px; padding: 8px 9px; }
+  .preview-link { font-size: 12px; gap: 4px; }
 }
 </style>

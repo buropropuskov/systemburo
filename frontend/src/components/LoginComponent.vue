@@ -398,6 +398,7 @@
 <script>
 import { apiRequest } from '@/api/client'
 import { useAuthStore } from '@/stores/auth'
+import { announceLogin, sessionStamp, sessionIdentity } from '@/utils/sessionSync'
 import { useContactsStore } from '@/stores/contacts'
 import { resolveLoginRedirect } from '@/utils/postLoginRedirect'
 import { capitalize, describeHttpStatus, readApiError } from '@/utils/apiError'
@@ -702,8 +703,10 @@ export default {
         return;
     }
 
+    const attempt = sessionStamp();
     this.isLoading = true;
     await new Promise(resolve => setTimeout(resolve, 100));
+    if (attempt !== sessionStamp()) { this.isLoading = false; return; }
 
     let timeoutId;
     
@@ -729,15 +732,20 @@ export default {
         if (response.ok) {
             const data = await response.json();
 
+            if (attempt !== sessionStamp()) { this.isLoading = false; return; }
             const authStore = useAuthStore()
+            announceLogin()
+            const login = sessionStamp()
             authStore.setTokens(data.token)
+            const identity = sessionIdentity(authStore)
 
             this.isLoading = false;
             this.isSuccess = true;
 
             await new Promise(resolve => setTimeout(resolve, 1500));
 
-            this.$emit('login-success', { token: data.token });
+            if (login !== sessionStamp() || identity !== sessionIdentity(authStore)) return;
+            this.$emit('login-success', { token: authStore.token });
 
             // #974: если сюда привёл гард (открыли ссылку/push-уведомление без
             // сессии), возвращаем на исходный адрес, а не на дефолтную ленту.

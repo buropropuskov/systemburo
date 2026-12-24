@@ -196,3 +196,116 @@ describe('AttachmentFieldsModal - кастомные поля', () => {
     expect(deleteCustomField).not.toHaveBeenCalled();
   });
 });
+
+describe('AttachmentFieldsModal — вкладки и просмотр заявки', () => {
+  function fullConfig() {
+    const config = cfg([cf({ label: 'Действующее поле' })]);
+    config.base.unshift(
+      ...['entry_date_from', 'entry_date_to', 'entry_time_from', 'entry_time_to'].map((key) => ({
+        key, label: key, group: 'common', visible: true, required: true, requirable: true, locked: true,
+      })),
+      ...['roof_access', 'free_parking'].map((key) => ({
+        key, label: key, group: 'common', visible: true, required: false, requirable: false, locked: false,
+      })),
+    );
+    config.base.push({
+      key: 'pd_consent', label: 'Согласие', group: 'people', visible: true,
+      required: true, requirable: true, locked: false,
+    });
+    return config;
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    document.body.innerHTML = '';
+    saveFieldConfig.mockResolvedValue('Настройка полей сохранена');
+  });
+
+  it('показывает настройки типа и сохраняет изменения нескольких вкладок без закрытых полей', async () => {
+    const wrapper = await mountWith(fullConfig());
+    expect(wrapper.get('[data-testid="fields-tab-people"]').attributes('aria-pressed')).toBe('true');
+    await wrapper.get('[data-testid="field-visible-last_name"] input').setValue(false);
+    expect(wrapper.get('[data-testid="field-required-last_name"] input').element.disabled).toBe(true);
+    await wrapper.get('[data-testid="fields-tab-common"]').trigger('click');
+    expect(wrapper.find('[data-testid="field-row-entry_date_from"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="field-required-roof_access"]').exists()).toBe(false);
+    await wrapper.get('[data-testid="field-visible-roof_access"] input').setValue(false);
+    await wrapper.get('[data-testid="fields-save"]').trigger('click');
+    await flushPromises();
+
+    expect(saveFieldConfig).toHaveBeenCalledWith(42, [
+      { key: 'roof_access', visible: false, required: false },
+      { key: 'free_parking', visible: true, required: false },
+      { key: 'last_name', visible: false, required: true },
+      { key: 'pd_consent', visible: true, required: true },
+    ]);
+    expect(wrapper.emitted('saved')).toHaveLength(1);
+    wrapper.unmount();
+  });
+
+  it('показывает текущие настройки, порядок и подсказки без сохранения и потери ввода', async () => {
+    const wrapper = await mountWith(fullConfig());
+    await wrapper.get('[data-testid="field-visible-last_name"] input').setValue(false);
+    await wrapper.get('[data-testid="fields-tab-common"]').trigger('click');
+    await wrapper.get('[data-testid="field-visible-roof_access"] input').setValue(false);
+    await wrapper.get('[data-testid="fields-tab-custom"]').trigger('click');
+    await wrapper.get('[data-testid="custom-add"]').trigger('click');
+    await wrapper.get('[data-testid="custom-label-1"]').setValue('Новая строка');
+    await wrapper.get('[data-testid="custom-placeholder-1"]').setValue('Подсказка');
+    await wrapper.get('[data-testid="custom-required-1"] input').setValue(true);
+    await wrapper.get('[data-testid="custom-up-1"]').trigger('click');
+    await wrapper.get('[data-testid="fields-preview"]').trigger('click');
+
+    const preview = wrapper.get('[data-testid="fields-preview-modal"]');
+    expect(preview.find('[data-testid="fields-preview-last_name"]').exists()).toBe(false);
+    expect(preview.get('[data-testid="fields-preview-pd_consent"]').text()).toContain('*');
+    const dates = preview.get('[data-testid="fields-preview-dates"]').text();
+    expect(dates).toContain('Дата действия');
+    expect(dates).not.toContain('Доступ на крышу');
+    expect(dates).toContain('Бесплатная парковка');
+    const custom = preview.get('[data-testid="fields-preview-custom"]');
+    expect(custom.findAll('label').map(label => label.text())).toEqual(['Новая строка *', 'Действующее поле']);
+    expect(custom.get('input').attributes('placeholder')).toBe('Подсказка');
+    await preview.get('[data-testid="fields-preview-back"]').trigger('click');
+    expect(wrapper.find('[data-testid="fields-preview-modal"]').exists()).toBe(false);
+    expect(wrapper.get('[data-testid="custom-label-0"]').element.value).toBe('Новая строка');
+    expect(wrapper.get('[data-testid="fields-tab-custom"]').attributes('aria-pressed')).toBe('true');
+    expect(getFieldConfig).toHaveBeenCalledTimes(1);
+    expect(saveFieldConfig).not.toHaveBeenCalled();
+    expect(createCustomField).not.toHaveBeenCalled();
+    expect(updateCustomField).not.toHaveBeenCalled();
+    expect(wrapper.emitted('close')).toBeFalsy();
+    wrapper.unmount();
+  });
+
+  it('при пустом заголовке открывает нужную вкладку и ставит фокус на поле после перестановки', async () => {
+    const wrapper = await mountWith(fullConfig());
+    await wrapper.get('[data-testid="fields-tab-custom"]').trigger('click');
+    await wrapper.get('[data-testid="custom-add"]').trigger('click');
+    await wrapper.get('[data-testid="custom-up-1"]').trigger('click');
+    await wrapper.get('[data-testid="fields-tab-people"]').trigger('click');
+    await wrapper.get('[data-testid="fields-save"]').trigger('click');
+    await flushPromises();
+    expect(wrapper.get('[data-testid="fields-tab-custom"]').attributes('aria-pressed')).toBe('true');
+    expect(document.activeElement).toBe(wrapper.get('[data-testid="custom-label-0"]').element);
+    expect(createCustomField).not.toHaveBeenCalled();
+    wrapper.unmount();
+  });
+
+  it('ошибка из API не закрывает окно и не снимает из очереди неудавшееся удаление', async () => {
+    const wrapper = await mountWith(fullConfig());
+    deleteCustomField.mockResolvedValueOnce({ message: 'Отказано' }).mockResolvedValueOnce('Поле удалено');
+    await wrapper.get('[data-testid="fields-tab-custom"]').trigger('click');
+    await wrapper.get('[data-testid="custom-delete-0"]').trigger('click');
+    await wrapper.get('[data-testid="fields-save"]').trigger('click');
+    await flushPromises();
+    expect(wrapper.emitted('saved')).toBeFalsy();
+    expect(wrapper.emitted('close')).toBeFalsy();
+    expect(notify).toHaveBeenCalledWith(expect.objectContaining({ type: 'error' }));
+    await wrapper.get('[data-testid="fields-save"]').trigger('click');
+    await flushPromises();
+    expect(deleteCustomField).toHaveBeenCalledTimes(2);
+    expect(wrapper.emitted('saved')).toHaveLength(1);
+    wrapper.unmount();
+  });
+});

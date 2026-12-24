@@ -46,7 +46,7 @@ export async function deleteDataProcessingDoc() {
 /**
  * Загружает файл документа как Blob (для inline-просмотра или скачивания).
  * Запрос идёт с Authorization-заголовком, поэтому файл нельзя встроить
- * напрямую через <embed src>, а только через object URL над полученным Blob.
+ * напрямую по адресу API, а только через object URL над полученным Blob.
  * @param {{download?: boolean}} [opts]
  * @returns {Promise<Blob>}
  */

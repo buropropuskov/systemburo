@@ -115,6 +115,7 @@ staging-build:
 	docker compose -f docker-compose.base.yml -f docker-compose.staging.yml build
 
 staging-up:
+	@bash scripts/check-public-host.sh staging >/dev/null
 	docker compose -f docker-compose.base.yml -f docker-compose.staging.yml up -d
 
 staging-down:
@@ -127,6 +128,7 @@ deploy-build:
 	docker compose -f docker-compose.base.yml -f docker-compose.prod.yml build
 
 deploy-up:
+	@bash scripts/check-public-host.sh production >/dev/null
 	docker compose -f docker-compose.base.yml -f docker-compose.prod.yml up -d
 
 deploy-down:

@@ -1,5 +1,8 @@
 <template>
-  <div class="create">
+  <div
+    v-if="!formClosed"
+    class="create"
+  >
     <div class="create__header">
       <div class="create__header-top">
         <div class="create__header-left">
@@ -18,7 +21,7 @@
       </div>
     </div>
 
-    <div class="create__container">
+    <div class="create__container" :inert="isSubmitting">
       <BlankSelector
         ref="blankSelector"
         data-testid="ob-app-selector"
@@ -52,7 +55,7 @@
         class="create__form"
         data-testid="ob-app-form"
       >
-        <!-- 1 ряд: Письмо сопроводительное -->
+
         <div class="form__header">
           <TextConstructor
             v-model="message"
@@ -64,10 +67,14 @@
               <ApplicationFilesUpload
                 ref="filesUpload"
                 v-model="applicationFileIds"
+                defer-upload
+                :defer-buffer="deferBuffer"
+                :disabled="isSubmitting"
+                @pending-change="pendingFileCount = $event"
               />
             </template>
           </TextConstructor>
-          <!-- Согласие и отправка — правая колонка шапки, рядом с полем сообщения -->
+
           <div class="form__submit-bar">
             <div
               class="consent-section"
@@ -171,7 +178,6 @@
           </div>
         </div>
 
-        <!-- 2 ряд: Организация, Компания, Ответственное лицо -->
         <UserInfoRow
           data-testid="ob-app-orginfo"
           :organization="organization"
@@ -198,7 +204,6 @@
           @update:model-value="updateCustomFieldValues($event)"
         />
 
-        <!-- 3 ряд: Заголовок, Дата действия, Время пребывания (теперь индивидуально для вложения) -->
         <div
           class="form__info-row"
           data-testid="ob-app-dates"
@@ -228,7 +233,6 @@
           />
         </div>
 
-        <!-- 4 ряд: Динамические формы в зависимости от типа вложения -->
         <!-- data-attachment-type читает онбординг: форма одна на все бланки, и по
              одному лишь её появлению не понять, успела ли она перерисоваться под
              выбранный бланк. -->
@@ -261,7 +265,6 @@
             @close="closeImportMode"
           />
 
-          <!-- Для автомобилей -->
           <template v-if="selectedAttachment && selectedAttachment.attachment_type === 'cars'">
             <VehicleForm
               v-if="!importMode || importPausedForEdit"
@@ -334,7 +337,6 @@
             />
           </template>
 
-          <!-- Для ТМЦ -->
           <template v-else-if="selectedAttachment && selectedAttachment.attachment_type === 'items'">
             <ItemsForm
               :key="itemsFormKey"
@@ -360,8 +362,7 @@
           </template>
         </div>
       </div>
-            
-      <!-- Заглушка для формы, когда вложение не выбрано -->
+
       <div
         v-else
         class="form-placeholder"
@@ -372,7 +373,6 @@
       </div>
     </div>
 
-    <!-- Универсальное модальное окно привязки -->
     <UniversalBindingModal
       :show="showBindingModal"
       :new-vehicles-to-bind="newVehiclesToBind"
@@ -414,6 +414,8 @@ import { employeeDocumentErrors } from '@/utils/employeeDocuments';
 import { apiRequest, createExtendedTimeoutSignal } from '@/api/client'
 import { mapWithConcurrency } from '@/utils/mapWithConcurrency'
 import { useAuthStore } from '@/stores/auth'
+import { takePendingDuplicate } from './pendingDuplicate'
+import applicationLifetime from './applicationLifetime'
 import { prepareApplicationCommand, finishApplicationCommand, resetApplicationCommand } from '@/services/applicationCommand'
 import { usePermissionsStore } from '@/stores/permissions'
 import { downloadBlankTemplate as fetchBlankTemplate, uploadImportList } from '@/api/blankImport'
@@ -473,26 +475,13 @@ const SUBMIT_TIMEOUT_MS = 120000;
 
 // Предварительная строка (эпик blank-import-ux, срез U5): разобрана из бланка и уже
 // видна в списке, но в подачу не уходит, пока в сводке импорта не нажата «Добавить».
-// Флаг живёт на самой строке, поэтому в черновик localStorage он попадает вместе с ней
-// и переживает перезагрузку без отдельного хранилища.
 const isPendingRow = (row) => !!row && row.isPending === true;
 
 /** Строки, которые реально уходят в заявку: без предварительных. */
 const submittedRows = (rows) => (rows || []).filter((row) => !isPendingRow(row));
 
-// Кросс-браузерное распознавание переполнения квоты localStorage: разные
-// движки шлют разный name/code (см. MDN QuotaExceededError).
-function isQuotaExceededError(error) {
-    return error instanceof DOMException && (
-        error.name === 'QuotaExceededError'
-        || error.name === 'NS_ERROR_DOM_QUOTA_REACHED'
-        || error.code === 22
-        || error.code === 1014
-    );
-}
-
 export default {
-    mixins: [applicationCommandRecovery, applicationConfirmationState('attachments', 'vehiclesByAttachment', 'employeesByAttachment', 'itemsByAttachment'), applicationDocumentRule],
+    mixins: [applicationLifetime, applicationCommandRecovery, applicationConfirmationState('attachments', 'vehiclesByAttachment', 'employeesByAttachment', 'itemsByAttachment'), applicationDocumentRule],
     name: 'CreateApplication',
     components: {
         ApplicationFilesUpload,
@@ -519,8 +508,7 @@ export default {
         return {
             byFactPending: false,
             message: '',
-            // Файлы, приложенные к заявке (#1721). Наверх приходят id уже
-            // загруженных черновиков: подача привязывает их к заявке.
+            // Только ID файлов, уже загруженных при явной попытке подачи.
             applicationFileIds: [],
             // Прилип ли заголовок вложения к верху (для подложки и границы при скролле).
             blankStuck: false,
@@ -533,7 +521,7 @@ export default {
             responsiblePerson: '',
             phoneNumber: '',
             // На телефоне ссылка "согласие" открывает эту модалку вместо новой вкладки
-            // с /data-processing (там <embed> PDF на мобилке не рендерится).
+            // с /data-processing (на телефоне PDF отображается через pdf.js).
             applicationNumber: 1,
             allUnloadingPlaces: [],
 
@@ -630,7 +618,7 @@ export default {
             customFieldDefinitions: {},
             // Настройка полей по UniqueAttachment (#529): { [uaId]: { [fieldKey]: { visible, required, locked, requirable } } }.
             fieldConfigByAttachment: {},
-            // Номер последнего запуска restoreFromLocalStorage (защита от позднего ответа).
+            // Порядок применения дубликатов при медленном ответе с конфигурацией.
             restoreSeq: 0,
             // Номер последнего выбора вложения: пока грузится конфиг, пользователь
             // мог кликнуть другое - поздний ответ не должен открыть чужую форму.
@@ -1023,36 +1011,28 @@ export default {
         }
     },
     async mounted() {
-        // Профиль подтягиваем ДО восстановления черновика (#1457). loadUserData
-        // безусловно перезаписывает организацию, компанию, ФИО и телефон, а раньше он
-        // стоял после восстановления и приходил вторым: заявитель, набравший чужую
-        // организацию по праву application.organization.override (#1437), после
-        // перезагрузки страницы молча получал обратно свою. Порядок «профиль, затем
-        // черновик» оставляет за черновиком последнее слово.
-        //
-        // Сбой профиля не должен стоить введённого: ошибку глотаем и всё равно
-        // восстанавливаем черновик, иначе форма откроется пустой.
+        // Профиль заполняет шапку до переноса дубликата из личного кабинета.
         try {
             await this.loadUserData();
         } catch (error) {
             console.error('Не удалось загрузить данные профиля:', error);
         }
-        await this.restoreFromLocalStorage();
-        this.recoverSubmittedCommand().catch(error => useDeletionsStore().notify({ bold: error.message, type: 'error' }));
-        this.checkPendingDuplicate();
+        if (this.formClosed) return;
+        await this.checkPendingDuplicate();
+        if (this.formClosed) return;
+        try {
+            await this.recoverSubmittedCommand();
+        } catch (error) {
+            if (!this.formClosed) useDeletionsStore().notify({ bold: error.message, type: 'error' });
+        }
+        if (this.formClosed) return;
         this.loadAllUnloadingPlaces();
         this.loadLicensePlateFormats();
         this.loadPassageTables();
 
-        window.addEventListener('beforeunload', () => {
-            this.saveCurrentAttachmentData();
-            this.saveToLocalStorage();
-        });
-
         this.initBlankStickyObserver();
     },
     beforeUnmount() {
-        window.removeEventListener('beforeunload', this.saveToLocalStorage);
         if (this._blankObserver) this._blankObserver.disconnect();
     },
     methods: {
@@ -1098,6 +1078,7 @@ export default {
     const vehicles = submittedRows(this.vehiclesByAttachment[this.attachmentKey(attachment)]);
 
     for (const vehicle of vehicles) {
+      if (this.formClosed) return [];
       try {
         const params = new URLSearchParams();
         params.append('car_number', vehicle.plateNumber);
@@ -1109,6 +1090,7 @@ export default {
 
         if (response.ok) {
           const data = await response.json();
+          if (this.formClosed) return [];
           if (data.active) {
             activeVehicles.push({
               ...vehicle,
@@ -1179,7 +1161,6 @@ export default {
         onApplicationUnloadPlacesChange(placeIds) {
             this.applicationUnloadPlaces = Array.isArray(placeIds) ? [...placeIds] : [];
             this.syncUnloadPlacesToCars();
-            this.saveToLocalStorage();
         },
 
         syncUnloadPlacesToCars() {
@@ -1248,8 +1229,6 @@ export default {
             }
             
             this.attachmentDatesByAttachment[attachmentId][field] = value;
-            
-            this.saveToLocalStorage();
         },
         
         validateAttachmentField(field) {
@@ -1284,8 +1263,6 @@ export default {
                     dateData.errors.endTime = dateData.endTime && timeRegex.test(dateData.endTime) ? '' : 'Введите время в формате ЧЧ:ММ';
                     break;
             }
-            
-            this.saveToLocalStorage();
         },
         
         validateAttachmentDateRange() {
@@ -1300,8 +1277,6 @@ export default {
                 const end = new Date(dateData.endDate.split('.').reverse().join('-'));
                 dateData.errors.endDate = start > end ? 'Дата окончания не может быть раньше даты начала' : '';
             }
-
-            this.saveToLocalStorage();
         },
         
         validateAttachmentTimeRange() {
@@ -1314,12 +1289,11 @@ export default {
             // Время окончания раньше начала больше не ошибка: DateRangeSection авто-переносит
             // окончание на следующий день (получается валидный кросс-дневной диапазон).
             dateData.errors.endTime = '';
-
-            this.saveToLocalStorage();
         },
         
         clearFormData() {
             if (this.attachments.length === 0 && this.selectedAttachment === null) {
+                this.resetFileSelection();
                 this.message = '';
                 this.consentGiven = false;
                 
@@ -1345,6 +1319,7 @@ export default {
 
                 if (response.ok) {
                     const userData = await response.json();
+                    if (this.formClosed) return;
                     this.organization = userData.organization || '';
                     this.company = userData.company || '';
                     
@@ -1359,7 +1334,7 @@ export default {
                     this.responsiblePerson = `${lastName} ${firstName} ${middleName}`.trim();
                     
                     this.phoneNumber = formatRussianPhone(userData.phone || '');
-
+                    this.initialHeader = this.applicationHeader;
                 } else {
                     console.error("Ошибка загрузки данных пользователя");
                 }
@@ -1409,7 +1384,7 @@ export default {
                 console.error('Ошибка загрузки принимающих:', error);
             }
 
-            this.defaultApprovers = Array.from(byId.values());
+            if (!this.formClosed) this.defaultApprovers = Array.from(byId.values());
         },
 
         handleFormatPhoneNumber() {
@@ -1423,8 +1398,7 @@ export default {
         },
 
         async loadFieldConfig(uniqueAttachmentId) {
-            // Черновики без id вложения (старый формат localStorage) - без запроса
-            // по адресу /attachments/undefined/field-config.
+            // Вложение без ID не имеет конфигурации.
             if (!uniqueAttachmentId) return;
             if (this.fieldConfigByAttachment[uniqueAttachmentId]) return;
             try {
@@ -1524,7 +1498,6 @@ export default {
                 dropped += 1;
             }
 
-            if (dropped > 0) this.saveToLocalStorage();
             return dropped;
         },
 
@@ -1563,11 +1536,14 @@ export default {
         // ошибками разбирает сама сводка, здесь их не фильтруем.
         async uploadImportFile(file) {
             if (!this.selectedAttachment || this.importUploading) return;
-            const uaId = this.selectedAttachment.template_id || this.selectedAttachment.id;
+            const selected = this.selectedAttachment;
+            const uaId = selected.template_id || selected.id;
             this.importUploading = true;
             try {
-                this.importResult = await uploadImportList(uaId, file);
+                const result = await uploadImportList(uaId, file);
+                if (!this.formClosed && this.selectedAttachment === selected) this.importResult = result;
             } catch (error) {
+                if (this.formClosed || this.selectedAttachment !== selected) return;
                 useDeletionsStore().notify({
                     prefix: 'Не удалось загрузить список: ',
                     bold: error.message || 'ошибка сервера',
@@ -1654,7 +1630,6 @@ export default {
                 activated += 1;
             });
 
-            if (activated > 0) this.saveToLocalStorage();
             return activated;
         },
 
@@ -1842,10 +1817,6 @@ export default {
 
             this.attachmentDatesByAttachment[key] = this.getDefaultDateData();
 
-            // Черновик пишем до ожидания конфига: вложение уже в списке, и его
-            // сохранность не должна зависеть от того, дождались ли мы выбора.
-            this.saveToLocalStorage();
-
             const uaId = attachment.template_id || attachment.id;
             const seq = ++this.attachmentSelectSeq;
             await this.loadFieldConfig(uaId);
@@ -1875,7 +1846,6 @@ export default {
             if (this.selectedAttachment && this.attachmentKey(this.selectedAttachment) === key) {
                 this.selectedAttachment.display_name = display_name;
             }
-            this.saveToLocalStorage();
         },
 
         handleAttachmentRemoved(attachment) {
@@ -1901,8 +1871,6 @@ export default {
             }
 
             this.clearFormData();
-
-            this.saveToLocalStorage();
         },
 
         restoreAttachmentData(attachment) {
@@ -1928,8 +1896,6 @@ export default {
                     this.itemsByAttachment[key] = this.items;
                     break;
             }
-
-            this.saveToLocalStorage();
         },
 
         loadAttachmentData(attachment) {
@@ -1976,7 +1942,6 @@ export default {
                 }
                 this.vehiclesByAttachment[this.attachmentKey(this.selectedAttachment)].push(vehicleWithId);
                 
-                this.saveToLocalStorage();
             }
         },
 
@@ -1999,8 +1964,6 @@ export default {
                     this.vehiclesByAttachment[this.attachmentKey(this.selectedAttachment)].push(vehicleWithId);
                 }
             });
-            
-            this.saveToLocalStorage();
         },
 
         handleVehicleUpdated(updatedVehicle) {
@@ -2012,7 +1975,6 @@ export default {
             const index = vehicles.findIndex(v => v.id === updatedVehicle.id);
             if (index !== -1) {
                 vehicles.splice(index, 1, this.keepPendingFlag(vehicles[index], updatedVehicle));
-                this.saveToLocalStorage();
             }
             this.resumeImportAfterEdit();
         },
@@ -2030,7 +1992,6 @@ export default {
             const index = vehicles.findIndex(vehicle => vehicle.id === vehicleId);
             if (index !== -1) {
                 vehicles.splice(index, 1);
-                this.saveToLocalStorage();
             }
         },
 
@@ -2055,7 +2016,6 @@ export default {
                 }
                 this.employeesByAttachment[this.attachmentKey(this.selectedAttachment)].push(employeeWithId);
                 
-                this.saveToLocalStorage();
             }
         },
 
@@ -2074,8 +2034,6 @@ export default {
                     this.employeesByAttachment[this.attachmentKey(this.selectedAttachment)].push(employeeWithId);
                 }
             });
-            
-            this.saveToLocalStorage();
         },
 
         handleEmployeeUpdated(updatedEmployee) {
@@ -2087,7 +2045,6 @@ export default {
             const index = employees.findIndex(e => e.id === updatedEmployee.id);
             if (index !== -1) {
                 employees.splice(index, 1, this.keepPendingFlag(employees[index], updatedEmployee));
-                this.saveToLocalStorage();
             }
             this.resumeImportAfterEdit();
         },
@@ -2117,7 +2074,6 @@ export default {
             const index = employees.findIndex(employee => employee.id === employeeId);
             if (index !== -1) {
                 employees.splice(index, 1);
-                this.saveToLocalStorage();
             }
         },
 
@@ -2139,10 +2095,8 @@ export default {
             const removed = rows.length;
             if (removed === 0) return;
 
-            // splice, а не новый массив: на этот же экземпляр смотрят restoreAttachmentData
-            // и черновик, подмена ссылки оставила бы их со старыми строками.
+            // Сохраняем ссылку на массив, используемую открытой формой.
             rows.splice(0);
-            this.saveToLocalStorage();
 
             useDeletionsStore().notify({
                 bold: `Убрано строк: ${removed}`,
@@ -2180,7 +2134,6 @@ export default {
                 }
                 this.itemsByAttachment[this.attachmentKey(this.selectedAttachment)].push(itemWithId);
                 
-                this.saveToLocalStorage();
             }
         },
 
@@ -2198,8 +2151,6 @@ export default {
                     this.itemsByAttachment[this.attachmentKey(this.selectedAttachment)].push(itemWithId);
                 }
             });
-            
-            this.saveToLocalStorage();
         },
 
         handleItemUpdated(updatedItem) {
@@ -2211,7 +2162,6 @@ export default {
             const index = items.findIndex(e => e.id === updatedItem.id);
             if (index !== -1) {
                 items.splice(index, 1, updatedItem);
-                this.saveToLocalStorage();
             }
         },
 
@@ -2224,7 +2174,6 @@ export default {
             const index = items.findIndex(item => item.id === itemId);
             if (index !== -1) {
                 items.splice(index, 1);
-                this.saveToLocalStorage();
             }
         },
 
@@ -2328,7 +2277,7 @@ export default {
             // Гард от повторного клика: пока летит подача (проверки + сам POST,
             // включая время внутри модалки привязки и после неё), второй клик
             // по кнопке - no-op, а не второй параллельный прогон.
-            if (this.isSubmitting) return;
+            if (this.isSubmitting || this.formClosed) return;
             this.isSubmitting = true;
             // Модалка привязки доводит подачу до sendCompleteApplication сама
             // (confirmBinding/skipBinding) и сама снимает isSubmitting по
@@ -2344,8 +2293,7 @@ export default {
                     return;
                 }
 
-                // Формы гасят дубли при добавлении, но черновик из localStorage мог накопить их
-                // раньше - такую заявку на бэк не пускаем.
+                // После объединения в форме могут оказаться повторяющиеся строки.
                 const duplicate = this.findDuplicateEntry();
                 if (duplicate) {
                     useDeletionsStore().notify({
@@ -2359,6 +2307,7 @@ export default {
 
                 // Проверяем активные машины
                 const activeVehicles = await this.checkVehiclesBeforeSubmit();
+                if (this.formClosed) return;
 
                 if (activeVehicles.length > 0) {
                     const vehicleList = activeVehicles.map(v => this.formatActiveVehicleConflict(v)).join('; ');
@@ -2390,6 +2339,7 @@ export default {
                 }
 
                 await this.collectNewDataForBinding();
+                if (this.formClosed) return;
 
                 const vehiclesForBinding = this.newVehiclesToBind.filter(vehicle =>
                     vehicle.plateNumber !== 'По факту' && vehicle.mark !== 'По факту'
@@ -2447,7 +2397,9 @@ export default {
             this.newEmployeesToBind = [];
             
             const existingVehicles = await this.loadExistingVehicles();
+            if (this.formClosed) return;
             const existingEmployees = await this.loadExistingEmployees();
+            if (this.formClosed) return;
             
             // Привязка заводит записи в справочнике под то, что уйдёт в заявку -
             // предварительные строки туда не входят и справочник не трогают.
@@ -2545,6 +2497,7 @@ export default {
                     
                     if (vehiclesToBind.length > 0) {
                         await mapWithConcurrency(vehiclesToBind, BIND_CONCURRENCY, (vehicle) => {
+                            if (this.formClosed) return;
                             const vehicleData = {
                                 number: vehicle.plateNumber,
                                 mark: vehicle.mark,
@@ -2573,6 +2526,7 @@ export default {
                     
                     if (employeesToBind.length > 0) {
                         await mapWithConcurrency(employeesToBind, BIND_CONCURRENCY, (employee) => {
+                            if (this.formClosed) return;
                             const employeeData = {
                                 last_name: employee.lastName,
                                 first_name: employee.firstName,
@@ -2597,6 +2551,7 @@ export default {
                 await this.sendCompleteApplication();
 
             } catch (error) {
+                if (this.formClosed) return;
                 console.error('Ошибка при привязке:', error);
                 this.closeBindingModal();
             } finally {
@@ -2644,7 +2599,15 @@ export default {
             this.resetForm();
         },
 
+        resetFileSelection() {
+            this.$refs.filesUpload?.reset?.();
+            this.applicationFileIds = [];
+            this.pendingFileCount = 0;
+            this.deferBuffer.files = [];
+        },
+
         clearAllAttachments() {
+            this.resetFileSelection();
             this.vehiclesByAttachment = {};
             this.employeesByAttachment = {};
             this.itemsByAttachment = {};
@@ -2674,8 +2637,6 @@ export default {
             this.selectedAttachment = null;
             this.attachments = [];
             this.readers = [];
-
-            this.clearLocalStorageAfterSubmit();
         },
 
         /**
@@ -2694,6 +2655,7 @@ export default {
             }
         },
         async sendCompleteApplication() {
+            if (this.formClosed) return;
             if (this.attachments.length === 0) {
                 useDeletionsStore().notify({ prefix: 'Добавьте вложения для отправки', type: 'error' });
                 return;
@@ -2813,6 +2775,17 @@ export default {
                     }
                 }
 
+                if (this.formClosed) return;
+                // Загрузка начинается только после валидации и решения о привязке.
+                // При повторной подаче используем ранее полученные ID.
+                const files = this.$refs.filesUpload;
+                if (this.pendingFileCount && !files?.hasPendingFiles?.()) {
+                    throw new Error('Дождитесь загрузки формы и проверьте выбранные файлы');
+                }
+                if (files?.uploadPending) {
+                    applicationData.file_ids = await files.uploadPending();
+                    if (this.formClosed) return;
+                }
                 const finalRequestData = {
                     ...applicationData,
                     required_users: requiredUsers
@@ -2820,7 +2793,8 @@ export default {
 
                 command = await prepareApplicationCommand('application.submit', finalRequestData);
                 finalRequestData.request_idempotency_key = command.key;
-                if (!command.result) this.saveToLocalStorage();
+                if (this.formClosed) return;
+                if (!command.result) this.trackSubmittedForm();
                 const response = command.result ? { ok: true, json: async () => command.result } : await apiRequest("/applications/submit-complete-application", {
                     method: "POST",
                     body: JSON.stringify(finalRequestData),
@@ -2832,16 +2806,19 @@ export default {
                     const result = await response.json();
                     if (!result?.application_id || !result.application_number) throw new Error('Результат отправки не подтверждён. Проверь список заявок и повтори отправку без изменения формы.');
                     finishApplicationCommand(command, 'success');
-                    this.acceptSubmittedApplication(result);
+                    if (!this.formClosed) this.handleSubmissionResult(result);
                 } else {
                     finishApplicationCommand(command, response.status);
+                    if (this.formClosed) return;
                     if (response.headers.get('X-Document-Revision-Changed') === 'true') {
                         this.refreshConfirmation();
                     }
-                    notifyApiError('Ошибка отправки заявки: ', await response.text(), undefined, response.status);
+                    const detail = await response.text();
+                    if (!this.formClosed) notifyApiError('Ошибка отправки заявки: ', detail, undefined, response.status);
                 }
             } catch (error) {
                 finishApplicationCommand(command, error.status);
+                if (this.formClosed) return;
                 console.error('Ошибка отправки заявки:', error);
                 useDeletionsStore().notify({ prefix: 'Произошла ошибка при отправке заявки: ', bold: error.message, type: 'error' });
             }
@@ -2894,23 +2871,6 @@ export default {
             return requiredUsers;
         },
 
-        clearLocalStorageAfterSubmit() {
-            localStorage.removeItem('draftApplicationState');
-            localStorage.removeItem('draftApplication');
-            
-            const keysToRemove = [];
-            for (let i = 0; i < localStorage.length; i++) {
-                const key = localStorage.key(i);
-                if (key.includes('attachment') || key.includes('draft') || key.includes('application')) {
-                    keysToRemove.push(key);
-                }
-            }
-            
-            keysToRemove.forEach(key => {
-                localStorage.removeItem(key);
-            });
-        },
-        
         formatDateForAPI(dateStr) {
             if (!dateStr) return null;
             const [day, month, year] = dateStr.split('.');
@@ -2919,6 +2879,7 @@ export default {
 
         resetForm() {
             resetApplicationCommand('application.submit').catch(() => {});
+            this.resetFileSelection();
             this.applicationNumber++;
 
             this.vehiclesByAttachment = {};
@@ -2959,123 +2920,54 @@ export default {
             this.selectedAttachment = null;
             this.attachments = [];
             this.readers = [];
-
-            this.clearLocalStorageAfterSubmit();
         },
 
-        /**
-         * Учётная запись, которой принадлежит черновик. Берётся из маркера доступа:
-         * данные профиля в форму приезжают асинхронно, а сохранение может случиться
-         * раньше них.
-         * @returns {number|null}
-         */
-        draftOwnerId() {
-            return useAuthStore().userPayload?.user_id ?? null;
+        // Только для объединения с дубликатом в этой же вкладке.
+        currentFormData() {
+            const hasAttachments = this.attachments.length > 0;
+            return {
+                message: this.message,
+                organization: this.organization,
+                company: this.company,
+                // id идут в черновик рядом с наименованиями, чтобы пара не разъехалась
+                // при восстановлении: текст чужой организации с id профиля отправил бы
+                // заявку не от той записи.
+                organizationId: this.organizationId,
+                companyId: this.companyId,
+                responsiblePerson: this.responsiblePerson,
+                phoneNumber: this.phoneNumber,
+                readers: recipientReferences(this.readers),
+                applicationFileIds: [...this.applicationFileIds],
+
+                attachments: this.attachments.filter(a => !a.__onboardingDemo),
+
+                vehiclesByAttachment: hasAttachments ? this.vehiclesByAttachment : {},
+                employeesByAttachment: hasAttachments ? this.employeesByAttachment : {},
+                itemsByAttachment: hasAttachments ? this.itemsByAttachment : {},
+
+                applicationUnloadPlaces: hasAttachments ? this.applicationUnloadPlaces : [],
+
+                attachmentDatesByAttachment: hasAttachments ? this.attachmentDatesByAttachment : {},
+                customFieldsByAttachment: hasAttachments ? this.customFieldsByAttachment : {},
+
+                vehicleIdCounter: this.vehicleIdCounter,
+                employeeIdCounter: this.employeeIdCounter,
+                itemIdCounter: this.itemIdCounter,
+            };
         },
 
-        /**
-         * Черновик текущего работника либо null. Чужой (и старый, без владельца)
-         * стирается: браузер на проходной и в бюро один на смену, и после смены
-         * учётной записи форма подставляла организацию и компанию предыдущего - сервер
-         * такую заявку отбивал отказом «подать от другой организации», а человек видел
-         * в своей форме чужое место работы.
-         * @returns {object|null}
-         */
-        readOwnDraft() {
-            const raw = localStorage.getItem('draftApplicationState');
-            if (!raw) return null;
-            try {
-                const draft = JSON.parse(raw);
-                const me = this.draftOwnerId();
-                // Пока маркер не разобран, судить о владельце не по чему - отдаём как есть,
-                // иначе черновик пропадал бы на ровном месте при задержке восстановления сеанса.
-                if (me === null || draft?.ownerId === me) return draft;
-                localStorage.removeItem('draftApplicationState');
-                return null;
-            } catch (e) {
-                console.error('Битый draftApplicationState:', e);
-                localStorage.removeItem('draftApplicationState');
-                return null;
-            }
-        },
-
-        saveToLocalStorage() {
-            try {
-                const hasAttachments = this.attachments.length > 0;
-
-                const savedData = {
-                    ownerId: this.draftOwnerId(),
-                    message: this.message,
-                    organization: this.organization,
-                    company: this.company,
-                    // id идут в черновик рядом с наименованиями, чтобы пара не разъехалась
-                    // при восстановлении: текст чужой организации с id профиля отправил бы
-                    // заявку не от той записи.
-                    organizationId: this.organizationId,
-                    companyId: this.companyId,
-                    responsiblePerson: this.responsiblePerson,
-                    phoneNumber: this.phoneNumber,
-                    readers: recipientReferences(this.readers),
-                    applicationFileIds: [...this.applicationFileIds],
-
-                    // attachments - источник истины для UI. Без них vehiclesByAttachment
-                    // остаётся сиротским (ключи без самих attachment-записей) - BlankSelector
-                    // не может отрендерить вложения. Демо-вложение онбординга НЕ
-                    // персистим (иначе "прилипнет" при закрытии браузера посреди тура).
-                    attachments: this.attachments.filter(a => !a.__onboardingDemo),
-
-                    vehiclesByAttachment: hasAttachments ? this.vehiclesByAttachment : {},
-                    employeesByAttachment: hasAttachments ? this.employeesByAttachment : {},
-                    itemsByAttachment: hasAttachments ? this.itemsByAttachment : {},
-
-                    applicationUnloadPlaces: hasAttachments ? this.applicationUnloadPlaces : [],
-
-                    attachmentDatesByAttachment: hasAttachments ? this.attachmentDatesByAttachment : {},
-                    customFieldsByAttachment: hasAttachments ? this.customFieldsByAttachment : {},
-
-                    vehicleIdCounter: this.vehicleIdCounter,
-                    employeeIdCounter: this.employeeIdCounter,
-                    itemIdCounter: this.itemIdCounter,
-
-                    savedAt: new Date().toISOString()
-                };
-
-                localStorage.setItem('draftApplicationState', JSON.stringify(savedData));
-            } catch (error) {
-                console.error('Ошибка сохранения состояния в localStorage:', error);
-                // Импорт бланком на 2000 строк с паспортами/патентами - сотни килобайт
-                // черновика, квота браузера (обычно 5-10 МБ на источник) может кончиться.
-                // Форма при этом не должна молчать или падать: данные всё ещё в памяти
-                // Vue и уйдут на сервер по кнопке "Отправить", теряется только автосохранение.
-                if (isQuotaExceededError(error)) {
-                    useDeletionsStore().notify({
-                        prefix: 'Не удалось сохранить черновик заявки: в хранилище браузера закончилось место. ',
-                        suffix: 'Данные пока не потеряны - продолжайте заполнение и отправьте заявку, не закрывая вкладку.',
-                        type: 'error',
-                    });
-                }
-            }
-        },
-
-        async restoreFromLocalStorage() {
+        async applyDraftData(parsedData) {
             // Восстановление ждёт конфиг полей, а «Заменить/Объединить» в конфликте
             // дублей запускает его повторно: без токена поздний ответ первого прогона
             // открыл бы вложение прежнего черновика поверх выбранного пользователем.
             const seq = ++this.restoreSeq;
             try {
-                const parsedData = this.readOwnDraft();
                 if (parsedData) {
 
                     this.message = parsedData.message || '';
-                    // Шапку заявителя берём из черновика только если она там есть. Пустое
-                    // значение не затираем: организация, компания, ФИО и телефон приходят
-                    // из записи работника и уже подставлены, а поля нередактируемы -
-                    // затёртое вручную не вернуть. Черновики, сохранённые до этой правки,
-                    // несут пустую шапку и без проверки обнуляли форму при каждом открытии.
+                    // Дубликат без шапки сохраняет сведения из текущего профиля.
                     if (parsedData.organization) this.organization = parsedData.organization;
                     if (parsedData.company) this.company = parsedData.company;
-                    // Черновики, сохранённые до #1437, id не несут: у них поле было
-                    // нередактируемым, поэтому наименование отвечает записи профиля.
                     if ('organizationId' in parsedData) this.organizationId = parsedData.organizationId || null;
                     if ('companyId' in parsedData) this.companyId = parsedData.companyId || null;
                     if (parsedData.responsiblePerson) this.responsiblePerson = parsedData.responsiblePerson;
@@ -3101,10 +2993,7 @@ export default {
 
                     const hasAttachments = this.attachments.length > 0;
 
-                    if (!hasAttachments) {
-                        this.message = '';
-                        this.consentGiven = false;
-                    } else {
+                    if (hasAttachments) {
                         // Открываем первое вложение сверху, чтобы форма дубля не осталась пустой (#952).
                         const first = this.attachments[0];
                         // Конфиг полей ждём ДО показа формы: без него fieldVisible деградирует
@@ -3119,17 +3008,12 @@ export default {
                         this.restorePendingImport();
                     }
                 }
-            } catch (error) {
-                console.error('Ошибка восстановления состояния из localStorage:', error);
+            } catch {
+                if (!this.formClosed) useDeletionsStore().notify({ bold: 'Не удалось перенести данные в форму', type: 'error' });
             }
         },
 
-        /**
-         * Черновик перезагрузку переживает, разбор бланка - нет: в localStorage лежат
-         * только строки. Серая строка без сводки бесполезна (принять её нечем и убрать
-         * штатно тоже), поэтому после восстановления сводка открывается по ним сама.
-         * Где открыть её невозможно - строки убираем, чтобы список не врал.
-         */
+        // После объединения оставляем доступ к сводке предварительных строк.
         restorePendingImport() {
             // Сводка открывается только у выбранного вложения; у остальных серые строки
             // остались бы без хозяина (черновики прежних версий могли их накопить).
@@ -3155,66 +3039,27 @@ export default {
             }
         },
 
-        // #952: пришёл дубль из ЛК (pendingDuplicateState). Если на странице уже начат
-        // черновик - спрашиваем "Заменить / Объединить / Отмена"; если пусто - берём сразу.
-        checkPendingDuplicate() {
-            const pendingRaw = localStorage.getItem('pendingDuplicateState');
-            if (!pendingRaw) return;
-
-            let pending;
-            try {
-                pending = JSON.parse(pendingRaw);
-            } catch (e) {
-                console.error('Битый pendingDuplicateState, пропускаю:', e);
-                localStorage.removeItem('pendingDuplicateState');
-                return;
-            }
-            // Дубль, отложенный другой учётной записью, не подхватываем: браузер общий.
-            const me = this.draftOwnerId();
-            if (me !== null && pending?.ownerId !== me) {
-                localStorage.removeItem('pendingDuplicateState');
-                return;
-            }
-
-            if (this.hasExistingDraftData()) {
+        async checkPendingDuplicate() {
+            if (this.formClosed) return;
+            const pending = takePendingDuplicate();
+            if (!pending) return;
+            if (this.hasUnsavedApplication) {
                 this.pendingDuplicate = pending;
                 this.showDuplicateConflict = true;
             } else {
-                this.applyPendingDuplicate(pending, 'replace');
-                localStorage.removeItem('pendingDuplicateState');
+                await this.applyPendingDuplicate(pending, 'replace');
             }
         },
 
-        // Есть ли на странице осмысленный черновик (вложения или текст сообщения).
-        hasExistingDraftData() {
-            const d = this.readOwnDraft();
-            if (!d) return false;
-            return (Array.isArray(d.attachments) && d.attachments.length > 0)
-                || (typeof d.message === 'string' && d.message.trim().length > 0);
-        },
-
-        // Применяет дубль: replace - целиком заменяет черновик; merge - дописывает вложения
-        // дубля к существующим (шапка/сообщение не трогаются). Затем перечитывает состояние.
-        applyPendingDuplicate(pending, mode) {
-            let finalDraft = pending;
+        async applyPendingDuplicate(pending, mode) {
+            if (!pending || this.formClosed) return;
             if (mode === 'merge') {
-                finalDraft = this.mergeDrafts(this.readOwnDraft() || {}, pending);
+                this.saveCurrentAttachmentData();
+                await this.applyDraftData(this.mergeDrafts(this.currentFormData(), pending));
+            } else {
+                this.resetFileSelection();
+                await this.applyDraftData(pending);
             }
-            // Шапку заявителя дубль не несёт: организация, компания, ФИО и телефон берутся
-            // из записи работника и в форме уже заполнены. Без переноса восстановление
-            // затрёт их пустыми значениями, а поля заблокированы - вернуть нечем.
-            finalDraft = {
-                organization: this.organization,
-                company: this.company,
-                organizationId: this.organizationId,
-                companyId: this.companyId,
-                responsiblePerson: this.responsiblePerson,
-                phoneNumber: this.phoneNumber,
-                ...finalDraft,
-                ownerId: this.draftOwnerId(),
-            };
-            localStorage.setItem('draftApplicationState', JSON.stringify(finalDraft));
-            this.restoreFromLocalStorage();
         },
 
         // Объединение: существующие данные и вложения остаются, вложения дубля добавляются.
@@ -3245,12 +3090,10 @@ export default {
         },
 
         onDuplicateConflictCancel() {
-            // Черновик уже восстановлен в mounted - просто закрываем и выкидываем дубль.
             this.finishDuplicateConflict();
         },
 
         finishDuplicateConflict() {
-            localStorage.removeItem('pendingDuplicateState');
             this.pendingDuplicate = null;
             this.showDuplicateConflict = false;
         },

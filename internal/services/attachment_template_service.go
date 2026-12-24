@@ -14,7 +14,6 @@ import (
 
 	"systemburo/internal/models"
 
-	"github.com/google/uuid"
 	"github.com/labstack/echo/v5"
 	"github.com/xuri/excelize/v2"
 	"gorm.io/gorm"
@@ -26,15 +25,17 @@ import (
 type AttachmentTemplateService interface {
 	Get(ctx context.Context, uniqueAttachmentID int) (*models.AttachmentTemplate, error)
 	ListTemplates(ctx context.Context, uniqueAttachmentID int) ([]models.AttachmentTemplate, error)
+	SaveVersion(ctx context.Context, uaID int, file *multipart.FileHeader, req models.TemplateVersionRequest, userID int) (*models.AttachmentTemplate, error)
+	PreviewVersion(ctx context.Context, uaID int, file *multipart.FileHeader, req models.TemplateVersionRequest, long bool) ([]byte, error)
 	Upload(ctx context.Context, uniqueAttachmentID int, file *multipart.FileHeader, req models.CreateTemplateRequest, userID int) (*models.AttachmentTemplate, error)
 	UpdateMappings(ctx context.Context, uniqueAttachmentID int, req models.UpdateMappingsRequest) error
 	CopyMappings(ctx context.Context, uniqueAttachmentID int, req models.CopyMappingsRequest) (*models.CopyMappingsResult, error)
 	ListTemplateSources(ctx context.Context) ([]models.TemplateSource, error)
 	UpdateParams(ctx context.Context, uniqueAttachmentID int, req models.UpdateTemplateParamsRequest) error
 	Delete(ctx context.Context, uniqueAttachmentID int) error
-	DeleteByID(ctx context.Context, templateID int) error
-	SetActive(ctx context.Context, uniqueAttachmentID int, templateID int) error
-	DeactivateAll(ctx context.Context, uniqueAttachmentID int) error
+	DeleteByID(ctx context.Context, templateID int, guard ...TemplateVersionGuard) error
+	SetActive(ctx context.Context, uniqueAttachmentID int, templateID int, guard ...TemplateVersionGuard) error
+	DeactivateAll(ctx context.Context, uniqueAttachmentID int, guard ...TemplateVersionGuard) error
 	GetByID(ctx context.Context, templateID int) (*models.AttachmentTemplate, error)
 	// Custom fields
 	ListCustomFields(ctx context.Context, uniqueAttachmentID int) ([]models.AttachmentCustomField, error)
@@ -57,7 +58,7 @@ func NewAttachmentTemplateService(db *gorm.DB, uploadPath string, maxFileSize in
 func (s *attachmentTemplateService) Get(ctx context.Context, uaID int) (*models.AttachmentTemplate, error) {
 	var t models.AttachmentTemplate
 	err := s.db.WithContext(ctx).
-		Preload("Mappings").
+		Preload("Mappings", orderTemplateMappings).
 		Where("unique_attachment_id = ? AND is_active = ?", uaID, true).
 		First(&t).Error
 	if err != nil {
@@ -71,7 +72,7 @@ func (s *attachmentTemplateService) Get(ctx context.Context, uaID int) (*models.
 
 func (s *attachmentTemplateService) GetByID(ctx context.Context, templateID int) (*models.AttachmentTemplate, error) {
 	var t models.AttachmentTemplate
-	err := s.db.WithContext(ctx).Preload("Mappings").First(&t, templateID).Error
+	err := s.db.WithContext(ctx).Preload("Mappings", orderTemplateMappings).First(&t, templateID).Error
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, echo.NewHTTPError(http.StatusNotFound, "Шаблон не найден")
@@ -84,9 +85,9 @@ func (s *attachmentTemplateService) GetByID(ctx context.Context, templateID int)
 func (s *attachmentTemplateService) ListTemplates(ctx context.Context, uaID int) ([]models.AttachmentTemplate, error) {
 	var templates []models.AttachmentTemplate
 	err := s.db.WithContext(ctx).
-		Preload("Mappings").
+		Preload("Mappings", orderTemplateMappings).
 		Where("unique_attachment_id = ?", uaID).
-		Order("created_at DESC").
+		Order("created_at DESC, id DESC").
 		Find(&templates).Error
 	if err != nil {
 		return nil, echo.NewHTTPError(http.StatusInternalServerError, "Ошибка получения шаблонов")
@@ -99,38 +100,12 @@ func (s *attachmentTemplateService) Upload(ctx context.Context, uaID int, file *
 	if err != nil {
 		return nil, err
 	}
-	book, err := OpenSpreadsheet(data)
-	if err != nil {
-		return nil, echo.NewHTTPError(http.StatusBadRequest, "Некорректный файл XLSX")
+	if err := checkTemplateWorkbook(data); err != nil {
+		return nil, err
 	}
-	if len(book.GetSheetList()) == 0 {
-		closeErr := book.Close()
-		return nil, echo.NewHTTPError(http.StatusBadRequest, "В шаблоне XLSX нет листов").Wrap(closeErr)
-	}
-	if err := book.Close(); err != nil {
-		return nil, echo.NewHTTPError(http.StatusInternalServerError, "Не удалось закрыть шаблон")
-	}
-	var ua models.UniqueAttachment
-	if err := s.db.WithContext(ctx).First(&ua, uaID).Error; err != nil {
-		return nil, echo.NewHTTPError(http.StatusNotFound, "Вложение не найдено")
-	}
-
-	dir := filepath.Join(s.uploadPath, "templates")
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return nil, echo.NewHTTPError(http.StatusInternalServerError, "Не удалось создать директорию шаблонов")
-	}
-	dst := filepath.Join(dir, uuid.NewString()+".xlsx")
-	if err := os.WriteFile(dst, data, 0o600); err != nil {
-		if cleanupErr := os.Remove(dst); cleanupErr != nil && !errors.Is(cleanupErr, os.ErrNotExist) {
-			return nil, errors.Join(err, cleanupErr)
-		}
-		return nil, echo.NewHTTPError(http.StatusInternalServerError, "Не удалось сохранить файл")
-	}
-
 	t := models.AttachmentTemplate{
 		UniqueAttachmentID: uaID,
 		IsActive:           true,
-		FilePath:           dst,
 		OriginalFileName:   file.Filename,
 		ListStartRow:       req.ListStartRow,
 		ListEndRow:         req.ListEndRow,
@@ -141,18 +116,19 @@ func (s *attachmentTemplateService) Upload(ctx context.Context, uaID int, file *
 		t.MaxListRows = t.ListEndRow - t.ListStartRow + 1
 	}
 
-	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := tx.Model(&models.AttachmentTemplate{}).
-			Where("unique_attachment_id = ? AND is_active = ?", uaID, true).
-			Update("is_active", false).Error; err != nil {
-			return fmt.Errorf("failed to deactivate old templates: %w", err)
+	return s.storeTemplateVersion(ctx, &t, data, nil)
+}
+
+// Старые операции подготавливают изменения по прочитанному бланку.
+// Перед записью убеждаемся, что он ещё активен и не стал частью истории.
+func (s *attachmentTemplateService) editActiveTemplate(ctx context.Context, uaID, templateID int, edit func(*gorm.DB) error) error {
+	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		guard := TemplateVersionGuard{UniqueAttachmentID: uaID, ExpectedActiveID: templateID}
+		if _, err := lockTemplateOwner(tx, uaID, guard); err != nil {
+			return err
 		}
-		return tx.Create(&t).Error
+		return edit(tx)
 	})
-	if err != nil {
-		return nil, errors.Join(echo.NewHTTPError(http.StatusInternalServerError, "Не удалось сохранить шаблон"), os.Remove(dst))
-	}
-	return &t, nil
 }
 
 func (s *attachmentTemplateService) UpdateMappings(ctx context.Context, uaID int, req models.UpdateMappingsRequest) error {
@@ -177,7 +153,7 @@ func (s *attachmentTemplateService) UpdateMappings(ctx context.Context, uaID int
 		}
 	}
 
-	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	return s.editActiveTemplate(ctx, uaID, t.ID, func(tx *gorm.DB) error {
 		if req.ConcatSeparator != nil {
 			if err := tx.Model(&t).Update("concat_separator", *req.ConcatSeparator).Error; err != nil {
 				return err
@@ -235,7 +211,7 @@ func (s *attachmentTemplateService) CopyMappings(ctx context.Context, uaID int, 
 		return nil, echo.NewHTTPError(http.StatusNotFound, "Шаблон не настроен")
 	}
 	var source models.AttachmentTemplate
-	if err := s.db.WithContext(ctx).Preload("Mappings").First(&source, req.SourceTemplateID).Error; err != nil {
+	if err := s.db.WithContext(ctx).Preload("Mappings", orderTemplateMappings).First(&source, req.SourceTemplateID).Error; err != nil {
 		return nil, echo.NewHTTPError(http.StatusNotFound, "Шаблон-источник не найден")
 	}
 	if source.ID == target.ID {
@@ -299,7 +275,7 @@ func (s *attachmentTemplateService) CopyMappings(ctx context.Context, uaID int, 
 	res.Copied = len(rows)
 
 	paramsCopied := req.CopyParams
-	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	err := s.editActiveTemplate(ctx, uaID, target.ID, func(tx *gorm.DB) error {
 		if req.Replace {
 			if err := tx.Where("template_id = ?", target.ID).Delete(&models.AttachmentTemplateMapping{}).Error; err != nil {
 				return fmt.Errorf("failed to clear target mappings: %w", err)
@@ -336,6 +312,10 @@ func (s *attachmentTemplateService) CopyMappings(ctx context.Context, uaID int, 
 		return tx.Model(&models.AttachmentTemplate{}).Where("id = ?", target.ID).Updates(updates).Error
 	})
 	if err != nil {
+		var httpErr *echo.HTTPError
+		if errors.As(err, &httpErr) {
+			return nil, httpErr
+		}
 		return nil, echo.NewHTTPError(http.StatusInternalServerError, "Не удалось перенести привязки")
 	}
 	res.ParamsCopied = paramsCopied
@@ -443,8 +423,8 @@ func (s *attachmentTemplateService) UpdateParams(ctx context.Context, uaID int, 
 			return echo.NewHTTPError(http.StatusBadRequest, "Таблица ТМЦ накладывается на строки списка")
 		}
 	}
-	err := s.db.WithContext(ctx).Model(&models.AttachmentTemplate{}).Where("id = ?", t.ID).
-		Updates(map[string]any{
+	return s.editActiveTemplate(ctx, uaID, t.ID, func(tx *gorm.DB) error {
+		err := tx.Model(&models.AttachmentTemplate{}).Where("id = ?", t.ID).Updates(map[string]any{
 			"list_start_row":       req.ListStartRow,
 			"list_end_row":         req.ListEndRow,
 			"max_list_rows":        maxRows,
@@ -452,82 +432,127 @@ func (s *attachmentTemplateService) UpdateParams(ctx context.Context, uaID int, 
 			"items_list_end_row":   itemsEnd,
 			"items_max_list_rows":  itemsMax,
 		}).Error
-	if err != nil {
-		return echo.NewHTTPError(http.StatusInternalServerError, "Не удалось сохранить параметры списка")
-	}
-	return nil
-}
-
-func (s *attachmentTemplateService) Delete(ctx context.Context, uaID int) error {
-	var t models.AttachmentTemplate
-	if err := s.db.WithContext(ctx).Where("unique_attachment_id = ? AND is_active = ?", uaID, true).First(&t).Error; err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return nil
+		if err != nil {
+			return echo.NewHTTPError(http.StatusInternalServerError, "Не удалось сохранить параметры списка")
 		}
-		return echo.NewHTTPError(http.StatusInternalServerError, "Ошибка")
-	}
-	return s.deleteTemplate(ctx, &t)
-}
-
-func (s *attachmentTemplateService) DeleteByID(ctx context.Context, templateID int) error {
-	var t models.AttachmentTemplate
-	if err := s.db.WithContext(ctx).First(&t, templateID).Error; err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return echo.NewHTTPError(http.StatusNotFound, "Шаблон не найден")
-		}
-		return echo.NewHTTPError(http.StatusInternalServerError, "Ошибка")
-	}
-	// Удалив активный файл, генерацию не выключаем: у вложения обычно несколько
-	// бланков, и настройка должна остаться рабочей - активным становится самый свежий
-	// из оставшихся.
-	wasActive := t.IsActive
-	if err := s.deleteTemplate(ctx, &t); err != nil {
-		return err
-	}
-	if wasActive {
-		var next models.AttachmentTemplate
-		if err := s.db.WithContext(ctx).
-			Where("unique_attachment_id = ?", t.UniqueAttachmentID).
-			Order("created_at DESC").
-			First(&next).Error; err == nil {
-			s.db.WithContext(ctx).Model(&next).Update("is_active", true)
-		}
-	}
-	return nil
-}
-
-func (s *attachmentTemplateService) deleteTemplate(ctx context.Context, t *models.AttachmentTemplate) error {
-	_ = os.Remove(t.FilePath)
-	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := tx.Where("template_id = ?", t.ID).Delete(&models.AttachmentTemplateMapping{}).Error; err != nil {
-			return err
-		}
-		return tx.Delete(t).Error
+		return nil
 	})
 }
 
-func (s *attachmentTemplateService) DeactivateAll(ctx context.Context, uaID int) error {
-	res := s.db.WithContext(ctx).Model(&models.AttachmentTemplate{}).
-		Where("unique_attachment_id = ? AND is_active = ?", uaID, true).
-		Update("is_active", false)
-	if res.Error != nil {
-		return echo.NewHTTPError(http.StatusInternalServerError, "Не удалось деактивировать шаблоны")
-	}
-	return nil
+func (s *attachmentTemplateService) Delete(ctx context.Context, uaID int) error {
+	return s.deleteTemplate(ctx, uaID, 0)
 }
 
-func (s *attachmentTemplateService) SetActive(ctx context.Context, uaID int, templateID int) error {
-	var t models.AttachmentTemplate
-	if err := s.db.WithContext(ctx).Where("id = ? AND unique_attachment_id = ?", templateID, uaID).First(&t).Error; err != nil {
+func (s *attachmentTemplateService) DeleteByID(ctx context.Context, templateID int, guard ...TemplateVersionGuard) error {
+	if templateID < 1 {
 		return echo.NewHTTPError(http.StatusNotFound, "Шаблон не найден")
 	}
-	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := tx.Model(&models.AttachmentTemplate{}).
-			Where("unique_attachment_id = ? AND is_active = ?", uaID, true).
-			Update("is_active", false).Error; err != nil {
+	var t models.AttachmentTemplate
+	if err := s.db.WithContext(ctx).Select("unique_attachment_id").First(&t, templateID).Error; err != nil {
+		return templateReadError(err, "Шаблон не найден")
+	}
+	return s.deleteTemplate(ctx, t.UniqueAttachmentID, templateID, guard...)
+}
+
+func (s *attachmentTemplateService) deleteTemplate(ctx context.Context, uaID, templateID int, guard ...TemplateVersionGuard) error {
+	var t models.AttachmentTemplate
+	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if _, err := lockTemplateOwner(tx, uaID, guard...); err != nil {
 			return err
 		}
-		return tx.Model(&t).Update("is_active", true).Error
+		q := tx.Where("unique_attachment_id = ?", uaID)
+		if templateID == 0 {
+			q = q.Where("is_active = ?", true)
+		} else {
+			q = q.Where("id = ?", templateID)
+		}
+		if err := q.First(&t).Error; err != nil {
+			if templateID == 0 && errors.Is(err, gorm.ErrRecordNotFound) {
+				return nil
+			}
+			return templateReadError(err, "Шаблон не найден")
+		}
+		if len(guard) != 0 && t.IsActive {
+			return echo.NewHTTPError(http.StatusConflict, "Нельзя удалить рабочую версию бланка")
+		}
+		if err := tx.Where("template_id = ?", t.ID).Delete(&models.AttachmentTemplateMapping{}).Error; err != nil {
+			return err
+		}
+		if err := tx.Delete(&t).Error; err != nil {
+			return err
+		}
+		// Прежний DELETE по ID выбирает ближайший готовый бланк.
+		// Черновик никогда не становится рабочим автоматически.
+		if templateID == 0 || !t.IsActive {
+			return nil
+		}
+		var next models.AttachmentTemplate
+		err := tx.Where("unique_attachment_id = ? AND is_draft = ?", uaID, false).
+			Order("created_at DESC, id DESC").First(&next).Error
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		return tx.Model(&next).Update("is_active", true).Error
+	})
+	if err == nil && t.FilePath != "" {
+		_ = os.Remove(t.FilePath)
+	}
+	return err
+}
+
+func (s *attachmentTemplateService) DeactivateAll(ctx context.Context, uaID int, guard ...TemplateVersionGuard) error {
+	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if _, err := lockTemplateOwner(tx, uaID, guard...); err != nil {
+			return err
+		}
+		return deactivateTemplates(tx, uaID)
+	})
+}
+
+func (s *attachmentTemplateService) SetActive(ctx context.Context, uaID int, templateID int, guard ...TemplateVersionGuard) error {
+	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		kind, err := lockTemplateOwner(tx, uaID, guard...)
+		if err != nil {
+			return err
+		}
+		var t models.AttachmentTemplate
+		if err := tx.Preload("Mappings", orderTemplateMappings).
+			Where("id = ? AND unique_attachment_id = ?", templateID, uaID).First(&t).Error; err != nil {
+			return templateReadError(err, "Шаблон не найден")
+		}
+		if t.IsDraft {
+			// После сохранения черновика могли выключить дополнительное поле
+			// или поменять тип вложения. Старые готовые версии не переразмечаем.
+			fields, err := templateVersionFields(tx, uaID)
+			if err != nil {
+				return err
+			}
+			inputs := make([]models.MappingInput, 0, len(t.Mappings))
+			for _, m := range t.Mappings {
+				inputs = append(inputs, models.MappingInput{
+					CellRef: m.CellRef, FieldPath: m.FieldPath, IsListField: m.IsListField,
+				})
+			}
+			t.IsActive, t.IsDraft, t.Mappings = true, false, nil
+			if err := configureTemplateMappings(&t, inputs, fields, kind); err != nil {
+				return err
+			}
+		}
+		data, err := s.readSavedTemplate(t.FilePath)
+		if err != nil {
+			return err
+		}
+		if err := validateTemplateGeneration(t, data, kind); err != nil {
+			return err
+		}
+		if err := deactivateTemplates(tx, uaID); err != nil {
+			return err
+		}
+		return tx.Model(&models.AttachmentTemplate{}).Where("id = ?", t.ID).
+			Updates(map[string]any{"is_active": true, "is_draft": false}).Error
 	})
 }
 

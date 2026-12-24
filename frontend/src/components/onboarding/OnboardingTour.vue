@@ -55,7 +55,12 @@ const rail = createRailControl(ui, (index) => store.steps[index]);
 const keys = createKeyboardNav({
   isActive: () => store.isActive && !layerGuard.isBlocked(),
   next: () => driverObj?.obNext(), prev: () => driverObj?.obPrev(),
-  close: () => recovery.hasFailure() ? recovery.stop() : store.stop(),
+  close: () => {
+    if (recovery.hasFailure()) return recovery.stop();
+    // Между страницами подсветка уже снята, поэтому teardown пропустит отметку.
+    if (!driverObj && store.pendingSegment) markIfAuto(false);
+    store.stop();
+  },
 });
 const busyButtons = new Map();
 const transitions = createStepTransition({
@@ -374,13 +379,7 @@ function finishTour() {
   }
 }
 
-/**
- * Отметка о туре. Авто-тур помечаем при любом закрытии - иначе он всплывал бы
- * при каждом входе; ручной запуск отметку ставит только дойдя до финала.
- *
- * @param {boolean} [finished] тур доведён до финального шага. Пропуск и Esc
- *   гасят автозапуск, но «Пройден» в меню не дают - человек тура не видел.
- */
+// Пропуск автотура гасит повторный показ. Только финал даёт отметку «Пройден».
 function markIfAuto(finished = reachedFinal) {
   if (technicalStop || recovery.hasFailure()) return;
   if (!store.isManual || finished) store.markCompleted(finished);
@@ -408,9 +407,7 @@ function teardown() {
 
   watchers.stopAll();
   segmentRange = null;
-  // Тур ещё жив (logout/unmount во время прохождения) - авто-тур помечаем
-  // пройденным здесь: ниже driverGen++ обезвредит отложенный onDestroyed, и тот
-  // до markIfAuto уже не дойдёт. Так автозапуск действительно "один раз".
+  // До смены driverGen отмечаем показ, пока отложенный onDestroyed ещё не отменён.
   if (driverObj) markIfAuto();
   driverGen += 1;
   if (driverObj) {

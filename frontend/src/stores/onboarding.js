@@ -8,7 +8,6 @@ import {
   availableTours as availableToursFor,
   pickAutostartTour as pickAutostartTourFrom,
 } from '@/components/onboarding/tours';
-import { markOnboardingComplete } from '@/api/onboarding';
 import { createGatingData } from '@/components/onboarding/gatingData';
 import { createTourDemoData } from '@/components/onboarding/tourDemoData';
 import { createProgressTracker } from '@/components/onboarding/tourProgress';
@@ -64,8 +63,8 @@ export const useOnboardingStore = defineStore('onboarding', () => {
   // Пройденные версии по турам: { [tourKey]: number|null }. Загружается одним
   // GET /onboarding; null/отсутствие ключа = тур не проходили.
   const {
-    completedByTour, finishedTours, loaded: statusLoaded, load: loadStatus, reset: resetStatus,
-  } = createTourStatus();
+    completedByTour, finishedTours, loaded: statusLoaded, load: loadStatus, record, reset: resetStatus,
+  } = createTourStatus(() => useAuthStore().userId);
   // In-flight промис загрузки статуса - чтобы конкурентные maybeAutostart
   // (onMounted + watch route) не слали два GET (урок про гонки авто-fetch).
 
@@ -78,7 +77,7 @@ export const useOnboardingStore = defineStore('onboarding', () => {
   const resumedFrom = ref(0);
 
   /** Прогресс хранится по пользователю: за одним компьютером работают посменно. */
-  const progress = createProgressTracker(() => useAuthStore().userId);
+  const progress = createProgressTracker(() => useAuthStore().userId, () => !isManual.value);
 
   // Роль в согласовании, маршрут фактовой таблицы и наличие своей заявки живут в
   // gatingData.js: от них зависит СОСТАВ тура, поэтому они резолвятся до старта.
@@ -282,8 +281,7 @@ export const useOnboardingStore = defineStore('onboarding', () => {
   /**
    * Пометить АКТИВНЫЙ тур пройденным для текущего юзера. Локально обновляем карту
    * сразу (чтобы автозапуск не сработал повторно в этой сессии), запись на
-   * бэкенд - fire-and-forget: сбой сети не должен ломать завершение тура (в
-   * худшем случае переиграется при следующем входе).
+   * сервер при сбое повторится при следующей загрузке статуса.
    */
   function markCompleted(finished = false) {
     const tour = activeTour.value;
@@ -299,9 +297,7 @@ export const useOnboardingStore = defineStore('onboarding', () => {
       finishedTours.value = [...finishedTours.value, tour.key];
     }
     statusLoaded.value = true;
-    markOnboardingComplete(tour.key, tour.version, finished).catch(() => {
-      // best-effort: статус локально уже стоит, бэкенд догонит при следующем разе
-    });
+    record(tour, finished);
   }
 
   /**

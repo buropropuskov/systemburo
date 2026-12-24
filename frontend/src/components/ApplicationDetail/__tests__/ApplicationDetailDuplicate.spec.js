@@ -8,6 +8,13 @@ vi.mock('@/api/applications', () => ({ markAsRead: vi.fn().mockResolvedValue(und
 vi.mock('@/stores/ui', () => ({ useUiStore: () => ({ confirm: vi.fn() }) }));
 
 import ApplicationDetail from '../ApplicationDetail.vue';
+import { useAuthStore } from '@/stores/auth';
+import { takePendingDuplicate } from '@/components/CreateApplication/pendingDuplicate';
+
+function login(userId) {
+  const claims = { user_id: userId, exp: Math.floor(Date.now() / 1000) + 3600 };
+  useAuthStore().setTokens(`e30.${btoa(JSON.stringify(claims))}.fixture`);
+}
 
 function mountDetail(application = {}) {
   return shallowMount(ApplicationDetail, {
@@ -19,10 +26,12 @@ function mountDetail(application = {}) {
   });
 }
 
-// Дубль пишется во временный ключ pendingDuplicateState (не затирая черновик формы, #952).
 function draftFrom(setItem) {
-  const call = [...setItem.mock.calls].reverse().find(c => c[0] === 'pendingDuplicateState');
-  return call ? JSON.parse(call[1]) : null;
+  expect(setItem.mock.calls.map(([key]) => key)).not.toContain('pendingDuplicateState');
+  const draft = takePendingDuplicate();
+  expect(draft.ownerId).toBe(1);
+  expect(takePendingDuplicate()).toBeNull();
+  return draft;
 }
 
 describe('ApplicationDetail - дублирование с пресетом срока (#952)', () => {
@@ -32,8 +41,9 @@ describe('ApplicationDetail - дублирование с пресетом ср�
     vi.useFakeTimers();
     // 01.07.2026 (локальное время) - завтра 02.07, следующий месяц 01.08-31.08.
     vi.setSystemTime(new Date(2026, 6, 1, 12, 0, 0));
+    login(1);
   });
-  afterEach(() => { vi.useRealTimers(); });
+  afterEach(() => { vi.restoreAllMocks(); vi.useRealTimers(); });
 
   it('buildPresetDate: tomorrow -> один день завтра', () => {
     expect(mountDetail().vm.buildPresetDate('tomorrow')).toEqual({
@@ -98,5 +108,25 @@ describe('ApplicationDetail - дублирование с пресетом ср�
     await wrapper.vm.duplicateApplication('other');
 
     expect(draftFrom(setItem).attachmentDatesByAttachment).toEqual({});
+  });
+
+  it.each(['смена учётки', 'закрытие карточки', 'размонтирование'])('поздний ответ не переносит заявку · %s', async reason => {
+    const wrapper = mountDetail();
+    await flushPromises();
+    await wrapper.setData({ attachments: [{ id: 11, attachment_type: 'items' }] });
+    let finish;
+    apiRequest.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    const pending = wrapper.vm.duplicateApplication();
+    const { signal } = apiRequest.mock.calls.at(-1)[1];
+    if (reason === 'смена учётки') {
+      login(2);
+      login(1);
+    } else if (reason === 'закрытие карточки') wrapper.vm.close();
+    else wrapper.unmount();
+    expect(signal.aborted).toBe(true);
+    finish({ ok: true, json: async () => [] });
+    await pending;
+    expect(wrapper.emitted('duplicate')).toBeUndefined();
+    expect(takePendingDuplicate()).toBeNull();
   });
 });

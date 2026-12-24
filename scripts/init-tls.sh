@@ -55,25 +55,19 @@ if [[ ! -f "docker-compose.prod.yml" ]]; then
     exit 1
 fi
 
-install_cert() {
-    local src_chain="$1" src_key="$2"
+source scripts/check-public-host.sh
 
+install_cert() (
+    local src_chain="$1" src_key="$2" tmp
     mkdir -p "$CERT_DIR"
-    cp "$src_chain" "${CERT_DIR}/fullchain.pem"
-    cp "$src_key" "${CERT_DIR}/privkey.pem"
-    chmod 644 "${CERT_DIR}/fullchain.pem"
-    chmod 600 "${CERT_DIR}/privkey.pem"
-
-    # Ключ и сертификат обязаны быть парой, иначе nginx упадёт уже после рестарта,
-    # когда разбираться будет некогда.
-    local c_mod k_mod
-    c_mod=$(openssl x509 -noout -modulus -in "${CERT_DIR}/fullchain.pem" | openssl md5)
-    k_mod=$(openssl rsa -noout -modulus -in "${CERT_DIR}/privkey.pem" | openssl md5)
-    if [[ "$c_mod" != "$k_mod" ]]; then
-        echo "Ошибка: приватный ключ не соответствует сертификату." >&2
-        exit 1
-    fi
-}
+    tmp=$(mktemp -d "$CERT_DIR/.tls.XXXXXXXX")
+    trap 'rm -f -- "$tmp/fullchain.pem" "$tmp/privkey.pem"; rmdir "$tmp"' EXIT
+    install -m 644 -- "$src_chain" "$tmp/fullchain.pem"
+    install -m 600 -- "$src_key" "$tmp/privkey.pem"
+    check_certificate "$tmp/fullchain.pem" "$tmp/privkey.pem"
+    mv -f -- "$tmp/fullchain.pem" "$CERT_DIR/fullchain.pem"
+    mv -f -- "$tmp/privkey.pem" "$CERT_DIR/privkey.pem"
+)
 
 show_cert_info() {
     echo ""
@@ -85,6 +79,7 @@ show_cert_info() {
 reload_nginx() {
     if $COMPOSE ps --status running nginx 2>/dev/null | grep -q nginx; then
         echo "Перезагружаю конфигурацию nginx..."
+        $COMPOSE exec -T nginx nginx -t
         $COMPOSE exec -T nginx nginx -s reload
         echo "Готово."
     else
@@ -96,6 +91,7 @@ case "$MODE" in
     self)
         DOMAIN="${2:-}"
         if [[ -z "$DOMAIN" ]]; then usage; exit 1; fi
+        select_public_host "$DOMAIN"
         shift 2
         require_cmd openssl "Установите пакет openssl."
 
@@ -174,6 +170,7 @@ EOF
         DOMAIN="${2:-}"
         EMAIL="${3:-}"
         if [[ -z "$DOMAIN" || -z "$EMAIL" ]]; then usage; exit 1; fi
+        select_public_host "$DOMAIN"
         require_cmd certbot "Установите certbot: apt install certbot (Debian/Ubuntu) или dnf install certbot."
 
         mkdir -p "$WEBROOT"
@@ -188,7 +185,7 @@ EOF
             exit 1
         fi
 
-        certbot certonly --webroot -w "$WEBROOT" -d "$DOMAIN" \
+        certbot certonly --cert-name "$PUBLIC_HOST" --webroot -w "$WEBROOT" -d "$DOMAIN" \
             --email "$EMAIL" --agree-tos --non-interactive
 
         install_cert "/etc/letsencrypt/live/${DOMAIN}/fullchain.pem" \
@@ -211,6 +208,7 @@ EOF
         if [[ -z "$SRC_CHAIN" || -z "$SRC_KEY" ]]; then usage; exit 1; fi
         require_cmd openssl "Установите пакет openssl."
 
+        select_public_host
         for f in "$SRC_CHAIN" "$SRC_KEY"; do
             if [[ ! -f "$f" ]]; then
                 echo "Ошибка: файл не найден: $f" >&2
@@ -224,14 +222,15 @@ EOF
         ;;
 
     renew)
+        select_public_host
         require_cmd certbot "Установите certbot."
 
-        certbot renew --webroot -w "$WEBROOT" --quiet
+        certbot renew --cert-name "$PUBLIC_HOST" --webroot -w "$WEBROOT" --quiet
 
         # certbot при отсутствии обновлений завершается успешно и ничего не меняет,
         # поэтому копируем и перезагружаем только когда файл действительно новее.
-        LIVE_DIR=$(find /etc/letsencrypt/live -mindepth 1 -maxdepth 1 -type d | head -1)
-        if [[ -z "$LIVE_DIR" ]]; then
+        LIVE_DIR="/etc/letsencrypt/live/$PUBLIC_HOST"
+        if [[ ! -s "$LIVE_DIR/fullchain.pem" || ! -s "$LIVE_DIR/privkey.pem" ]]; then
             echo "Ошибка: не найден каталог /etc/letsencrypt/live/<domain>." >&2
             exit 1
         fi

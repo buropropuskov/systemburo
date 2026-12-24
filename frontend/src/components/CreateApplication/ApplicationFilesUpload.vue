@@ -7,12 +7,13 @@
         multiple
         class="app-files__input"
         :accept="accept"
+        :disabled="busy"
         @change="onSelect"
       >
       <button
         type="button"
         class="app-files__add"
-        :disabled="uploading || files.length >= maxCount"
+        :disabled="busy || files.length >= maxCount"
         data-testid="app-files-add"
         :title="`Прикрепить файл (${files.length} из ${maxCount})`"
         @click="$refs.fileInput.click()"
@@ -30,8 +31,24 @@
         ><path d="M19.5 11l-7.8 7.8a4 4 0 0 1-5.7-5.7l8-8a2.5 2.5 0 0 1 3.6 3.6l-7.6 7.6a1 1 0 0 1-1.5-1.4l6.8-6.8" /></svg>
         <span>{{ uploading ? 'Загрузка...' : 'Прикрепить' }}</span>
       </button>
-      <button v-if="canManageDrafts" type="button" class="app-files__add" @click="openDrafts">Файлы-черновики</button>
-      <span v-if="quota" class="app-files__quota">{{ quota.usage.saved_count + quota.usage.reserved_count }} из {{ quota.limits.max_count }} · {{ formatBytes(quota.usage.saved_bytes + quota.usage.reserved_bytes) }} из {{ formatBytes(quota.limits.max_bytes) }}</span>
+      <button
+        v-if="canManageDrafts"
+        type="button"
+        class="app-files__add"
+        :disabled="busy"
+        @click="openDrafts"
+      >
+        Файлы-черновики
+      </button>
+      <span
+        v-if="deferUpload"
+        class="app-files__quota"
+        data-testid="app-files-count"
+      >К заявке {{ files.length }} из {{ maxCount }}<template v-if="pending.length"> · Локально {{ pending.length }} ({{ formatBytes(pendingSize) }})</template></span>
+      <span
+        v-if="quota"
+        class="app-files__quota"
+      ><template v-if="deferUpload">На сервере </template>{{ quota.usage.saved_count + quota.usage.reserved_count }} из {{ quota.limits.max_count }} · {{ formatBytes(quota.usage.saved_bytes + quota.usage.reserved_bytes) }} из {{ formatBytes(quota.limits.max_bytes) }}</span>
     </div>
 
     <TransitionGroup
@@ -52,32 +69,37 @@
         >{{ ext(file) }}</span>
         <span class="app-files__meta">
           <span class="app-files__name">{{ file.file_name }}</span>
-          <span class="app-files__size">{{ formatBytes(file.file_size) }}</span>
+          <span class="app-files__size">{{ formatBytes(file.file_size) }}<template v-if="deferUpload && file.local"> · локально</template></span>
         </span>
         <button
           type="button"
           class="app-files__remove"
           aria-label="Убрать файл"
-          :disabled="uploading"
+          :disabled="busy"
           @click="remove(file)"
         >
           ×
         </button>
       </div>
     </TransitionGroup>
-    <ApplicationDraftFilesModal v-if="draftsOpened && canManageDrafts" :show="showDrafts" @close="showDrafts = false" @deleted="onDraftDeleted" @usage="onUsage" />
+    <ApplicationDraftFilesModal
+      v-if="draftsOpened && canManageDrafts"
+      :show="showDrafts"
+      @close="showDrafts = false"
+      @deleted="onDraftDeleted"
+      @usage="onUsage"
+    />
   </div>
 </template>
 
+<script>
+// Сеанс не входит в буфер формы. После смены вкладки редактора ключом
+// остаётся объект родителя, при закрытии формы он освобождается вместе с ней.
+const bufferOwners = new WeakMap();
+</script>
+
 <script setup>
-/**
- * Прикрепление файлов к заявке (#1721).
- *
- * Файлы уходят на сервер сразу при выборе и живут черновиками до подачи: сама
- * подача привязывает их по списку id. Поэтому компонент отдаёт наверх именно
- * id, а не объекты File - к моменту отправки формы они уже на диске сервера.
- */
-import { ref, computed, watch, onMounted, onBeforeUnmount, defineAsyncComponent } from 'vue';
+import { ref, shallowRef, toRaw, computed, watch, onMounted, onBeforeUnmount, defineAsyncComponent } from 'vue';
 import { uploadApplicationFiles, deleteApplicationDraftFile, fetchApplicationDraftFiles } from '@/api/applicationFiles';
 import { formatBytes } from '@/utils/download';
 import { useDeletionsStore } from '@/stores/deletions';
@@ -88,43 +110,94 @@ const ApplicationDraftFilesModal = defineAsyncComponent(() => import('./Applicat
 const props = defineProps({
   maxCount: { type: Number, default: 10 },
   accept: { type: String, default: 'image/jpeg,image/png,image/webp,application/pdf,.docx,.xlsx' },
+  deferUpload: Boolean,
+  deferBuffer: { type: Object, default: null },
+  disabled: Boolean,
 });
 
 const model = defineModel({ type: Array, default: () => [] });
+const emit = defineEmits(['pending-change']);
 
-const files = ref([]);
+// Буфер живёт только в памяти формы. В v-model попадают только подтверждённые ID.
+const files = shallowRef([]);
+const pending = computed(() => files.value.filter(file => file.local));
+const pendingSize = computed(() => pending.value.reduce((sum, file) => sum + file.file_size, 0));
 const uploading = ref(false);
+const removing = ref(false);
+const busy = computed(() => props.disabled || uploading.value || removing.value);
 const fileInput = ref(null);
 const notifications = useDeletionsStore();
 const auth = useAuthStore();
+const session = computed(() => {
+  const user = auth.userPayload;
+  if (!user?.user_id) return null;
+  return JSON.stringify([user.sid, user.session_user_id, user.user_id, user.impersonated_by, auth.impersonation?.id]);
+});
 const canManageDrafts = computed(() => !auth.isImpersonating);
 const showDrafts = ref(false);
 const draftsOpened = ref(false);
-function openDrafts() { draftsOpened.value = true; showDrafts.value = true; }
-watch(canManageDrafts, allowed => { if (!allowed) { showDrafts.value = false; draftsOpened.value = false; } });
 const quota = ref(null);
 let active = true;
 let usageSequence = 0;
+let generation = 0;
+let nextLocalID = 0;
+let inFlight = null;
+
+const buffer = props.deferUpload && props.deferBuffer;
+function localFile(local) {
+  return {
+    id: `local-${++nextLocalID}`, local, file_name: local.name, file_size: local.size, mime_type: local.type,
+  };
+}
+if (buffer && session.value && bufferOwners.get(toRaw(buffer)) === session.value) {
+  files.value = buffer.files.map(localFile);
+}
+
+function publishPending() {
+  if (buffer) {
+    bufferOwners.set(toRaw(buffer), session.value);
+    buffer.files = pending.value.map(file => file.local);
+  }
+  emit('pending-change', pending.value.length);
+}
+
+function openDrafts() { draftsOpened.value = true; showDrafts.value = true; }
+function closeDrafts() { showDrafts.value = false; draftsOpened.value = false; }
+watch(canManageDrafts, allowed => { if (!allowed) closeDrafts(); });
+watch(session, () => {
+  closeDrafts();
+  quota.value = null;
+  reset();
+}, { flush: 'sync' });
+
 async function refreshUsage() {
-  if (!canManageDrafts.value) return;
+  if (!canManageDrafts.value || (props.deferUpload && !session.value)) return;
   const sequence = ++usageSequence;
-  try { const result = await fetchApplicationDraftFiles(1, 1); if (active && sequence === usageSequence) quota.value = result; } catch { /* The list provides retry and a visible error. */ }
+  try {
+    const result = await fetchApplicationDraftFiles(1, 1);
+    if (active && sequence === usageSequence) quota.value = result;
+  } catch { /* Модалка показывает ошибку и позволяет повторить запрос. */ }
 }
 function onFocus() { if (!uploading.value) refreshUsage(); }
 function onDraftDeleted(id) { ++usageSequence; files.value = files.value.filter(file => file.id !== id); syncModel(); }
 function onUsage(data) { ++usageSequence; quota.value = data; }
-onMounted(() => { refreshUsage(); window.addEventListener('focus', onFocus); });
-onBeforeUnmount(() => { active = false; window.removeEventListener('focus', onFocus); });
+onMounted(() => {
+  if (buffer) publishPending();
+  refreshUsage();
+  window.addEventListener('focus', onFocus);
+});
+onBeforeUnmount(() => {
+  active = false;
+  ++generation;
+  files.value = [];
+  window.removeEventListener('focus', onFocus);
+});
 
-const remaining = computed(() => props.maxCount - files.value.length);
-
-async function onSelect(event) {
+function onSelect(event) {
   const picked = Array.from(event.target.files || []);
-  // Сбрасываем сразу: без этого повторный выбор того же файла не даёт события.
   event.target.value = '';
-  if (picked.length === 0) return;
-
-  if (picked.length > remaining.value) {
+  if (busy.value || !picked.length) return;
+  if (picked.length + files.value.length > props.maxCount) {
     notifications.notify({
       prefix: 'К заявке можно приложить не больше ',
       bold: `${props.maxCount} файлов`,
@@ -132,31 +205,97 @@ async function onSelect(event) {
     });
     return;
   }
-
-  uploading.value = true;
-  try {
-    const saved = await uploadApplicationFiles(picked);
-    files.value = [...files.value, ...saved];
-    syncModel();
-  } catch (error) {
-    notifications.notify({ bold: error.message, type: 'error' });
-  } finally {
-    uploading.value = false;
-    await refreshUsage();
+  if (props.deferUpload && !session.value) {
+    notifications.notify({ bold: 'Для прикрепления файлов войдите в систему', type: 'error' });
+    return;
   }
+  const added = picked.map(localFile);
+  files.value = [...files.value, ...added];
+  if (props.deferUpload) {
+    publishPending();
+    return;
+  }
+  const current = generation;
+  uploadPending().catch(error => {
+    if (current !== generation) return;
+    files.value = files.value.filter(file => !file.local);
+    notifications.notify({ bold: error.message, type: 'error' });
+  });
+}
+
+function hasPendingFiles() { return pending.value.length > 0; }
+function uploadedIDs() { return files.value.filter(file => !file.local).map(file => file.id); }
+
+async function sendPending(current) {
+  while (hasPendingFiles()) {
+    // Оставляем запас под multipart в общем лимите API 50 МиБ.
+    const batch = [];
+    let bytes = 0;
+    for (const file of pending.value) {
+      if (batch.length && bytes + file.file_size > 40 * 1024 * 1024) break;
+      batch.push(file.local);
+      bytes += file.file_size;
+    }
+    const saved = await uploadApplicationFiles(batch).catch(error => {
+      if (current !== generation) throw new Error('Сеанс или форма изменились. Проверьте вложения');
+      throw error;
+    });
+    if (current !== generation) throw new Error('Сеанс или форма изменились. Проверьте вложения');
+    const prior = uploadedIDs();
+    if (!Array.isArray(saved) || saved.length !== batch.length ||
+      new Set([...prior, ...saved.map(file => file?.id)]).size !== prior.length + saved.length ||
+      saved.some(file => !Number.isSafeInteger(file?.id) || file.id <= 0)) {
+      throw new Error('Не удалось подтвердить загрузку. Проверьте файлы-черновики');
+    }
+    // Фиксируем каждую успешную партию до следующего запроса.
+    const confirmed = saved.map((file, i) => ({
+      ...file, file_name: file.file_name || batch[i].name, file_size: file.file_size ?? batch[i].size,
+    }));
+    files.value = [...files.value.filter(file => !file.local), ...confirmed, ...pending.value.slice(batch.length)];
+    syncModel();
+    if (props.deferUpload) publishPending();
+  }
+  return uploadedIDs();
+}
+
+function uploadPending() {
+  if (inFlight) return inFlight;
+  if (!active || (props.deferUpload && !session.value)) return Promise.reject(new Error('Сеанс недоступен. Войдите снова'));
+  if (removing.value) return Promise.reject(new Error('Дождитесь удаления файла'));
+  if (!hasPendingFiles()) return Promise.resolve(uploadedIDs());
+  const current = generation;
+  uploading.value = true;
+  inFlight = sendPending(current).finally(() => {
+    if (current !== generation) return;
+    inFlight = null;
+    uploading.value = false;
+    refreshUsage();
+  });
+  return inFlight;
 }
 
 async function remove(file) {
+  if (busy.value) return;
+  if (file.local) {
+    files.value = files.value.filter(row => row.id !== file.id);
+    publishPending();
+    return;
+  }
+  const current = generation;
+  removing.value = true;
   try {
     await deleteApplicationDraftFile(file.id);
-    files.value = files.value.filter((f) => f.id !== file.id);
-    syncModel();
+    if (current === generation) onDraftDeleted(file.id);
   } catch (error) {
-    notifications.notify({ bold: error.message, type: 'error' });
+    if (current === generation) notifications.notify({ bold: error.message, type: 'error' });
   } finally {
-    await refreshUsage();
+    if (current === generation) {
+      removing.value = false;
+      refreshUsage();
+    }
   }
 }
+
 
 /** Расширение для плашки: без точки и не длиннее четырёх букв, иначе плитка распухает. */
 function ext(file) {
@@ -182,17 +321,34 @@ function kind(file) {
 }
 
 function syncModel() {
-  model.value = files.value.map((f) => f.id);
+  model.value = uploadedIDs();
 }
 
-/** Очистка после успешной подачи: файлы уже привязаны к заявке. */
+// У родителя могут остаться ID после неудачной подачи и повторного монтажа.
+watch(model, ids => {
+  if (!props.deferUpload) return;
+  const known = new Map(files.value.map(file => [file.id, file]));
+  const valid = [...new Set((ids || []).filter(id => Number.isSafeInteger(id) && id > 0))];
+  files.value = [
+    ...valid.map(id => known.get(id) || { id, file_name: `Файл №${id}` }),
+    ...pending.value,
+  ];
+}, { immediate: true });
+
 function reset() {
+  ++generation;
+  ++usageSequence;
+  inFlight = null;
+  uploading.value = false;
+  removing.value = false;
   files.value = [];
+  if (fileInput.value) fileInput.value.value = '';
   model.value = [];
+  if (props.deferUpload) publishPending();
   refreshUsage();
 }
 
-defineExpose({ reset });
+defineExpose({ reset, uploadPending, hasPendingFiles });
 </script>
 
 <style scoped>

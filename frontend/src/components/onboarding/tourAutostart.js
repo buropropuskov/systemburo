@@ -26,12 +26,16 @@ export function createAutostart(store, getPath) {
     if (!store.statusLoaded || store.isActive || getPath() !== '/news') return;
     if (!store.canShowTour) return;
 
-    const cut = store.availableTours.find((t) => store.interruptedTour(t.key));
-    const tour = cut || store.pickAutostartTour();
+    const automatic = store.pickAutostartTour();
+    // В старых записях нет способа запуска. Выбор первого тура с тех пор мог
+    // измениться: после Esc нельзя подменять прерванный тур другим.
+    const cut = store.interruptedTour(store.availableTours, Boolean(automatic));
+    const tour = cut || automatic;
     if (!tour) return;
     const prepared = await store.prepareTour(tour.key);
     if (prepared.status !== 'ready' || identity !== store.contextIdentity() || store.isActive
       || !store.canShowTour || getPath() !== '/news') return;
-    store.start({ tour: tour.key, manual: Boolean(cut) });
+    // После перезагрузки Esc должен так же погасить первый показ, как до неё.
+    store.start({ tour: tour.key, manual: cut?.manual ?? false });
   };
 }

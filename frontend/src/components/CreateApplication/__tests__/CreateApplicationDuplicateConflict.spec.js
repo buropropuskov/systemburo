@@ -1,16 +1,17 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { shallowMount, flushPromises } from '@vue/test-utils';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { enableAutoUnmount, shallowMount, flushPromises } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import CreateApplication from '../CreateApplication.vue';
+import { putPendingDuplicate, takePendingDuplicate, clearPendingDuplicate } from '../pendingDuplicate';
 
-// #952: дубль из ЛК приходит во временный pendingDuplicateState. Если в форме уже есть
+// #952: дубль из ЛК приходит через память вкладки. Если в форме уже есть
 // черновик - модалка "Заменить / Объединить / Отмена"; если пусто - берётся сразу.
 
 vi.mock('@/api/client', () => ({
   apiRequest: vi.fn().mockResolvedValue({ ok: true, json: vi.fn().mockResolvedValue([]) }),
 }));
 vi.mock('@/stores/auth', () => ({
-  useAuthStore: vi.fn().mockReturnValue({ token: 'test-token' }),
+  useAuthStore: vi.fn().mockReturnValue({ token: 'test-token', userPayload: { user_id: 7 }, userId: 7, isAuthenticated: true }),
 }));
 
 const EXISTING = {
@@ -25,9 +26,13 @@ const PENDING = {
   attachmentDatesByAttachment: { d1: { isOneDay: true, singleDate: '02.07.2026' } },
 };
 
+enableAutoUnmount(afterEach);
+
 beforeEach(() => {
   setActivePinia(createPinia());
   localStorage.clear();
+  sessionStorage.clear();
+  clearPendingDuplicate();
 });
 
 async function mountApp() {
@@ -36,7 +41,31 @@ async function mountApp() {
   return w;
 }
 
-const draft = () => JSON.parse(localStorage.getItem('draftApplicationState') || 'null');
+function stageDuplicate() {
+  expect(putPendingDuplicate(PENDING)).toBe(true);
+  for (const storage of [localStorage, sessionStorage]) {
+    expect(storage.getItem('pendingDuplicateState')).toBeNull();
+  }
+}
+
+async function mountConflict() {
+  const w = await mountApp();
+  await w.vm.applyDraftData(structuredClone(EXISTING));
+  stageDuplicate();
+  await w.vm.checkPendingDuplicate();
+  expect(w.vm.showDuplicateConflict).toBe(true);
+  return w;
+}
+
+function expectConsumed(w) {
+  expect(w.vm.pendingDuplicate).toBeNull();
+  expect(takePendingDuplicate()).toBeNull();
+  for (const storage of [localStorage, sessionStorage]) {
+    expect(storage.getItem('pendingDuplicateState')).toBeNull();
+    expect(storage.getItem('draftApplicationState')).toBeNull();
+  }
+}
+
 const localIds = w => w.vm.attachments.map(a => a.local_id);
 
 describe('CreateApplication - конфликт дублирования (#952)', () => {
@@ -50,60 +79,56 @@ describe('CreateApplication - конфликт дублирования (#952)',
   });
 
   it('пустая форма + дубль -> берётся сразу, без модалки', async () => {
-    localStorage.setItem('pendingDuplicateState', JSON.stringify(PENDING));
+    stageDuplicate();
     const w = await mountApp();
+    await vi.waitFor(() => expect(localIds(w)).toEqual(['d1']));
     expect(w.vm.showDuplicateConflict).toBe(false);
-    expect(localIds(w)).toEqual(['d1']);
-    expect(localStorage.getItem('pendingDuplicateState')).toBeNull();
+    expectConsumed(w);
   });
 
   it('есть черновик + дубль -> показывается модалка, данные пока прежние', async () => {
-    localStorage.setItem('draftApplicationState', JSON.stringify(EXISTING));
-    localStorage.setItem('pendingDuplicateState', JSON.stringify(PENDING));
-    const w = await mountApp();
-    expect(w.vm.showDuplicateConflict).toBe(true);
+    const w = await mountConflict();
+    expect(w.vm.pendingDuplicate.message).toBe(PENDING.message);
     expect(localIds(w)).toEqual(['a1']); // пока показан существующий черновик
   });
 
   it('Заменить -> данные целиком из дубля', async () => {
-    localStorage.setItem('draftApplicationState', JSON.stringify(EXISTING));
-    localStorage.setItem('pendingDuplicateState', JSON.stringify(PENDING));
-    const w = await mountApp();
+    const w = await mountConflict();
 
     w.vm.onDuplicateConflictReplace();
     await flushPromises();
 
     expect(localIds(w)).toEqual(['d1']);
     expect(w.vm.showDuplicateConflict).toBe(false);
-    expect(localStorage.getItem('pendingDuplicateState')).toBeNull();
-    expect(draft().attachments.map(a => a.local_id)).toEqual(['d1']);
+    expectConsumed(w);
+    expect(w.vm.employeesByAttachment.d1).toEqual(PENDING.employeesByAttachment.d1);
+    expect(w.vm.vehiclesByAttachment.a1).toBeUndefined();
   });
 
   it('Объединить -> существующие + вложения дубля', async () => {
-    localStorage.setItem('draftApplicationState', JSON.stringify(EXISTING));
-    localStorage.setItem('pendingDuplicateState', JSON.stringify(PENDING));
-    const w = await mountApp();
+    const w = await mountConflict();
 
     w.vm.onDuplicateConflictMerge();
     await flushPromises();
 
     expect(localIds(w)).toEqual(['a1', 'd1']);
+    expect(w.vm.vehiclesByAttachment.a1).toEqual(EXISTING.vehiclesByAttachment.a1);
+    expect(w.vm.employeesByAttachment.d1).toEqual(PENDING.employeesByAttachment.d1);
     expect(w.vm.message).toBe('мой черновик'); // сообщение осталось прежним
     expect(w.vm.showDuplicateConflict).toBe(false);
-    expect(localStorage.getItem('pendingDuplicateState')).toBeNull();
+    expectConsumed(w);
   });
 
   it('Отмена -> остаётся прежний черновик, дубль отброшен', async () => {
-    localStorage.setItem('draftApplicationState', JSON.stringify(EXISTING));
-    localStorage.setItem('pendingDuplicateState', JSON.stringify(PENDING));
-    const w = await mountApp();
+    const w = await mountConflict();
 
     w.vm.onDuplicateConflictCancel();
     await flushPromises();
 
     expect(localIds(w)).toEqual(['a1']);
     expect(w.vm.showDuplicateConflict).toBe(false);
-    expect(localStorage.getItem('pendingDuplicateState')).toBeNull();
-    expect(draft().attachments.map(a => a.local_id)).toEqual(['a1']);
+    expectConsumed(w);
+    expect(w.vm.vehiclesByAttachment.a1).toEqual(EXISTING.vehiclesByAttachment.a1);
+    expect(w.vm.employeesByAttachment.d1).toBeUndefined();
   });
 });

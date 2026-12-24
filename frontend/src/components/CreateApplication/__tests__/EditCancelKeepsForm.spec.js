@@ -1,5 +1,5 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { mount, shallowMount, flushPromises } from '@vue/test-utils';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { mount, enableAutoUnmount, shallowMount, flushPromises } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import VehicleForm from '../VehicleForm.vue';
 import EmployeeForm from '../EmployeeForm.vue';
@@ -41,6 +41,8 @@ vi.mock('@/stores/auth', () => ({ useAuthStore: vi.fn(() => ({ token: 'test-toke
 const notify = vi.fn();
 vi.mock('@/stores/deletions', () => ({ useDeletionsStore: vi.fn(() => ({ notify: (...args) => notify(...args), enqueue: vi.fn() })) }));
 vi.mock('@/api/marks', () => ({ listMarks: vi.fn().mockResolvedValue([{ id: 4, name: 'BMW', is_active: true }]) }));
+
+enableAutoUnmount(afterEach);
 
 beforeEach(() => {
     vi.clearAllMocks();
@@ -136,12 +138,13 @@ describe('Отмена правки сотрудника (EmployeeForm)', () => 
 
 describe('CreateApplication: отмена правки не пересоздаёт форму', () => {
     async function mountApp(attachmentType) {
-        localStorage.setItem('draftApplicationState', JSON.stringify({
-            message: 'черновик',
-            attachments: [{ local_id: 'a1', attachment_type: attachmentType, display_name: 'Вложение' }],
-        }));
         const w = shallowMount(CreateApplication);
         await flushPromises();
+        await w.vm.applyDraftData({
+            message: 'дубль',
+            attachments: [{ local_id: 'a1', attachment_type: attachmentType, display_name: 'Вложение' }],
+        });
+        await w.vm.$nextTick();
         return w;
     }
 
@@ -159,5 +162,6 @@ describe('CreateApplication: отмена правки не пересоздаё
         await flushPromises();
 
         expect(w.vm[keyField]).toBe(keyBefore);
+        expect(w.findComponent({ name: componentName }).vm).toBe(form.vm);
     });
 });

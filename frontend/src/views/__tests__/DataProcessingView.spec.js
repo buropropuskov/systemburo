@@ -155,9 +155,11 @@ describe('DataProcessingView', () => {
     const wrapper = mount(DataProcessingView);
     await flushPromises();
 
-    const embed = wrapper.find('.dp-pdf');
-    expect(embed.exists()).toBe(true);
-    expect(embed.attributes('src')).toBe('blob:mock-url');
+    const viewer = wrapper.find('iframe.dp-pdf');
+    expect(viewer.exists()).toBe(true);
+    expect(wrapper.find('embed, object').exists()).toBe(false);
+    expect(viewer.attributes('src')).toBe('blob:mock-url');
+    expect(viewer.attributes('title')).toBeTruthy();
     expect(fetchDataProcessingBlob).toHaveBeenCalledTimes(1);
   });
 

@@ -1,5 +1,8 @@
 <template>
-  <div id="app">
+  <div
+    v-if="!sessionClosing"
+    id="app"
+  >
     <NavMenu
       v-if="showChrome"
       :is-buropropuskov="isBuropropuskov"
@@ -64,7 +67,7 @@
 
 <script>
 import { defineAsyncComponent } from 'vue'
-import { apiRequest } from '@/api/client'
+import sessionExit from '@/sessionExit'
 import { useAuthStore } from '@/stores/auth'
 import { usePermissionsStore } from '@/stores/permissions'
 import { useOnboardingStore } from '@/stores/onboarding'
@@ -74,8 +77,6 @@ import { useThemeStore } from '@/stores/theme'
 import { isShellHiddenPath } from '@/utils/shellPaths'
 import { notifyPageLayout } from '@/utils/pageLayout'
 import eventStream from '@/services/eventStream'
-import { unsubscribeWebPush } from '@/api/webPush'
-import { getCurrentSubscription, unsubscribeLocal } from '@/utils/webPushSubscription'
 import NavMenu from './components/NavMenu.vue';
 import TheHeader from './components/TheHeader/TheHeader.vue';
 import ScrollTopButton from './components/ScrollTopButton.vue';
@@ -105,6 +106,7 @@ export default {
     PDConsentOverlay,
     ChangePasswordModal,
   },
+  mixins: [sessionExit],
   data() {
     return {
       menuUnreadCount: 0,
@@ -350,48 +352,6 @@ export default {
       // (или гостя) - без force свежий resolved закоротил бы запрос в no-op.
       usePDConsentStore().refresh(true)
       // Подписку на бан для нового токена ставит watch(banScopeUserId).
-    },
-
-    async logout() {
-      const authStore = useAuthStore()
-      // Явный выход снимает push-подписку этого устройства (#974): иначе на
-      // общем компьютере следующий вошедший увидит в системных уведомлениях
-      // заголовки чужих заявок. Протухание токена (не через эту кнопку) push
-      // намеренно НЕ трогает - там подписка обязана пережить сессию.
-      try {
-        const subscription = await getCurrentSubscription()
-        if (subscription) {
-          await unsubscribeWebPush(subscription.endpoint)
-          await unsubscribeLocal(subscription)
-        }
-      } catch {
-        // best-effort: не блокируем выход из-за push - подписка просто
-        // останется висеть до следующей ручной отписки в настройках.
-      }
-      try {
-        if (authStore.token) {
-          await apiRequest("/logout", { method: "POST", body: '{}' });
-        }
-      } catch {
-        // сеть упала - всё равно чистим клиент
-      } finally {
-        // clearTokens обнуляет banScopeUserId -> watch снимет подписку на бан.
-        authStore.clearTokens()
-        const permissionsStore = usePermissionsStore()
-        permissionsStore.clearPermissions()
-        // Снять онбординг-тур, если он был активен - иначе overlay driver.js
-        // останется висеть поверх страницы логина.
-        useOnboardingStore().reset()
-        // Иначе окно согласия предыдущего юзера осталось бы висеть поверх формы
-        // входа, а следующий увидел бы чужую редакцию текста.
-        usePDConsentStore().reset()
-        // Иначе требование сменить пароль вышедшего осталось бы висеть окном
-        // поверх формы входа и досталось бы следующему на этом устройстве.
-        usePasswordChangeStore().reset()
-        if (this.$route.path !== '/') {
-          this.$router.push("/");
-        }
-      }
     },
   },
 };

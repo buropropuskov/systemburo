@@ -11,9 +11,8 @@ const (
 	UniqueAttachmentActionUpdated  = "updated"
 	UniqueAttachmentActionArchived = "archived"
 	UniqueAttachmentActionRestored = "restored"
-	// UniqueAttachmentActionListImported - загружен заполненный Excel-бланк для массового
-	// ввода списка (blank-import, срез C3). details несёт имя файла и сводку разбора
-	// (сколько строк прочитано/принято/отклонено) - кто, когда и что именно загрузил.
+	// UniqueAttachmentActionListImported — разбор загруженного Excel-бланка.
+	// В details передаются счётчики прочитанных, принятых и отклонённых строк.
 	UniqueAttachmentActionListImported = "list_imported"
 )
 

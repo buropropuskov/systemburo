@@ -12,13 +12,9 @@
  * Новых зависимостей не нужно: pdfjs-dist, jszip и exceljs уже в бандле.
  */
 
-/** Формат, для которого извлечения нет (например легаси .doc). */
-export class UnsupportedDocumentError extends Error {
-  constructor(message) {
-    super(message);
-    this.name = 'UnsupportedDocumentError';
-  }
-}
+import { WORD_NS, parseWordXml, UnsupportedDocumentError } from './documentXml';
+
+export { UnsupportedDocumentError };
 
 /** Пункт с многоуровневым номером: "1." / "1.1." / "2.3.4)" - основа юридического текста. */
 const NUMBERED_CLAUSE = /^\d+(?:\.\d+)*[.)]\s/;
@@ -49,8 +45,6 @@ const PARAGRAPH_GAP_FACTOR = 1.25;
 
 /** Насколько строка должна не дотянуть до правого края, чтобы считаться последней в абзаце. */
 const SHORT_LINE_RATIO = 0.12;
-
-const WORD_NS = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 
 let pdfjsPromise = null;
 
@@ -392,7 +386,7 @@ async function docxNumberingKinds(zip) {
   if (!entry) return kinds;
   let doc;
   try {
-    doc = new DOMParser().parseFromString(await entry.async('string'), 'application/xml');
+    doc = parseWordXml(await entry.async('string'), 'numbering');
   } catch {
     return kinds;
   }
@@ -435,7 +429,7 @@ async function extractDocxBlocks(blob) {
     throw new UnsupportedDocumentError('В файле нет word/document.xml - это не DOCX.');
   }
   const xml = await entry.async('string');
-  const doc = new DOMParser().parseFromString(xml, 'application/xml');
+  const doc = parseWordXml(xml, 'document');
   if (doc.getElementsByTagName('parsererror').length) {
     throw new UnsupportedDocumentError('Не удалось разобрать содержимое DOCX.');
   }

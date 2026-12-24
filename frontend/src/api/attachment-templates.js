@@ -17,22 +17,26 @@ export async function listTemplates(uniqueAttachmentID) {
   return res.json();
 }
 
-export async function setActiveTemplate(uniqueAttachmentID, templateID) {
-  const res = await apiRequest(`/attachments/${uniqueAttachmentID}/template/${templateID}/activate`, {
+function expectedVersion(activeId) {
+  return activeId == null ? '' : `?expected_active_id=${activeId}`;
+}
+
+export async function setActiveTemplate(uniqueAttachmentID, templateID, activeId) {
+  const res = await apiRequest(`/attachments/${uniqueAttachmentID}/template/${templateID}/activate${expectedVersion(activeId)}`, {
     method: 'PUT',
   });
   return res.json();
 }
 
-export async function deactivateAllTemplates(uniqueAttachmentID) {
-  const res = await apiRequest(`/attachments/${uniqueAttachmentID}/template/deactivate`, {
+export async function deactivateAllTemplates(uniqueAttachmentID, activeId) {
+  const res = await apiRequest(`/attachments/${uniqueAttachmentID}/template/deactivate${expectedVersion(activeId)}`, {
     method: 'PUT',
   });
   return res.json();
 }
 
-export async function deleteTemplateByID(uniqueAttachmentID, templateID) {
-  const res = await apiRequest(`/attachments/${uniqueAttachmentID}/template/${templateID}`, {
+export async function deleteTemplateByID(uniqueAttachmentID, templateID, activeId) {
+  const res = await apiRequest(`/attachments/${uniqueAttachmentID}/template/${templateID}${expectedVersion(activeId)}`, {
     method: 'DELETE',
   });
   return res.json();

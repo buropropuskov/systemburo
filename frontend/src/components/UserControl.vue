@@ -745,7 +745,6 @@
               v-model="newUser.username"
               placeholder="Введите логин"
               class="modal-input"
-              @input="saveDraft"
             >
           </div>
           <div class="input-group half">
@@ -759,7 +758,6 @@
             <PasswordInput
               v-model="newUser.password"
               :placeholder="createEmailFilled ? 'Придумает система' : 'Введите пароль'"
-              @input="saveDraft"
             />
             <p
               v-if="createEmailFilled && !newUser.password"
@@ -826,7 +824,6 @@
               v-model="newUser.last_name"
               placeholder="Введите фамилию"
               class="modal-input"
-              @input="saveDraft"
             >
           </div>
           <div class="input-group half">
@@ -835,7 +832,6 @@
               v-model="newUser.first_name"
               placeholder="Введите имя"
               class="modal-input"
-              @input="saveDraft"
             >
           </div>
           <div class="input-group half">
@@ -844,7 +840,6 @@
               v-model="newUser.middle_name"
               placeholder="Введите отчество"
               class="modal-input"
-              @input="saveDraft"
             >
           </div>
           <div class="input-group half">
@@ -853,7 +848,6 @@
               v-model="newUser.position"
               placeholder="Введите должность"
               class="modal-input"
-              @input="saveDraft"
             >
           </div>
           <div class="input-group half">
@@ -863,7 +857,6 @@
               placeholder="Введите email"
               class="modal-input"
               type="email"
-              @input="saveDraft"
             >
             <p class="field-note">
               На этот адрес уйдут логин и пароль. Без адреса пароль задаёт администратор.
@@ -1056,6 +1049,7 @@ import UserBulkOperationsModal from './UserBulkOperationsModal.vue';
 import { useDeletionsStore } from '@/stores/deletions';
 import { usePermissionsStore } from '@/stores/permissions';
 import { useAuthStore } from '@/stores/auth';
+import { emptyNewUser, userCreationSession } from './userCreationForm';
 import { startImpersonation } from '@/api/impersonation';
 import { useUiStore } from '@/stores/ui';
 import { resetUserTour } from './admin/resetUserTour';
@@ -1069,6 +1063,9 @@ import { consentStateLabel } from '@/utils/consentStateLabel';
 // а last_seen там всё равно пишется с троттлингом 60с (internal/middleware/last_seen.go).
 const PRESENCE_TICK_MS = 1000;
 const PRESENCE_POLL_MS = 60_000;
+// Собственный signal отключает сетевой таймер. Ограничиваем всю операцию,
+// включая ожидание разрешённых клиентом повторов после ответа 429.
+const CREATE_USER_TIMEOUT_MS = 30_000;
 
 export default {
   components: { RegistrySortButton,
@@ -1157,19 +1154,9 @@ export default {
       sortField: null,
       sortDirection: 'desc',
       passwordPolicy: { ...DEFAULT_PASSWORD_POLICY },
-      newUser: {
-        username: '',
-        password: '',
-        last_name: '',
-        first_name: '',
-        middle_name: '',
-        email: '',
-        phone: '',
-        position: '',
-        type_id: null,
-        organization_id: null,
-        company_id: null
-      }
+      createRevision: 0,
+      createRequest: null,
+      newUser: emptyNewUser()
     };
   },
   computed: {
@@ -1384,6 +1371,9 @@ export default {
       if (this.selectedUser.pd_hidden) return forced;
       return `Адрес почты не указан - передайте пароль работнику лично. ${forced}`;
     },
+    createSession() {
+      return userCreationSession(useAuthStore());
+    },
     canCreateUser() {
       return (
         this.newUser.username &&
@@ -1419,6 +1409,10 @@ export default {
     }
   },
   watch: {
+    createSession: {
+      flush: 'sync',
+      handler() { this.closeCreateModal(); },
+    },
     // После рефетча списка (роль/группы/блокировка менялись в модалке прав)
     // пере-резолвим открытую карточку на свежий объект из allUsers. Иначе
     // selectedUser держит копию старого user и роль/права в карточке остаются
@@ -1452,11 +1446,13 @@ export default {
   },
   mounted() {
     this.fetchAllUsers();
-    this.loadDraft();
+    window.addEventListener('pagehide', this.closeCreateModal);
     this.presenceTimer = setInterval(this.tickPresence, PRESENCE_TICK_MS);
     this.presencePollTimer = setInterval(this.pollPresence, PRESENCE_POLL_MS);
   },
   beforeUnmount() {
+    window.removeEventListener('pagehide', this.closeCreateModal);
+    this.closeCreateModal();
     clearInterval(this.presenceTimer);
     clearInterval(this.presencePollTimer);
     this.presenceTimer = null;
@@ -1500,14 +1496,8 @@ export default {
       refreshCompanies: 'refresh',
     }),
 
-    // onPhoneInput применяет российскую маску к введённому телефону и записывает
-    // результат обратно в reactive model. Используется для newUser/selectedUser
-    // чтобы явно триггерить saveDraft (где он нужен) отдельно.
     onPhoneInput(event, modelKey) {
       this[modelKey].phone = applyPhoneMask(event.target, event, this[modelKey].phone)
-      if (modelKey === 'newUser') {
-        this.saveDraft()
-      }
     },
 
     async refreshAllData() {
@@ -1913,42 +1903,18 @@ export default {
 
     onSelectNewUserType(id) {
       this.newUser.type_id = id;
-      this.saveDraft();
     },
 
     onSelectNewUserOrg(id) {
       this.newUser.organization_id = id;
-      this.saveDraft();
     },
 
     onSelectNewUserCompany(id) {
       this.newUser.company_id = id;
-      this.saveDraft();
-    },
-    
-    // Методы для работы с черновиком
-    saveDraft() {
-      localStorage.setItem('newUserDraft', JSON.stringify(this.newUser));
-    },
-    
-    loadDraft() {
-      const saved = localStorage.getItem('newUserDraft');
-      if (saved) {
-        try {
-          this.newUser = JSON.parse(saved);
-        } catch (e) {
-          console.error('Error loading draft:', e);
-          localStorage.removeItem('newUserDraft');
-        }
-      }
-    },
-    
-    clearDraft() {
-      localStorage.removeItem('newUserDraft');
     },
     
     openCreateModal() {
-      this.loadDraft();
+      this.closeCreateModal();
       this.showCreateModal = true;
       this.$nextTick(() => {
         if (this.$refs.usernameInput) {
@@ -1958,13 +1924,14 @@ export default {
     },
     
     closeCreateModal() {
+      this.createRevision++;
+      this.createRequest?.abort();
+      this.createRequest = null;
       this.showCreateModal = false;
+      this.newUser = emptyNewUser();
     },
-    
-    handleUserCreated() {
-      this.showCreateModal = false;
-      this.clearDraft();
-      this.resetNewUser();
+
+    refreshUserLists() {
       this.$emit('fetch-users');
       // Обновляем оба представления (items + itemsWithUsers) - чтобы синхронно
       // отрисовался user_count в OrganizationsManagement/CompaniesManagement.
@@ -1972,31 +1939,23 @@ export default {
       this.refreshCompanies();
     },
     
-    resetNewUser() {
-      this.newUser = {
-        username: '',
-        password: '',
-        last_name: '',
-        first_name: '',
-        middle_name: '',
-        email: '',
-        phone: '',
-        position: '',
-        type_id: null,
-        organization_id: null,
-        company_id: null
-      };
-      this.clearDraft();
-    },
-    
     async createUser() {
-      if (!this.canCreateUser) return;
+      if (!this.canCreateUser || this.createRequest) return;
+      const request = new AbortController();
+      this.createRequest = request;
+      const timeout = setTimeout(() => request.abort(), CREATE_USER_TIMEOUT_MS);
+      // Поздний ответ не должен закрыть следующую форму или показать чужое уведомление.
+      const revision = this.createRevision;
+      const session = this.createSession;
+      const createdName = this.newUser.username;
+      const mailed = !this.newUser.password && this.createEmailFilled;
 
       try {
         // Админская регистрация через POST /users (JWT-защищённый).
         // Публичный /register намеренно не экспонируется.
         const response = await apiRequest("/users", {
           method: "POST",
+          signal: request.signal,
           body: JSON.stringify({
             username: this.newUser.username,
             // Пустая строка означает «пароль придумает система»: бэкенд примет её
@@ -2014,12 +1973,14 @@ export default {
           }),
         });
 
+        if (revision !== this.createRevision) {
+          if (response.ok && session === this.createSession && this.$el?.isConnected) this.refreshUserLists();
+          return;
+        }
         if (response.ok) {
-          const createdName = this.newUser.username;
-          // Пароль оставили пустым и запрос прошёл - значит его придумала система
-          // и письмо ушло: без настроенной почты сервер отказал бы.
-          const mailed = !this.newUser.password && this.createEmailFilled;
-          this.handleUserCreated();
+          this.createRequest = null;
+          this.closeCreateModal();
+          this.refreshUserLists();
           useDeletionsStore().notify({
             prefix: 'Пользователь ',
             bold: createdName,
@@ -2027,11 +1988,23 @@ export default {
           });
         } else {
           const errorData = await response.json();
+          if (revision !== this.createRevision) return;
           useDeletionsStore().notify({ prefix: 'Не удалось создать пользователя: ', bold: errorData.message || 'ошибка', type: 'error' });
         }
       } catch (error) {
+        if (revision !== this.createRevision) return;
+        if (request.signal.aborted) {
+          useDeletionsStore().notify({
+            prefix: 'Сервер не ответил вовремя. Перед повтором проверьте список пользователей.',
+            type: 'error',
+          });
+          return;
+        }
         console.error("Ошибка сети при создании пользователя:", error);
         useDeletionsStore().notify({ prefix: 'Не удалось создать пользователя: ', bold: 'нет связи с сервером', type: 'error' });
+      } finally {
+        clearTimeout(timeout);
+        if (revision === this.createRevision) this.createRequest = null;
       }
     },
     

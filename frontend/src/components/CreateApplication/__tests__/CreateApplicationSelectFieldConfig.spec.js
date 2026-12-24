@@ -1,5 +1,5 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { shallowMount, mount, flushPromises } from '@vue/test-utils';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { enableAutoUnmount, shallowMount, mount, flushPromises } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import CreateApplication from '../CreateApplication.vue';
 import DateRangeSection from '../DateRangeSection.vue';
@@ -30,6 +30,8 @@ const CONFIG = {
 
 const CARS = { local_id: 'a1', id: 7, template_id: 7, attachment_type: 'cars', display_name: 'Машины' };
 const PEOPLE = { local_id: 'a2', id: 8, template_id: 8, attachment_type: 'people', display_name: 'Люди' };
+
+enableAutoUnmount(afterEach);
 
 beforeEach(() => {
   setActivePinia(createPinia());
@@ -73,7 +75,7 @@ describe('CreateApplication - конфиг полей при выборе вло
     await flushPromises();
 
     expect(w.vm.selectedAttachment).toBeNull();
-    // Черновик пишется сразу: вложение уже в списке
+    // Вложение уже в списке, хотя конфиг ещё загружается.
     expect(w.vm.attachments).toHaveLength(1);
 
     resolveConfig(CONFIG);
@@ -83,17 +85,14 @@ describe('CreateApplication - конфиг полей при выборе вло
     expect(w.vm.currentFieldConfig.roof_access.visible).toBe(false);
   });
 
-  it('восстановление черновика не перебивает вложение, выбранное руками', async () => {
-    localStorage.setItem('draftApplicationState', JSON.stringify({
-      message: 'черновик',
-      attachments: [CARS, PEOPLE],
-    }));
-
+  it('применение дубля не перебивает вложение, выбранное руками', async () => {
+    const w = await mountApp();
     let resolveRestore;
     getFieldConfig.mockImplementationOnce(() => new Promise((r) => { resolveRestore = r; }));
 
-    const w = shallowMount(CreateApplication);
+    const applying = w.vm.applyDraftData({ message: 'дубль', attachments: [CARS, PEOPLE] });
     await flushPromises();
+    expect(getFieldConfig).toHaveBeenCalledWith(7);
     expect(w.vm.selectedAttachment).toBeNull();
 
     // Список вложений уже кликабелен - пользователь открыл второе, не дожидаясь
@@ -102,6 +101,7 @@ describe('CreateApplication - конфиг полей при выборе вло
     expect(w.vm.selectedAttachment.local_id).toBe('a2');
 
     resolveRestore(CONFIG);
+    await applying;
     await flushPromises();
 
     expect(w.vm.selectedAttachment.local_id).toBe('a2');

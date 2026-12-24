@@ -1,8 +1,8 @@
 # Сторонние компоненты и условия их использования
 
-Система собрана с использованием библиотек с открытым исходным кодом. Их лицензии разрешают применение и распространение при одном условии: уведомление об авторских правах и текст лицензии должны сохраняться в поставке. Настоящий файл это условие и выполняет - он входит в состав поставки и передаётся вместе с системой.
+Условия использования определяются лицензиями компонентов и составом поставки. Для библиотек с согласованным выбором вариант указан отдельно.
 
-Файл собран из репозитория сценарием `scripts/gen-third-party-notices.py` и правится только им же. Состав интерфейса определён по производственному замыканию зависимостей в `frontend/package-lock.json`, состав серверной части - по модулям, которые компоновщик втягивает в двоичные файлы. Замыкание берётся целиком, включая то, что сборщик мог отбросить при сборке: перечислить лишнее безопаснее, чем пропустить нужное.
+Файл собран из репозитория сценарием `scripts/gen-third-party-notices.py` и правится только им же. Состав интерфейса определён по производственному замыканию зависимостей в `frontend/package-lock.json`, состав серверной части - по модулям, которые компоновщик втягивает в двоичные файлы. Замыкание берётся целиком, включая то, что сборщик мог отбросить. В карте зависимостей средства сборки отмечены отдельно. Состав передаваемых файлов и образов сверяется по ведомости конкретной версии.
 
 Тексты лицензий приведены на языке подлинника: юридическую силу имеет он, а не пересказ.
 
@@ -10,381 +10,1176 @@
 
 | Показатель | Значение |
 |---|---|
-| Компонентов интерфейса | 232 |
-| Сборок под конкретную платформу | 38 |
+| Компонентов интерфейса | 237 |
+| Сборок под конкретную платформу | 39 |
 | Компонентов серверной части | 54 |
-| Различных текстов лицензий | 167 |
+| Различных текстов лицензий | 173 |
 
 ## 2. Условия, требующие отдельного внимания
 
-Перечисленным ниже компонентам одного сохранения уведомления мало: их условия либо не сводятся к разрешительным, либо предлагают выбор между несколькими лицензиями, и выбор делает человек. Читаются они отдельно, а не считаются разрешительными заодно с остальными.
+Условия этих компонентов следует сверить с фактическим составом поставки.
 
-| Компонент | Версия | Лицензия | Правообладатель |
-|---|---|---|---|
-| `dompurify` | 3.5.1 | (MPL-2.0 OR Apache-2.0) | Dr.-Ing. Mario Heiderich, Cure53 |
-| `jszip` | 3.10.2 | (MIT OR GPL-3.0-or-later) | Copyright (c) 2009-2016 Stuart Knightley, David Duponchel, Franz Buchinger, António Afonso; Copyright (C) 2007 Free Software Foundation, Inc. <http://fsf.org/> |
-| `lightningcss` | 1.33.0 | MPL-2.0 | не указан в поставке пакета |
-| `fsevents` | 2.3.3 | не указана | не указан в поставке пакета |
-| `lightningcss-android-arm64` | 1.33.0 | MPL-2.0 | не указан в поставке пакета |
-| `lightningcss-darwin-arm64` | 1.33.0 | MPL-2.0 | не указан в поставке пакета |
-| `lightningcss-darwin-x64` | 1.33.0 | MPL-2.0 | не указан в поставке пакета |
-| `lightningcss-freebsd-x64` | 1.33.0 | MPL-2.0 | не указан в поставке пакета |
-| `lightningcss-linux-arm-gnueabihf` | 1.33.0 | MPL-2.0 | не указан в поставке пакета |
-| `lightningcss-linux-arm64-gnu` | 1.33.0 | MPL-2.0 | не указан в поставке пакета |
-| `lightningcss-linux-arm64-musl` | 1.33.0 | MPL-2.0 | не указан в поставке пакета |
-| `lightningcss-linux-x64-gnu` | 1.33.0 | MPL-2.0 | не указан в поставке пакета |
-| `lightningcss-linux-x64-musl` | 1.33.0 | MPL-2.0 | не указан в поставке пакета |
-| `lightningcss-win32-arm64-msvc` | 1.33.0 | MPL-2.0 | не указан в поставке пакета |
-| `lightningcss-win32-x64-msvc` | 1.33.0 | MPL-2.0 | не указан в поставке пакета |
+| Компонент | Версия | Лицензия пакета | Выбрано | Правообладатель |
+|---|---|---|---|---|
+| `lightningcss` | 1.33.0 | MPL-2.0 |  | не указан в поставке пакета |
+| `lightningcss-android-arm64` | 1.33.0 | MPL-2.0 |  | не указан в поставке пакета |
+| `lightningcss-darwin-arm64` | 1.33.0 | MPL-2.0 |  | не указан в поставке пакета |
+| `lightningcss-darwin-x64` | 1.33.0 | MPL-2.0 |  | не указан в поставке пакета |
+| `lightningcss-freebsd-x64` | 1.33.0 | MPL-2.0 |  | не указан в поставке пакета |
+| `lightningcss-linux-arm-gnueabihf` | 1.33.0 | MPL-2.0 |  | не указан в поставке пакета |
+| `lightningcss-linux-arm64-gnu` | 1.33.0 | MPL-2.0 |  | не указан в поставке пакета |
+| `lightningcss-linux-arm64-musl` | 1.33.0 | MPL-2.0 |  | не указан в поставке пакета |
+| `lightningcss-linux-x64-gnu` | 1.33.0 | MPL-2.0 |  | не указан в поставке пакета |
+| `lightningcss-linux-x64-musl` | 1.33.0 | MPL-2.0 |  | не указан в поставке пакета |
+| `lightningcss-win32-arm64-msvc` | 1.33.0 | MPL-2.0 |  | не указан в поставке пакета |
+| `lightningcss-win32-x64-msvc` | 1.33.0 | MPL-2.0 |  | не указан в поставке пакета |
 
 ## 3. Компоненты интерфейса
 
-| Компонент | Версия | Лицензия | Правообладатель |
-|---|---|---|---|
-| `@babel/helper-string-parser` | 7.29.13 | MIT | Copyright (c) 2014-present Sebastian McKenzie and other contributors |
-| `@babel/helper-string-parser` | 8.0.6 | MIT | Copyright (c) 2014-present Sebastian McKenzie and other contributors |
-| `@babel/helper-validator-identifier` | 7.29.7 | MIT | Copyright (c) 2014-present Sebastian McKenzie and other contributors |
-| `@babel/helper-validator-identifier` | 8.0.6 | MIT | Copyright (c) 2014-present Sebastian McKenzie and other contributors |
-| `@babel/parser` | 7.29.13 | MIT | Copyright (C) 2012-2014 by various contributors (see AUTHORS) |
-| `@babel/parser` | 8.0.7 | MIT | Copyright (C) 2012-2014 by various contributors (see AUTHORS) |
-| `@babel/types` | 7.29.11 | MIT | Copyright (c) 2014-present Sebastian McKenzie and other contributors |
-| `@babel/types` | 8.0.6 | MIT | Copyright (c) 2014-present Sebastian McKenzie and other contributors |
-| `@fast-csv/format` | 4.3.5 | MIT | Copyright (c) 2011-2019 C2FO |
-| `@fast-csv/parse` | 4.3.6 | MIT | Copyright (c) 2011-2019 C2FO |
-| `@floating-ui/core` | 1.8.0 | MIT | Copyright (c) 2021-present Floating UI contributors |
-| `@floating-ui/dom` | 1.8.0 | MIT | Copyright (c) 2021-present Floating UI contributors |
-| `@floating-ui/utils` | 0.2.12 | MIT | Copyright (c) 2021-present Floating UI contributors |
-| `@jridgewell/gen-mapping` | 0.3.13 | MIT | Copyright 2024 Justin Ridgewell <justin@ridgewell.name> |
-| `@jridgewell/remapping` | 2.3.5 | MIT | Copyright 2024 Justin Ridgewell <justin@ridgewell.name> |
-| `@jridgewell/resolve-uri` | 3.1.2 | MIT | Copyright 2019 Justin Ridgewell <jridgewell@google.com> |
-| `@jridgewell/sourcemap-codec` | 1.6.0 | MIT | Copyright 2024 Justin Ridgewell <justin@ridgewell.name> |
-| `@jridgewell/trace-mapping` | 0.3.31 | MIT | Copyright 2024 Justin Ridgewell <justin@ridgewell.name> |
-| `@kurkle/color` | 0.3.4 | MIT | Copyright (c) 2018-2024 Jukka Kurkela |
-| `@napi-rs/canvas` | 1.1.0 | MIT | Copyright (c) 2020 lynweklm@gmail.com; Copyright 2015 The Chromium Authors |
-| `@noble/ciphers` | 1.3.0 | MIT | Copyright (c) 2022 Paul Miller (https://paulmillr.com); Copyright (c) 2016 Thomas Pornin <pornin@bolet.org> |
-| `@noble/hashes` | 1.8.0 | MIT | Copyright (c) 2022 Paul Miller (https://paulmillr.com) |
-| `@oxc-project/types` | 0.156.0 | MIT | Copyright (c) 2024-present VoidZero Inc. & Contributors; Copyright (c) 2023 Boshen |
-| `@rolldown/pluginutils` | 1.0.1 | MIT | Copyright (c) 2026-present, rolldown/plugins repository contributors |
-| `@swc/helpers` | 0.5.23 | Apache-2.0 | Copyright 2024 SWC contributors |
-| `@tiptap/core` | 3.33.0 | MIT | Copyright (c) 2025, Tiptap GmbH |
-| `@tiptap/extension-blockquote` | 3.33.0 | MIT | Copyright (c) 2025, Tiptap GmbH |
-| `@tiptap/extension-bold` | 3.33.0 | MIT | Copyright (c) 2025, Tiptap GmbH |
-| `@tiptap/extension-bubble-menu` | 3.33.0 | MIT | Copyright (c) 2025, Tiptap GmbH |
-| `@tiptap/extension-bullet-list` | 3.33.0 | MIT | Copyright (c) 2025, Tiptap GmbH |
-| `@tiptap/extension-code` | 3.33.0 | MIT | Copyright (c) 2025, Tiptap GmbH |
-| `@tiptap/extension-code-block` | 3.33.0 | MIT | Copyright (c) 2025, Tiptap GmbH |
-| `@tiptap/extension-document` | 3.33.0 | MIT | Copyright (c) 2025, Tiptap GmbH |
-| `@tiptap/extension-dropcursor` | 3.33.0 | MIT | Copyright (c) 2025, Tiptap GmbH |
-| `@tiptap/extension-floating-menu` | 3.33.0 | MIT | Copyright (c) 2025, Tiptap GmbH |
-| `@tiptap/extension-gapcursor` | 3.33.0 | MIT | Copyright (c) 2025, Tiptap GmbH |
-| `@tiptap/extension-hard-break` | 3.33.0 | MIT | Copyright (c) 2025, Tiptap GmbH |
-| `@tiptap/extension-heading` | 3.33.0 | MIT | Copyright (c) 2025, Tiptap GmbH |
-| `@tiptap/extension-horizontal-rule` | 3.33.0 | MIT | Copyright (c) 2025, Tiptap GmbH |
-| `@tiptap/extension-image` | 3.33.0 | MIT | Copyright (c) 2025, Tiptap GmbH |
-| `@tiptap/extension-italic` | 3.33.0 | MIT | Copyright (c) 2025, Tiptap GmbH |
-| `@tiptap/extension-link` | 3.33.0 | MIT | Copyright (c) 2025, Tiptap GmbH |
-| `@tiptap/extension-list` | 3.33.0 | MIT | Copyright (c) 2025, Tiptap GmbH |
-| `@tiptap/extension-list-item` | 3.33.0 | MIT | Copyright (c) 2025, Tiptap GmbH |
-| `@tiptap/extension-list-keymap` | 3.33.0 | MIT | Copyright (c) 2025, Tiptap GmbH |
-| `@tiptap/extension-ordered-list` | 3.33.0 | MIT | Copyright (c) 2025, Tiptap GmbH |
-| `@tiptap/extension-paragraph` | 3.33.0 | MIT | Copyright (c) 2025, Tiptap GmbH |
-| `@tiptap/extension-strike` | 3.33.0 | MIT | Copyright (c) 2025, Tiptap GmbH |
-| `@tiptap/extension-text` | 3.33.0 | MIT | Copyright (c) 2025, Tiptap GmbH |
-| `@tiptap/extension-underline` | 3.33.0 | MIT | Copyright (c) 2025, Tiptap GmbH |
-| `@tiptap/extensions` | 3.33.0 | MIT | Copyright (c) 2025, Tiptap GmbH |
-| `@tiptap/pm` | 3.33.0 | MIT | Copyright (c) 2025, Tiptap GmbH |
-| `@tiptap/starter-kit` | 3.33.0 | MIT | Copyright (c) 2025, Tiptap GmbH |
-| `@tiptap/vue-3` | 3.33.0 | MIT | Copyright (c) 2025, Tiptap GmbH |
-| `@types/estree` | 1.0.8 | MIT | Copyright (c) Microsoft Corporation |
-| `@types/node` | 14.18.63 | MIT | Copyright (c) Microsoft Corporation |
-| `@types/trusted-types` | 2.0.7 | MIT | Copyright (c) Microsoft Corporation |
-| `@vue-macros/common` | 3.1.4 | MIT | Copyright (c) 2022-PRESENT Kevin Deng |
-| `@vue/compiler-core` | 3.5.45 | MIT | Copyright (c) 2018-present, Yuxi (Evan) You |
-| `@vue/compiler-dom` | 3.5.45 | MIT | Copyright (c) 2018-present, Yuxi (Evan) You |
-| `@vue/compiler-sfc` | 3.5.45 | MIT | Copyright (c) 2018-present, Yuxi (Evan) You |
-| `@vue/compiler-ssr` | 3.5.45 | MIT | Copyright (c) 2018-present, Yuxi (Evan) You |
-| `@vue/devtools-api` | 8.2.1 | MIT | Copyright (c) 2023 webfansplz |
-| `@vue/devtools-kit` | 8.2.1 | MIT | Copyright (c) 2023 webfansplz |
-| `@vue/devtools-shared` | 8.2.1 | MIT | Copyright (c) 2023 webfansplz |
-| `@vue/reactivity` | 3.5.45 | MIT | Copyright (c) 2018-present, Yuxi (Evan) You |
-| `@vue/runtime-core` | 3.5.45 | MIT | Copyright (c) 2018-present, Yuxi (Evan) You |
-| `@vue/runtime-dom` | 3.5.45 | MIT | Copyright (c) 2018-present, Yuxi (Evan) You |
-| `@vue/server-renderer` | 3.5.45 | MIT | Copyright (c) 2018-present, Yuxi (Evan) You |
-| `@vue/shared` | 3.5.45 | MIT | Copyright (c) 2018-present, Yuxi (Evan) You |
-| `abort-controller` | 3.0.0 | MIT | Copyright (c) 2017 Toru Nagashima |
-| `acorn` | 8.16.0 | MIT | Copyright (C) 2012-2022 by various contributors (see AUTHORS) |
-| `archiver` | 8.0.0 | MIT | Copyright (c) 2012-2014 Chris Talkington, contributors |
-| `ast-kit` | 2.2.0 | MIT | Copyright © 2023-PRESENT Kevin Deng (https://github.com/sxzz) |
-| `ast-kit` | 3.0.0 | MIT | Copyright © 2023-PRESENT Kevin Deng (https://github.com/sxzz) |
-| `ast-walker-scope` | 0.10.0 | MIT | Copyright © 2022-PRESENT Kevin Deng (https://github.com/sxzz) |
-| `async` | 3.2.6 | MIT | Copyright (c) 2010-2018 Caolan McMahon |
-| `b4a` | 1.8.1 | Apache-2.0 | Holepunch |
-| `balanced-match` | 4.0.4 | MIT | не указан в поставке пакета |
-| `bare-events` | 2.9.1 | Apache-2.0 | Holepunch |
-| `bare-fs` | 4.7.4 | Apache-2.0 | Holepunch |
-| `bare-path` | 3.1.1 | Apache-2.0 | Holepunch |
-| `bare-stream` | 2.13.3 | Apache-2.0 | Holepunch |
-| `bare-url` | 2.4.6 | Apache-2.0 | Holepunch |
-| `base64-js` | 0.0.8 | MIT | Copyright (c) 2014 |
-| `base64-js` | 1.5.1 | MIT | Copyright (c) 2014 Jameson Little |
-| `birpc` | 2.9.0 | MIT | Copyright (c) 2021 Anthony Fu <https://github.com/antfu> |
-| `bluebird` | 3.7.2 | MIT | Copyright (c) 2013-2018 Petka Antonov |
-| `brace-expansion` | 5.0.12 | MIT | Copyright Julian Gruber <julian@juliangruber.com> |
-| `brotli` | 1.3.3 | MIT | Devon Govett |
-| `buffer` | 6.0.3 | MIT | Copyright (c) Feross Aboukhadijeh, and other contributors |
-| `buffer-crc32` | 1.0.0 | MIT | Copyright (c) 2013-2024 Brian J. Brennan |
-| `chart.js` | 4.6.1 | MIT | Copyright (c) 2014-2024 Chart.js Contributors |
-| `chokidar` | 5.0.0 | MIT | Copyright (c) 2012 Paul Miller (https://paulmillr.com), Elan Shanker |
-| `clone` | 2.1.2 | MIT | Copyright © 2011-2015 Paul Vorbach <paul@vorba.ch> |
-| `compress-commons` | 7.0.1 | MIT | Copyright (c) 2014 Chris Talkington, contributors |
-| `confbox` | 0.1.8 | MIT | Copyright (c) Pooya Parsa <pooya@pi0.io>; Copyright (C) 2011-2015 by Vitaly Puzrin; Copyright (c) Squirrel Chat et al., All rights reserved; Copyright (c) Microsoft; Copyright (c) 2012-2018 Aseem Kishore, and others (https://github.com/json5/json5/graphs/contributors); Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (https://sindresorhus.com) |
-| `confbox` | 0.2.4 | MIT | Copyright (c) Pooya Parsa <pooya@pi0.io> |
-| `confbox` | 0.3.1 | MIT | Copyright (c) Pooya Parsa <pooya@pi0.io> |
-| `core-util-is` | 1.0.3 | MIT | Copyright Node.js contributors. All rights reserved |
-| `crc-32` | 1.2.2 | Apache-2.0 | Copyright (C) 2014-present   SheetJS LLC |
-| `crc32-stream` | 7.0.1 | MIT | Copyright (c) 2014 Chris Talkington, contributors |
-| `csstype` | 3.2.3 | MIT | Copyright (c) 2017-2018 Fredrik Nicol |
-| `dayjs` | 1.11.19 | MIT | Copyright (c) 2018-present, iamkun |
-| `detect-libc` | 2.1.2 | Apache-2.0 | Copyright {yyyy} {name of copyright owner} |
-| `dfa` | 1.2.0 | MIT | Devon Govett |
-| `dompurify` | 3.5.1 | (MPL-2.0 OR Apache-2.0) | Dr.-Ing. Mario Heiderich, Cure53 |
-| `driver.js` | 1.10.2 | MIT | Copyright (c) Kamran Ahmed |
-| `duplexer2` | 0.1.4 | BSD-3-Clause | Copyright (c) 2013, Deoxxa Development |
-| `entities` | 7.0.1 | BSD-2-Clause | Copyright (c) Felix Böhm |
-| `estree-walker` | 2.0.2 | MIT | Copyright (c) 2015-20 [these people](https://github.com/Rich-Harris/estree-walker/graphs/contributors) |
-| `estree-walker` | 3.0.3 | MIT | Copyright (c) 2015-20 [these people](https://github.com/Rich-Harris/estree-walker/graphs/contributors) |
-| `event-target-shim` | 5.0.1 | MIT | Copyright (c) 2015 Toru Nagashima |
-| `events` | 3.3.0 | MIT | Copyright Joyent, Inc. and other Node contributors |
-| `events-universal` | 1.0.1 | Apache-2.0 | Holepunch |
-| `exceljs` | 4.4.0 | MIT | Copyright (c) 2014-2019 Guyon Roche |
-| `exsolve` | 1.1.1 | MIT | Copyright (c) Pooya Parsa <pooya@pi0.io>; Copyright (c) 2021 Titus Wormer <mailto:tituswormer@gmail.com>; Copyright Node.js contributors. All rights reserved; Copyright Joyent, Inc. and other Node contributors. All rights reserved |
-| `fast-csv` | 4.3.6 | MIT | Copyright (c) 2011-2019 C2FO |
-| `fast-deep-equal` | 3.1.3 | MIT | Copyright (c) 2017 Evgeny Poberezkin |
-| `fast-fifo` | 1.3.2 | MIT | Copyright (c) 2019 Mathias Buus |
-| `fdir` | 6.5.0 | MIT | Copyright 2023 Abdullah Atta |
-| `fflate` | 0.8.3 | MIT | Copyright (c) 2026 Arjun Barrett |
-| `fontkit` | 2.0.4 | MIT | Devon Govett |
-| `fs-extra` | 11.3.1 | MIT | Copyright (c) 2011-2024 JP Richardson |
-| `graceful-fs` | 4.2.11 | ISC | Copyright (c) 2011-2022 Isaac Z. Schlueter, Ben Noordhuis, and Contributors |
-| `hookable` | 5.5.3 | MIT | Copyright (c) Pooya Parsa <pooya@pi0.io> |
-| `ieee754` | 1.2.1 | BSD-3-Clause | Copyright 2008 Fair Oaks Labs, Inc |
-| `immediate` | 3.0.6 | MIT | Copyright (c) 2012 Barnesandnoble.com, llc, Donavon West, Domenic Denicola, Brian Cavalier |
-| `inherits` | 2.0.4 | ISC | Copyright (c) Isaac Z. Schlueter |
-| `is-stream` | 4.0.1 | MIT | Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (https://sindresorhus.com) |
-| `isarray` | 1.0.0 | MIT | Julian Gruber |
-| `jsonfile` | 6.2.1 | MIT | Copyright (c) 2012-2015, JP Richardson <jprichardson@gmail.com> |
-| `jszip` | 3.10.2 | (MIT OR GPL-3.0-or-later) | Copyright (c) 2009-2016 Stuart Knightley, David Duponchel, Franz Buchinger, António Afonso; Copyright (C) 2007 Free Software Foundation, Inc. <http://fsf.org/> |
-| `lazystream` | 1.0.1 | MIT | Copyright (c) 2013 J. Pommerening, contributors |
-| `lie` | 3.3.0 | MIT | Copyright (c) 2014-2018 Calvin Metcalf, Jordan Harband |
-| `lightningcss` | 1.33.0 | MPL-2.0 | не указан в поставке пакета |
-| `linebreak` | 1.1.0 | MIT | Copyright (c) 2014-present Devon Govett |
-| `linkifyjs` | 4.4.0 | MIT | Copyright (c) 2024 Nick Frasser |
-| `local-pkg` | 1.2.1 | MIT | Copyright (c) 2021 Anthony Fu <https://github.com/antfu> |
-| `lodash.escaperegexp` | 4.1.2 | MIT | Copyright jQuery Foundation and other contributors <https://jquery.org/>; Copyright and related rights for sample code are waived via CC0. Sample |
-| `lodash.groupby` | 4.6.0 | MIT | Copyright jQuery Foundation and other contributors <https://jquery.org/>; Copyright and related rights for sample code are waived via CC0. Sample |
-| `lodash.isboolean` | 3.0.3 | MIT | Copyright 2012-2016 The Dojo Foundation <http://dojofoundation.org/> |
-| `lodash.isequal` | 4.5.0 | MIT | Copyright JS Foundation and other contributors <https://js.foundation/>; Copyright and related rights for sample code are waived via CC0. Sample |
-| `lodash.isfunction` | 3.0.9 | MIT | Copyright JS Foundation and other contributors <https://js.foundation/>; Copyright and related rights for sample code are waived via CC0. Sample |
-| `lodash.isnil` | 4.0.0 | MIT | Copyright 2012-2016 The Dojo Foundation <http://dojofoundation.org/> |
-| `lodash.isundefined` | 3.0.1 | MIT | Copyright 2012-2015 The Dojo Foundation <http://dojofoundation.org/> |
-| `lodash.uniq` | 4.5.0 | MIT | Copyright jQuery Foundation and other contributors <https://jquery.org/>; Copyright and related rights for sample code are waived via CC0. Sample |
-| `magic-string` | 0.30.21 | MIT | Copyright 2018 Rich Harris |
-| `magic-string` | 1.4.3 | MIT | Copyright 2018 Rich Harris |
-| `magic-string-ast` | 1.0.3 | MIT | Copyright © 2023-PRESENT Kevin Deng (https://github.com/sxzz) |
-| `minimatch` | 10.2.5 | BlueOak-1.0.0 | Copyright |
-| `mitt` | 3.0.1 | MIT | Copyright (c) 2021 Jason Miller |
-| `mlly` | 1.8.2 | MIT | Copyright (c) Pooya Parsa <pooya@pi0.io> |
-| `muggle-string` | 0.4.1 | MIT | Copyright (c) 2022-present Johnson Chu |
-| `nanoid` | 3.3.20 | MIT | Copyright 2017 Andrey Sitnik <andrey@sitnik.ru> |
-| `node-int64` | 0.4.0 | MIT | Copyright (c) 2014 Robert Kieffer |
-| `normalize-path` | 3.0.0 | MIT | Copyright (c) 2014-2018, Jon Schlinkert |
-| `nostics` | 1.3.0 | MIT | Copyright (c) 2026-present Vercel Inc |
-| `orderedmap` | 2.1.1 | MIT | Copyright (C) 2016 by Marijn Haverbeke <marijn@haverbeke.berlin> and others |
-| `pako` | 0.2.9 | MIT | Copyright (C) 2014-2016 by Vitaly Puzrin |
-| `pako` | 1.0.11 | (MIT AND Zlib) | Copyright (C) 2014-2017 by Vitaly Puzrin and Andrei Tuputcyn |
-| `pathe` | 2.0.3 | MIT | Copyright (c) Pooya Parsa <pooya@pi0.io> - Daniel Roe <daniel@roe.dev>; Copyright Joyent, Inc. and other Node contributors; Copyright (c) 2023-present Fabio Spampinato |
-| `pdfjs-dist` | 6.5.438 | Apache-2.0 | не указан в поставке пакета |
-| `pdfkit` | 0.20.2 | MIT | Copyright (c) 2014 Devon Govett |
-| `pdfmake` | 0.3.14 | MIT | Copyright (c) 2014-2015 bpampuch |
-| `perfect-debounce` | 2.1.0 | MIT | Copyright (c) Pooya Parsa <pooya@pi0.io> |
-| `picocolors` | 1.1.1 | ISC | Copyright (c) 2021-2024 Oleksii Raspopov, Kostiantyn Denysov, Anton Verinov |
-| `picomatch` | 4.0.7 | MIT | Copyright (c) 2017-present, Jon Schlinkert |
-| `pinia` | 4.1.0 | MIT | Copyright (c) 2019-present Eduardo San Martin Morote |
-| `pkg-types` | 1.3.1 | MIT | Copyright (c) Pooya Parsa <pooya@pi0.io> - Daniel Roe <daniel@roe.dev>; Copyright Joyent, Inc. and other Node contributors |
-| `pkg-types` | 2.3.1 | MIT | Copyright (c) Pooya Parsa <pooya@pi0.io> - Daniel Roe <daniel@roe.dev>; Copyright Joyent, Inc. and other Node contributors |
-| `png-js` | 2.0.0 | MIT | Copyright (c) 2017 Devon Govett |
-| `postcss` | 8.5.32 | MIT | Copyright 2013 Andrey Sitnik <andrey@sitnik.es> |
-| `process` | 0.11.10 | MIT | Copyright (c) 2013 Roman Shtylman <shtylman@gmail.com> |
-| `process-nextick-args` | 2.0.1 | MIT | Copyright (c) 2015 Calvin Metcalf |
-| `prosemirror-changeset` | 2.4.4 | MIT | Copyright (C) 2017 by Marijn Haverbeke <marijn@haverbeke.berlin> and others |
-| `prosemirror-commands` | 1.7.2 | MIT | Copyright (C) 2015-2017 by Marijn Haverbeke <marijn@haverbeke.berlin> and others |
-| `prosemirror-dropcursor` | 1.8.4 | MIT | Copyright (C) 2015-2017 by Marijn Haverbeke <marijn@haverbeke.berlin> and others |
-| `prosemirror-gapcursor` | 1.4.1 | MIT | Copyright (C) 2015-2017 by Marijn Haverbeke <marijn@haverbeke.berlin> and others |
-| `prosemirror-history` | 1.5.1 | MIT | Copyright (C) 2015-2017 by Marijn Haverbeke <marijn@haverbeke.berlin> and others |
-| `prosemirror-inputrules` | 1.5.1 | MIT | Copyright (C) 2015-2017 by Marijn Haverbeke <marijn@haverbeke.berlin> and others |
-| `prosemirror-keymap` | 1.2.3 | MIT | Copyright (C) 2015-2017 by Marijn Haverbeke <marijn@haverbeke.berlin> and others |
-| `prosemirror-model` | 1.25.12 | MIT | Copyright (C) 2015-2017 by Marijn Haverbeke <marijn@haverbeke.berlin> and others |
-| `prosemirror-schema-list` | 1.5.1 | MIT | Copyright (C) 2015-2017 by Marijn Haverbeke <marijn@haverbeke.berlin> and others |
-| `prosemirror-state` | 1.4.4 | MIT | Copyright (C) 2015-2017 by Marijn Haverbeke <marijn@haverbeke.berlin> and others |
-| `prosemirror-tables` | 1.8.5 | MIT | Copyright (C) 2015-2016 by Marijn Haverbeke <marijnh@gmail.com> and others |
-| `prosemirror-transform` | 1.12.2 | MIT | Copyright (C) 2015-2017 by Marijn Haverbeke <marijn@haverbeke.berlin> and others |
-| `prosemirror-view` | 1.42.6 | MIT | Copyright (C) 2015-2017 by Marijn Haverbeke <marijn@haverbeke.berlin> and others |
-| `quansync` | 0.2.11 | MIT | Copyright (c) 2025-PRESENT Anthony Fu <https://github.com/antfu> and Kevin Deng <https://github.com/sxzz> |
-| `readable-stream` | 2.3.8 | MIT | Copyright Node.js contributors. All rights reserved; Copyright Joyent, Inc. and other Node contributors. All rights reserved |
-| `readable-stream` | 3.6.2 | MIT | Copyright Node.js contributors. All rights reserved; Copyright Joyent, Inc. and other Node contributors. All rights reserved |
-| `readable-stream` | 4.7.0 | MIT | Copyright Node.js contributors. All rights reserved; Copyright Joyent, Inc. and other Node contributors. All rights reserved |
-| `readdir-glob` | 3.0.0 | Apache-2.0 | Copyright 2020 Yann Armelin |
-| `readdirp` | 5.0.0 | MIT | Copyright (c) 2012-2019 Thorsten Lorenz, Paul Miller (https://paulmillr.com) |
-| `restructure` | 3.0.2 | MIT | Copyright (c) 2015-present Devon Govett |
-| `rolldown` | 1.2.16 | MIT | Copyright (c) 2024-present VoidZero Inc. & Contributors |
-| `rope-sequence` | 1.3.4 | MIT | Copyright (C) 2016 by Marijn Haverbeke <marijn@haverbeke.berlin> |
-| `safe-buffer` | 5.1.2 | MIT | Copyright (c) Feross Aboukhadijeh |
-| `safe-buffer` | 5.2.1 | MIT | Copyright (c) Feross Aboukhadijeh |
-| `sax` | 1.6.0 | BlueOak-1.0.0 | Copyright |
-| `saxes` | 5.0.1 | ISC | Louis-Dominique Dubeau |
-| `scule` | 1.3.0 | MIT | Copyright (c) Pooya Parsa <pooya@pi0.io> |
-| `setimmediate` | 1.0.5 | MIT | Copyright (c) 2012 Barnesandnoble.com, llc, Donavon West, and Domenic Denicola |
-| `source-map-js` | 1.2.2 | BSD-3-Clause | Copyright (c) 2009-2011, Mozilla Foundation and contributors |
-| `streamx` | 2.28.0 | MIT | Copyright (c) 2019 Mathias Buus |
-| `string_decoder` | 1.1.1 | MIT | Copyright Node.js contributors. All rights reserved; Copyright Joyent, Inc. and other Node contributors. All rights reserved |
-| `string_decoder` | 1.3.0 | MIT | Copyright Node.js contributors. All rights reserved; Copyright Joyent, Inc. and other Node contributors. All rights reserved |
-| `tar-stream` | 3.2.0 | MIT | Copyright (c) 2014 Mathias Buus |
-| `teex` | 1.0.1 | MIT | Copyright (c) 2020 Mathias Buus |
-| `text-decoder` | 1.2.7 | Apache-2.0 | Holepunch |
-| `tiny-inflate` | 1.0.3 | MIT | Copyright (c) 2015-present Devon Govett |
-| `tinyglobby` | 0.2.17 | MIT | Copyright (c) 2024 Madeline Gurriarán |
-| `tmp` | 0.2.7 | MIT | Copyright (c) 2014 KARASZI István |
-| `tslib` | 2.8.1 | 0BSD | Copyright (c) Microsoft Corporation |
-| `ufo` | 1.6.4 | MIT | Copyright (c) Pooya Parsa <pooya@pi0.io> |
-| `unicode-properties` | 1.4.1 | MIT | Copyright 2018 |
-| `unicode-trie` | 2.0.0 | MIT | Copyright 2018 |
-| `universalify` | 2.0.1 | MIT | Copyright (c) 2017, Ryan Zimmerman <opensrc@ryanzim.com> |
-| `unplugin` | 3.4.0 | MIT | Copyright (c) 2021-PRESENT Nuxt Contrib |
-| `unplugin-utils` | 0.3.2 | MIT | Copyright © 2025-PRESENT Kevin Deng (https://github.com/sxzz); Copyright (c) 2019 RollupJS Plugin Contributors (https://github.com/rollup/plugins/graphs/contributors) |
-| `unzipper` | 0.12.5 | MIT | Copyright (c) 2012 - 2013 Near Infinity Corporation |
-| `util-deprecate` | 1.0.2 | MIT | Copyright (c) 2014 Nathan Rajlich <nathan@tootallnate.net> |
-| `uuid` | 11.1.1 | MIT | Copyright (c) 2010-2020 Robert Kieffer and other contributors |
-| `vite` | 8.3.6 | MIT | Copyright (c) 2019-present, VoidZero Inc. and Vite contributors |
-| `vue` | 3.5.45 | MIT | Copyright (c) 2018-present, Yuxi (Evan) You |
-| `vue-router` | 5.4.0 | MIT | Copyright (c) 2019-present Eduardo San Martin Morote |
-| `vue-select` | 4.0.0-beta.6 | MIT | Copyright (c) 2016 Jeff Sagal & vue-select contributors |
-| `w3c-keyname` | 2.2.8 | MIT | Copyright (C) 2016 by Marijn Haverbeke <marijn@haverbeke.berlin> and others |
-| `webpack-virtual-modules` | 0.6.2 | MIT | Copyright (c) 2017 SysGears |
-| `xmlchars` | 2.2.0 | MIT | Copyright Louis-Dominique Dubeau and contributors to xmlchars |
-| `xmldoc` | 2.0.3 | MIT | Copyright 2012 Nick Farina |
-| `zip-stream` | 7.0.5 | MIT | Copyright (c) 2014 Chris Talkington, contributors |
+| Компонент | Версия | Лицензия пакета | Выбрано | Правообладатель |
+|---|---|---|---|---|
+| `@babel/helper-string-parser` | 7.29.13 | MIT |  | Copyright (c) 2014-present Sebastian McKenzie and other contributors |
+| `@babel/helper-string-parser` | 8.0.6 | MIT |  | Copyright (c) 2014-present Sebastian McKenzie and other contributors |
+| `@babel/helper-validator-identifier` | 7.29.7 | MIT |  | Copyright (c) 2014-present Sebastian McKenzie and other contributors |
+| `@babel/helper-validator-identifier` | 8.0.6 | MIT |  | Copyright (c) 2014-present Sebastian McKenzie and other contributors |
+| `@babel/parser` | 7.29.13 | MIT |  | Copyright (C) 2012-2014 by various contributors (see AUTHORS) |
+| `@babel/parser` | 8.0.7 | MIT |  | Copyright (C) 2012-2014 by various contributors (see AUTHORS) |
+| `@babel/types` | 7.29.11 | MIT |  | Copyright (c) 2014-present Sebastian McKenzie and other contributors |
+| `@babel/types` | 8.0.6 | MIT |  | Copyright (c) 2014-present Sebastian McKenzie and other contributors |
+| `@emnapi/core` | 2.0.0-beta.2 | MIT |  | Copyright (c) 2021-present Toyobayashi |
+| `@emnapi/runtime` | 2.0.0-beta.2 | MIT |  | Copyright (c) 2021-present Toyobayashi |
+| `@emnapi/wasi-threads` | 2.2.0 | MIT |  | Copyright (c) 2021-present Toyobayashi |
+| `@fast-csv/format` | 4.3.5 | MIT |  | Copyright (c) 2011-2019 C2FO |
+| `@fast-csv/parse` | 4.3.6 | MIT |  | Copyright (c) 2011-2019 C2FO |
+| `@floating-ui/core` | 1.8.0 | MIT |  | Copyright (c) 2021-present Floating UI contributors |
+| `@floating-ui/dom` | 1.8.0 | MIT |  | Copyright (c) 2021-present Floating UI contributors |
+| `@floating-ui/utils` | 0.2.12 | MIT |  | Copyright (c) 2021-present Floating UI contributors |
+| `@jridgewell/gen-mapping` | 0.3.13 | MIT |  | Copyright 2024 Justin Ridgewell <justin@ridgewell.name> |
+| `@jridgewell/remapping` | 2.3.5 | MIT |  | Copyright 2024 Justin Ridgewell <justin@ridgewell.name> |
+| `@jridgewell/resolve-uri` | 3.1.2 | MIT |  | Copyright 2019 Justin Ridgewell <jridgewell@google.com> |
+| `@jridgewell/sourcemap-codec` | 1.6.0 | MIT |  | Copyright 2024 Justin Ridgewell <justin@ridgewell.name> |
+| `@jridgewell/trace-mapping` | 0.3.31 | MIT |  | Copyright 2024 Justin Ridgewell <justin@ridgewell.name> |
+| `@kurkle/color` | 0.3.4 | MIT |  | Copyright (c) 2018-2024 Jukka Kurkela |
+| `@napi-rs/canvas` | 1.1.0 | MIT |  | Copyright (c) 2020 lynweklm@gmail.com; Copyright 2015 The Chromium Authors |
+| `@napi-rs/wasm-runtime` | 1.2.6 | MIT |  | Copyright (c) 2020-present LongYinan; Copyright (c) 2018 GitHub |
+| `@noble/ciphers` | 1.3.0 | MIT |  | Copyright (c) 2022 Paul Miller (https://paulmillr.com); Copyright (c) 2016 Thomas Pornin <pornin@bolet.org> |
+| `@noble/hashes` | 1.8.0 | MIT |  | Copyright (c) 2022 Paul Miller (https://paulmillr.com) |
+| `@oxc-project/types` | 0.156.0 | MIT |  | Copyright (c) 2024-present VoidZero Inc. & Contributors; Copyright (c) 2023 Boshen |
+| `@rolldown/pluginutils` | 1.0.1 | MIT |  | Copyright (c) 2026-present, rolldown/plugins repository contributors |
+| `@swc/helpers` | 0.5.23 | Apache-2.0 |  | Copyright 2024 SWC contributors |
+| `@tiptap/core` | 3.33.0 | MIT |  | Copyright (c) 2025, Tiptap GmbH |
+| `@tiptap/extension-blockquote` | 3.33.0 | MIT |  | Copyright (c) 2025, Tiptap GmbH |
+| `@tiptap/extension-bold` | 3.33.0 | MIT |  | Copyright (c) 2025, Tiptap GmbH |
+| `@tiptap/extension-bubble-menu` | 3.33.0 | MIT |  | Copyright (c) 2025, Tiptap GmbH |
+| `@tiptap/extension-bullet-list` | 3.33.0 | MIT |  | Copyright (c) 2025, Tiptap GmbH |
+| `@tiptap/extension-code` | 3.33.0 | MIT |  | Copyright (c) 2025, Tiptap GmbH |
+| `@tiptap/extension-code-block` | 3.33.0 | MIT |  | Copyright (c) 2025, Tiptap GmbH |
+| `@tiptap/extension-document` | 3.33.0 | MIT |  | Copyright (c) 2025, Tiptap GmbH |
+| `@tiptap/extension-dropcursor` | 3.33.0 | MIT |  | Copyright (c) 2025, Tiptap GmbH |
+| `@tiptap/extension-floating-menu` | 3.33.0 | MIT |  | Copyright (c) 2025, Tiptap GmbH |
+| `@tiptap/extension-gapcursor` | 3.33.0 | MIT |  | Copyright (c) 2025, Tiptap GmbH |
+| `@tiptap/extension-hard-break` | 3.33.0 | MIT |  | Copyright (c) 2025, Tiptap GmbH |
+| `@tiptap/extension-heading` | 3.33.0 | MIT |  | Copyright (c) 2025, Tiptap GmbH |
+| `@tiptap/extension-horizontal-rule` | 3.33.0 | MIT |  | Copyright (c) 2025, Tiptap GmbH |
+| `@tiptap/extension-image` | 3.33.0 | MIT |  | Copyright (c) 2025, Tiptap GmbH |
+| `@tiptap/extension-italic` | 3.33.0 | MIT |  | Copyright (c) 2025, Tiptap GmbH |
+| `@tiptap/extension-link` | 3.33.0 | MIT |  | Copyright (c) 2025, Tiptap GmbH |
+| `@tiptap/extension-list` | 3.33.0 | MIT |  | Copyright (c) 2025, Tiptap GmbH |
+| `@tiptap/extension-list-item` | 3.33.0 | MIT |  | Copyright (c) 2025, Tiptap GmbH |
+| `@tiptap/extension-list-keymap` | 3.33.0 | MIT |  | Copyright (c) 2025, Tiptap GmbH |
+| `@tiptap/extension-ordered-list` | 3.33.0 | MIT |  | Copyright (c) 2025, Tiptap GmbH |
+| `@tiptap/extension-paragraph` | 3.33.0 | MIT |  | Copyright (c) 2025, Tiptap GmbH |
+| `@tiptap/extension-strike` | 3.33.0 | MIT |  | Copyright (c) 2025, Tiptap GmbH |
+| `@tiptap/extension-text` | 3.33.0 | MIT |  | Copyright (c) 2025, Tiptap GmbH |
+| `@tiptap/extension-underline` | 3.33.0 | MIT |  | Copyright (c) 2025, Tiptap GmbH |
+| `@tiptap/extensions` | 3.33.0 | MIT |  | Copyright (c) 2025, Tiptap GmbH |
+| `@tiptap/pm` | 3.33.0 | MIT |  | Copyright (c) 2025, Tiptap GmbH |
+| `@tiptap/starter-kit` | 3.33.0 | MIT |  | Copyright (c) 2025, Tiptap GmbH |
+| `@tiptap/vue-3` | 3.33.0 | MIT |  | Copyright (c) 2025, Tiptap GmbH |
+| `@tybys/wasm-util` | 0.10.5 | MIT |  | Copyright (c) 2022-present Toyobayashi |
+| `@types/estree` | 1.0.8 | MIT |  | Copyright (c) Microsoft Corporation |
+| `@types/node` | 14.18.63 | MIT |  | Copyright (c) Microsoft Corporation |
+| `@types/trusted-types` | 2.0.7 | MIT |  | Copyright (c) Microsoft Corporation |
+| `@vue-macros/common` | 3.1.4 | MIT |  | Copyright (c) 2022-PRESENT Kevin Deng |
+| `@vue/compiler-core` | 3.5.45 | MIT |  | Copyright (c) 2018-present, Yuxi (Evan) You |
+| `@vue/compiler-dom` | 3.5.45 | MIT |  | Copyright (c) 2018-present, Yuxi (Evan) You |
+| `@vue/compiler-sfc` | 3.5.45 | MIT |  | Copyright (c) 2018-present, Yuxi (Evan) You |
+| `@vue/compiler-ssr` | 3.5.45 | MIT |  | Copyright (c) 2018-present, Yuxi (Evan) You |
+| `@vue/devtools-api` | 8.2.1 | MIT |  | Copyright (c) 2023 webfansplz |
+| `@vue/devtools-kit` | 8.2.1 | MIT |  | Copyright (c) 2023 webfansplz |
+| `@vue/devtools-shared` | 8.2.1 | MIT |  | Copyright (c) 2023 webfansplz |
+| `@vue/reactivity` | 3.5.45 | MIT |  | Copyright (c) 2018-present, Yuxi (Evan) You |
+| `@vue/runtime-core` | 3.5.45 | MIT |  | Copyright (c) 2018-present, Yuxi (Evan) You |
+| `@vue/runtime-dom` | 3.5.45 | MIT |  | Copyright (c) 2018-present, Yuxi (Evan) You |
+| `@vue/server-renderer` | 3.5.45 | MIT |  | Copyright (c) 2018-present, Yuxi (Evan) You |
+| `@vue/shared` | 3.5.45 | MIT |  | Copyright (c) 2018-present, Yuxi (Evan) You |
+| `abort-controller` | 3.0.0 | MIT |  | Copyright (c) 2017 Toru Nagashima |
+| `acorn` | 8.16.0 | MIT |  | Copyright (C) 2012-2022 by various contributors (see AUTHORS) |
+| `archiver` | 8.0.0 | MIT |  | Copyright (c) 2012-2014 Chris Talkington, contributors |
+| `ast-kit` | 2.2.0 | MIT |  | Copyright © 2023-PRESENT Kevin Deng (https://github.com/sxzz) |
+| `ast-kit` | 3.0.0 | MIT |  | Copyright © 2023-PRESENT Kevin Deng (https://github.com/sxzz) |
+| `ast-walker-scope` | 0.10.0 | MIT |  | Copyright © 2022-PRESENT Kevin Deng (https://github.com/sxzz) |
+| `async` | 3.2.6 | MIT |  | Copyright (c) 2010-2018 Caolan McMahon |
+| `b4a` | 1.8.1 | Apache-2.0 |  | Holepunch |
+| `balanced-match` | 4.0.4 | MIT |  | не указан в поставке пакета |
+| `bare-events` | 2.9.1 | Apache-2.0 |  | Holepunch |
+| `bare-fs` | 4.7.4 | Apache-2.0 |  | Holepunch |
+| `bare-path` | 3.1.1 | Apache-2.0 |  | Holepunch |
+| `bare-stream` | 2.13.3 | Apache-2.0 |  | Holepunch |
+| `bare-url` | 2.4.6 | Apache-2.0 |  | Holepunch |
+| `base64-js` | 0.0.8 | MIT |  | Copyright (c) 2014 |
+| `base64-js` | 1.5.1 | MIT |  | Copyright (c) 2014 Jameson Little |
+| `birpc` | 2.9.0 | MIT |  | Copyright (c) 2021 Anthony Fu <https://github.com/antfu> |
+| `bluebird` | 3.7.2 | MIT |  | Copyright (c) 2013-2018 Petka Antonov |
+| `brace-expansion` | 5.0.12 | MIT |  | Copyright Julian Gruber <julian@juliangruber.com> |
+| `brotli` | 1.3.3 | MIT |  | Devon Govett |
+| `buffer` | 6.0.3 | MIT |  | Copyright (c) Feross Aboukhadijeh, and other contributors |
+| `buffer-crc32` | 1.0.0 | MIT |  | Copyright (c) 2013-2024 Brian J. Brennan |
+| `chart.js` | 4.6.1 | MIT |  | Copyright (c) 2014-2024 Chart.js Contributors |
+| `chokidar` | 5.0.0 | MIT |  | Copyright (c) 2012 Paul Miller (https://paulmillr.com), Elan Shanker |
+| `clone` | 2.1.2 | MIT |  | Copyright © 2011-2015 Paul Vorbach <paul@vorba.ch> |
+| `compress-commons` | 7.0.1 | MIT |  | Copyright (c) 2014 Chris Talkington, contributors |
+| `confbox` | 0.1.8 | MIT |  | Copyright (c) Pooya Parsa <pooya@pi0.io>; Copyright (C) 2011-2015 by Vitaly Puzrin; Copyright (c) Squirrel Chat et al., All rights reserved; Copyright (c) Microsoft; Copyright (c) 2012-2018 Aseem Kishore, and others (https://github.com/json5/json5/graphs/contributors); Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (https://sindresorhus.com) |
+| `confbox` | 0.2.4 | MIT |  | Copyright (c) Pooya Parsa <pooya@pi0.io> |
+| `confbox` | 0.3.1 | MIT |  | Copyright (c) Pooya Parsa <pooya@pi0.io> |
+| `core-util-is` | 1.0.3 | MIT |  | Copyright Node.js contributors. All rights reserved |
+| `crc-32` | 1.2.2 | Apache-2.0 |  | Copyright (C) 2014-present   SheetJS LLC |
+| `crc32-stream` | 7.0.1 | MIT |  | Copyright (c) 2014 Chris Talkington, contributors |
+| `csstype` | 3.2.3 | MIT |  | Copyright (c) 2017-2018 Fredrik Nicol |
+| `dayjs` | 1.11.19 | MIT |  | Copyright (c) 2018-present, iamkun |
+| `detect-libc` | 2.1.2 | Apache-2.0 |  | Copyright {yyyy} {name of copyright owner} |
+| `dfa` | 1.2.0 | MIT |  | Devon Govett |
+| `dompurify` | 3.5.1 | (MPL-2.0 OR Apache-2.0) | Apache-2.0 | (c) Cure53 and other contributors |
+| `driver.js` | 1.10.2 | MIT |  | Copyright (c) Kamran Ahmed |
+| `duplexer2` | 0.1.4 | BSD-3-Clause |  | Copyright (c) 2013, Deoxxa Development |
+| `entities` | 7.0.1 | BSD-2-Clause |  | Copyright (c) Felix Böhm |
+| `estree-walker` | 2.0.2 | MIT |  | Copyright (c) 2015-20 [these people](https://github.com/Rich-Harris/estree-walker/graphs/contributors) |
+| `estree-walker` | 3.0.3 | MIT |  | Copyright (c) 2015-20 [these people](https://github.com/Rich-Harris/estree-walker/graphs/contributors) |
+| `event-target-shim` | 5.0.1 | MIT |  | Copyright (c) 2015 Toru Nagashima |
+| `events` | 3.3.0 | MIT |  | Copyright Joyent, Inc. and other Node contributors |
+| `events-universal` | 1.0.1 | Apache-2.0 |  | Holepunch |
+| `exceljs` | 4.4.0 | MIT |  | Copyright (c) 2014-2019 Guyon Roche |
+| `exsolve` | 1.1.1 | MIT |  | Copyright (c) Pooya Parsa <pooya@pi0.io>; Copyright (c) 2021 Titus Wormer <mailto:tituswormer@gmail.com>; Copyright Node.js contributors. All rights reserved; Copyright Joyent, Inc. and other Node contributors. All rights reserved |
+| `fast-csv` | 4.3.6 | MIT |  | Copyright (c) 2011-2019 C2FO |
+| `fast-deep-equal` | 3.1.3 | MIT |  | Copyright (c) 2017 Evgeny Poberezkin |
+| `fast-fifo` | 1.3.2 | MIT |  | Copyright (c) 2019 Mathias Buus |
+| `fdir` | 6.5.0 | MIT |  | Copyright 2023 Abdullah Atta |
+| `fflate` | 0.8.3 | MIT |  | Copyright (c) 2026 Arjun Barrett |
+| `fontkit` | 2.0.4 | MIT |  | Devon Govett |
+| `fs-extra` | 11.3.1 | MIT |  | Copyright (c) 2011-2024 JP Richardson |
+| `graceful-fs` | 4.2.11 | ISC |  | Copyright (c) 2011-2022 Isaac Z. Schlueter, Ben Noordhuis, and Contributors |
+| `hookable` | 5.5.3 | MIT |  | Copyright (c) Pooya Parsa <pooya@pi0.io> |
+| `ieee754` | 1.2.1 | BSD-3-Clause |  | Copyright 2008 Fair Oaks Labs, Inc |
+| `immediate` | 3.0.6 | MIT |  | Copyright (c) 2012 Barnesandnoble.com, llc, Donavon West, Domenic Denicola, Brian Cavalier |
+| `inherits` | 2.0.4 | ISC |  | Copyright (c) Isaac Z. Schlueter |
+| `is-stream` | 4.0.1 | MIT |  | Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (https://sindresorhus.com) |
+| `isarray` | 1.0.0 | MIT |  | Copyright (c) 2013 Julian Gruber &lt;julian@juliangruber.com&gt; |
+| `jsonfile` | 6.2.1 | MIT |  | Copyright (c) 2012-2015, JP Richardson <jprichardson@gmail.com> |
+| `jszip` | 3.10.2 | (MIT OR GPL-3.0-or-later) | MIT | Copyright (c) 2009-2016 Stuart Knightley, David Duponchel, Franz Buchinger, António Afonso |
+| `lazystream` | 1.0.1 | MIT |  | Copyright (c) 2013 J. Pommerening, contributors |
+| `lie` | 3.3.0 | MIT |  | Copyright (c) 2014-2018 Calvin Metcalf, Jordan Harband |
+| `lightningcss` | 1.33.0 | MPL-2.0 |  | не указан в поставке пакета |
+| `linebreak` | 1.1.0 | MIT |  | Copyright (c) 2014-present Devon Govett |
+| `linkifyjs` | 4.4.0 | MIT |  | Copyright (c) 2024 Nick Frasser |
+| `local-pkg` | 1.2.1 | MIT |  | Copyright (c) 2021 Anthony Fu <https://github.com/antfu> |
+| `lodash.escaperegexp` | 4.1.2 | MIT |  | Copyright jQuery Foundation and other contributors <https://jquery.org/>; Copyright and related rights for sample code are waived via CC0. Sample |
+| `lodash.groupby` | 4.6.0 | MIT |  | Copyright jQuery Foundation and other contributors <https://jquery.org/>; Copyright and related rights for sample code are waived via CC0. Sample |
+| `lodash.isboolean` | 3.0.3 | MIT |  | Copyright 2012-2016 The Dojo Foundation <http://dojofoundation.org/> |
+| `lodash.isequal` | 4.5.0 | MIT |  | Copyright JS Foundation and other contributors <https://js.foundation/>; Copyright and related rights for sample code are waived via CC0. Sample |
+| `lodash.isfunction` | 3.0.9 | MIT |  | Copyright JS Foundation and other contributors <https://js.foundation/>; Copyright and related rights for sample code are waived via CC0. Sample |
+| `lodash.isnil` | 4.0.0 | MIT |  | Copyright 2012-2016 The Dojo Foundation <http://dojofoundation.org/> |
+| `lodash.isundefined` | 3.0.1 | MIT |  | Copyright 2012-2015 The Dojo Foundation <http://dojofoundation.org/> |
+| `lodash.uniq` | 4.5.0 | MIT |  | Copyright jQuery Foundation and other contributors <https://jquery.org/>; Copyright and related rights for sample code are waived via CC0. Sample |
+| `magic-string` | 0.30.21 | MIT |  | Copyright 2018 Rich Harris |
+| `magic-string` | 1.4.3 | MIT |  | Copyright 2018 Rich Harris |
+| `magic-string-ast` | 1.0.3 | MIT |  | Copyright © 2023-PRESENT Kevin Deng (https://github.com/sxzz) |
+| `minimatch` | 10.2.5 | BlueOak-1.0.0 |  | Copyright |
+| `mitt` | 3.0.1 | MIT |  | Copyright (c) 2021 Jason Miller |
+| `mlly` | 1.8.2 | MIT |  | Copyright (c) Pooya Parsa <pooya@pi0.io> |
+| `muggle-string` | 0.4.1 | MIT |  | Copyright (c) 2022-present Johnson Chu |
+| `nanoid` | 3.3.20 | MIT |  | Copyright 2017 Andrey Sitnik <andrey@sitnik.ru> |
+| `node-int64` | 0.4.0 | MIT |  | Copyright (c) 2014 Robert Kieffer |
+| `normalize-path` | 3.0.0 | MIT |  | Copyright (c) 2014-2018, Jon Schlinkert |
+| `nostics` | 1.3.0 | MIT |  | Copyright (c) 2026-present Vercel Inc |
+| `orderedmap` | 2.1.1 | MIT |  | Copyright (C) 2016 by Marijn Haverbeke <marijn@haverbeke.berlin> and others |
+| `pako` | 0.2.9 | MIT |  | Copyright (C) 2014-2016 by Vitaly Puzrin |
+| `pako` | 1.0.11 | (MIT AND Zlib) |  | Copyright (C) 2014-2017 by Vitaly Puzrin and Andrei Tuputcyn |
+| `pathe` | 2.0.3 | MIT |  | Copyright (c) Pooya Parsa <pooya@pi0.io> - Daniel Roe <daniel@roe.dev>; Copyright Joyent, Inc. and other Node contributors; Copyright (c) 2023-present Fabio Spampinato |
+| `pdfjs-dist` | 6.5.438 | Apache-2.0 |  | не указан в поставке пакета |
+| `pdfkit` | 0.20.2 | MIT |  | Copyright (c) 2014 Devon Govett |
+| `pdfmake` | 0.3.14 | MIT |  | Copyright (c) 2014-2015 bpampuch |
+| `perfect-debounce` | 2.1.0 | MIT |  | Copyright (c) Pooya Parsa <pooya@pi0.io> |
+| `picocolors` | 1.1.1 | ISC |  | Copyright (c) 2021-2024 Oleksii Raspopov, Kostiantyn Denysov, Anton Verinov |
+| `picomatch` | 4.0.7 | MIT |  | Copyright (c) 2017-present, Jon Schlinkert |
+| `pinia` | 4.1.0 | MIT |  | Copyright (c) 2019-present Eduardo San Martin Morote |
+| `pkg-types` | 1.3.1 | MIT |  | Copyright (c) Pooya Parsa <pooya@pi0.io> - Daniel Roe <daniel@roe.dev>; Copyright Joyent, Inc. and other Node contributors |
+| `pkg-types` | 2.3.1 | MIT |  | Copyright (c) Pooya Parsa <pooya@pi0.io> - Daniel Roe <daniel@roe.dev>; Copyright Joyent, Inc. and other Node contributors |
+| `png-js` | 2.0.0 | MIT |  | Copyright (c) 2017 Devon Govett |
+| `postcss` | 8.5.32 | MIT |  | Copyright 2013 Andrey Sitnik <andrey@sitnik.es> |
+| `process` | 0.11.10 | MIT |  | Copyright (c) 2013 Roman Shtylman <shtylman@gmail.com> |
+| `process-nextick-args` | 2.0.1 | MIT |  | Copyright (c) 2015 Calvin Metcalf |
+| `prosemirror-changeset` | 2.4.4 | MIT |  | Copyright (C) 2017 by Marijn Haverbeke <marijn@haverbeke.berlin> and others |
+| `prosemirror-commands` | 1.7.2 | MIT |  | Copyright (C) 2015-2017 by Marijn Haverbeke <marijn@haverbeke.berlin> and others |
+| `prosemirror-dropcursor` | 1.8.4 | MIT |  | Copyright (C) 2015-2017 by Marijn Haverbeke <marijn@haverbeke.berlin> and others |
+| `prosemirror-gapcursor` | 1.4.1 | MIT |  | Copyright (C) 2015-2017 by Marijn Haverbeke <marijn@haverbeke.berlin> and others |
+| `prosemirror-history` | 1.5.1 | MIT |  | Copyright (C) 2015-2017 by Marijn Haverbeke <marijn@haverbeke.berlin> and others |
+| `prosemirror-inputrules` | 1.5.1 | MIT |  | Copyright (C) 2015-2017 by Marijn Haverbeke <marijn@haverbeke.berlin> and others |
+| `prosemirror-keymap` | 1.2.3 | MIT |  | Copyright (C) 2015-2017 by Marijn Haverbeke <marijn@haverbeke.berlin> and others |
+| `prosemirror-model` | 1.25.12 | MIT |  | Copyright (C) 2015-2017 by Marijn Haverbeke <marijn@haverbeke.berlin> and others |
+| `prosemirror-schema-list` | 1.5.1 | MIT |  | Copyright (C) 2015-2017 by Marijn Haverbeke <marijn@haverbeke.berlin> and others |
+| `prosemirror-state` | 1.4.4 | MIT |  | Copyright (C) 2015-2017 by Marijn Haverbeke <marijn@haverbeke.berlin> and others |
+| `prosemirror-tables` | 1.8.5 | MIT |  | Copyright (C) 2015-2016 by Marijn Haverbeke <marijnh@gmail.com> and others |
+| `prosemirror-transform` | 1.12.2 | MIT |  | Copyright (C) 2015-2017 by Marijn Haverbeke <marijn@haverbeke.berlin> and others |
+| `prosemirror-view` | 1.42.6 | MIT |  | Copyright (C) 2015-2017 by Marijn Haverbeke <marijn@haverbeke.berlin> and others |
+| `quansync` | 0.2.11 | MIT |  | Copyright (c) 2025-PRESENT Anthony Fu <https://github.com/antfu> and Kevin Deng <https://github.com/sxzz> |
+| `readable-stream` | 2.3.8 | MIT |  | Copyright Node.js contributors. All rights reserved; Copyright Joyent, Inc. and other Node contributors. All rights reserved |
+| `readable-stream` | 3.6.2 | MIT |  | Copyright Node.js contributors. All rights reserved; Copyright Joyent, Inc. and other Node contributors. All rights reserved |
+| `readable-stream` | 4.7.0 | MIT |  | Copyright Node.js contributors. All rights reserved; Copyright Joyent, Inc. and other Node contributors. All rights reserved |
+| `readdir-glob` | 3.0.0 | Apache-2.0 |  | Copyright 2020 Yann Armelin |
+| `readdirp` | 5.0.0 | MIT |  | Copyright (c) 2012-2019 Thorsten Lorenz, Paul Miller (https://paulmillr.com) |
+| `restructure` | 3.0.2 | MIT |  | Copyright (c) 2015-present Devon Govett |
+| `rolldown` | 1.2.19 | MIT |  | Copyright (c) 2024-present VoidZero Inc. & Contributors |
+| `rope-sequence` | 1.3.4 | MIT |  | Copyright (C) 2016 by Marijn Haverbeke <marijn@haverbeke.berlin> |
+| `safe-buffer` | 5.1.2 | MIT |  | Copyright (c) Feross Aboukhadijeh |
+| `safe-buffer` | 5.2.1 | MIT |  | Copyright (c) Feross Aboukhadijeh |
+| `sax` | 1.6.0 | BlueOak-1.0.0 |  | Copyright |
+| `saxes` | 5.0.1 | ISC |  | Copyright (c) Contributors; Copyright (c) Isaac Z. Schlueter and Contributors; Copyright Mathias Bynens <https://mathiasbynens.be/> |
+| `scule` | 1.3.0 | MIT |  | Copyright (c) Pooya Parsa <pooya@pi0.io> |
+| `setimmediate` | 1.0.5 | MIT |  | Copyright (c) 2012 Barnesandnoble.com, llc, Donavon West, and Domenic Denicola |
+| `source-map-js` | 1.2.2 | BSD-3-Clause |  | Copyright (c) 2009-2011, Mozilla Foundation and contributors |
+| `streamx` | 2.28.0 | MIT |  | Copyright (c) 2019 Mathias Buus |
+| `string_decoder` | 1.1.1 | MIT |  | Copyright Node.js contributors. All rights reserved; Copyright Joyent, Inc. and other Node contributors. All rights reserved |
+| `string_decoder` | 1.3.0 | MIT |  | Copyright Node.js contributors. All rights reserved; Copyright Joyent, Inc. and other Node contributors. All rights reserved |
+| `tar-stream` | 3.2.0 | MIT |  | Copyright (c) 2014 Mathias Buus |
+| `teex` | 1.0.1 | MIT |  | Copyright (c) 2020 Mathias Buus |
+| `text-decoder` | 1.2.7 | Apache-2.0 |  | Holepunch |
+| `tiny-inflate` | 1.0.3 | MIT |  | Copyright (c) 2015-present Devon Govett |
+| `tinyglobby` | 0.2.17 | MIT |  | Copyright (c) 2024 Madeline Gurriarán |
+| `tmp` | 0.2.7 | MIT |  | Copyright (c) 2014 KARASZI István |
+| `tslib` | 2.8.1 | 0BSD |  | Copyright (c) Microsoft Corporation |
+| `ufo` | 1.6.4 | MIT |  | Copyright (c) Pooya Parsa <pooya@pi0.io> |
+| `unicode-properties` | 1.4.1 | MIT |  | Copyright 2018 |
+| `unicode-trie` | 2.0.0 | MIT |  | Copyright 2018 |
+| `universalify` | 2.0.1 | MIT |  | Copyright (c) 2017, Ryan Zimmerman <opensrc@ryanzim.com> |
+| `unplugin` | 3.4.0 | MIT |  | Copyright (c) 2021-PRESENT Nuxt Contrib |
+| `unplugin-utils` | 0.3.2 | MIT |  | Copyright © 2025-PRESENT Kevin Deng (https://github.com/sxzz); Copyright (c) 2019 RollupJS Plugin Contributors (https://github.com/rollup/plugins/graphs/contributors) |
+| `unzipper` | 0.12.5 | MIT |  | Copyright (c) 2012 - 2013 Near Infinity Corporation |
+| `util-deprecate` | 1.0.2 | MIT |  | Copyright (c) 2014 Nathan Rajlich <nathan@tootallnate.net> |
+| `uuid` | 11.1.1 | MIT |  | Copyright (c) 2010-2020 Robert Kieffer and other contributors |
+| `vite` | 8.3.7 | MIT |  | Copyright (c) 2019-present, VoidZero Inc. and Vite contributors |
+| `vue` | 3.5.45 | MIT |  | Copyright (c) 2018-present, Yuxi (Evan) You |
+| `vue-router` | 5.4.0 | MIT |  | Copyright (c) 2019-present Eduardo San Martin Morote |
+| `vue-select` | 4.0.0-beta.6 | MIT |  | Copyright (c) 2016 Jeff Sagal & vue-select contributors |
+| `w3c-keyname` | 2.2.8 | MIT |  | Copyright (C) 2016 by Marijn Haverbeke <marijn@haverbeke.berlin> and others |
+| `webpack-virtual-modules` | 0.6.2 | MIT |  | Copyright (c) 2017 SysGears |
+| `xmlchars` | 2.2.0 | MIT |  | Copyright Louis-Dominique Dubeau and contributors to xmlchars |
+| `xmldoc` | 2.0.3 | MIT |  | Copyright 2012 Nick Farina |
+| `zip-stream` | 7.0.5 | MIT |  | Copyright (c) 2014 Chris Talkington, contributors |
 
 ## 4. Сборки под конкретную платформу
 
-Часть компонентов интерфейса поставляется отдельной сборкой под каждую платформу. В файле замка значатся все сразу, а устанавливается одна - подошедшая машине; на сервере системы это сборка под Linux. Лицензия взята из объявления пакета: тексты лежат в тех сборках, которые на этой машине не установлены.
+Часть компонентов интерфейса поставляется отдельной сборкой под каждую платформу. Перечень взят из package-lock.json. Текст MIT для fsevents подтверждён по архиву пакета. Для остальных платформенных сборок приведены декларации из файла зависимостей. Комплект передачи проверяется по фактическому составу.
 
-| Компонент | Версия | Лицензия | Правообладатель |
-|---|---|---|---|
-| `@napi-rs/canvas-android-arm64` | 1.1.0 | MIT | не указан в поставке пакета |
-| `@napi-rs/canvas-darwin-arm64` | 1.1.0 | MIT | не указан в поставке пакета |
-| `@napi-rs/canvas-darwin-x64` | 1.1.0 | MIT | не указан в поставке пакета |
-| `@napi-rs/canvas-linux-arm-gnueabihf` | 1.1.0 | MIT | не указан в поставке пакета |
-| `@napi-rs/canvas-linux-arm64-gnu` | 1.1.0 | MIT | не указан в поставке пакета |
-| `@napi-rs/canvas-linux-arm64-musl` | 1.1.0 | MIT | не указан в поставке пакета |
-| `@napi-rs/canvas-linux-riscv64-gnu` | 1.1.0 | MIT | не указан в поставке пакета |
-| `@napi-rs/canvas-linux-x64-gnu` | 1.1.0 | MIT | не указан в поставке пакета |
-| `@napi-rs/canvas-linux-x64-musl` | 1.1.0 | MIT | не указан в поставке пакета |
-| `@napi-rs/canvas-win32-arm64-msvc` | 1.1.0 | MIT | не указан в поставке пакета |
-| `@napi-rs/canvas-win32-x64-msvc` | 1.1.0 | MIT | не указан в поставке пакета |
-| `@rolldown/binding-android-arm-eabi` | 1.2.16 | MIT | не указан в поставке пакета |
-| `@rolldown/binding-android-arm64` | 1.2.16 | MIT | не указан в поставке пакета |
-| `@rolldown/binding-darwin-arm64` | 1.2.16 | MIT | не указан в поставке пакета |
-| `@rolldown/binding-darwin-x64` | 1.2.16 | MIT | не указан в поставке пакета |
-| `@rolldown/binding-freebsd-x64` | 1.2.16 | MIT | не указан в поставке пакета |
-| `@rolldown/binding-linux-arm-gnueabihf` | 1.2.16 | MIT | не указан в поставке пакета |
-| `@rolldown/binding-linux-arm64-gnu` | 1.2.16 | MIT | не указан в поставке пакета |
-| `@rolldown/binding-linux-arm64-musl` | 1.2.16 | MIT | не указан в поставке пакета |
-| `@rolldown/binding-linux-ppc64-gnu` | 1.2.16 | MIT | не указан в поставке пакета |
-| `@rolldown/binding-linux-s390x-gnu` | 1.2.16 | MIT | не указан в поставке пакета |
-| `@rolldown/binding-linux-x64-gnu` | 1.2.16 | MIT | не указан в поставке пакета |
-| `@rolldown/binding-linux-x64-musl` | 1.2.16 | MIT | не указан в поставке пакета |
-| `@rolldown/binding-openharmony-arm64` | 1.2.16 | MIT | не указан в поставке пакета |
-| `@rolldown/binding-win32-arm64-msvc` | 1.2.16 | MIT | не указан в поставке пакета |
-| `@rolldown/binding-win32-x64-msvc` | 1.2.16 | MIT | не указан в поставке пакета |
-| `fsevents` | 2.3.3 | не указана | не указан в поставке пакета |
-| `lightningcss-android-arm64` | 1.33.0 | MPL-2.0 | не указан в поставке пакета |
-| `lightningcss-darwin-arm64` | 1.33.0 | MPL-2.0 | не указан в поставке пакета |
-| `lightningcss-darwin-x64` | 1.33.0 | MPL-2.0 | не указан в поставке пакета |
-| `lightningcss-freebsd-x64` | 1.33.0 | MPL-2.0 | не указан в поставке пакета |
-| `lightningcss-linux-arm-gnueabihf` | 1.33.0 | MPL-2.0 | не указан в поставке пакета |
-| `lightningcss-linux-arm64-gnu` | 1.33.0 | MPL-2.0 | не указан в поставке пакета |
-| `lightningcss-linux-arm64-musl` | 1.33.0 | MPL-2.0 | не указан в поставке пакета |
-| `lightningcss-linux-x64-gnu` | 1.33.0 | MPL-2.0 | не указан в поставке пакета |
-| `lightningcss-linux-x64-musl` | 1.33.0 | MPL-2.0 | не указан в поставке пакета |
-| `lightningcss-win32-arm64-msvc` | 1.33.0 | MPL-2.0 | не указан в поставке пакета |
-| `lightningcss-win32-x64-msvc` | 1.33.0 | MPL-2.0 | не указан в поставке пакета |
+| Компонент | Версия | Лицензия пакета | Выбрано | Правообладатель |
+|---|---|---|---|---|
+| `@napi-rs/canvas-android-arm64` | 1.1.0 | MIT |  | не указан в поставке пакета |
+| `@napi-rs/canvas-darwin-arm64` | 1.1.0 | MIT |  | не указан в поставке пакета |
+| `@napi-rs/canvas-darwin-x64` | 1.1.0 | MIT |  | не указан в поставке пакета |
+| `@napi-rs/canvas-linux-arm-gnueabihf` | 1.1.0 | MIT |  | не указан в поставке пакета |
+| `@napi-rs/canvas-linux-arm64-gnu` | 1.1.0 | MIT |  | не указан в поставке пакета |
+| `@napi-rs/canvas-linux-arm64-musl` | 1.1.0 | MIT |  | не указан в поставке пакета |
+| `@napi-rs/canvas-linux-riscv64-gnu` | 1.1.0 | MIT |  | не указан в поставке пакета |
+| `@napi-rs/canvas-linux-x64-gnu` | 1.1.0 | MIT |  | не указан в поставке пакета |
+| `@napi-rs/canvas-linux-x64-musl` | 1.1.0 | MIT |  | не указан в поставке пакета |
+| `@napi-rs/canvas-win32-arm64-msvc` | 1.1.0 | MIT |  | не указан в поставке пакета |
+| `@napi-rs/canvas-win32-x64-msvc` | 1.1.0 | MIT |  | не указан в поставке пакета |
+| `@rolldown/binding-android-arm-eabi` | 1.2.19 | MIT |  | не указан в поставке пакета |
+| `@rolldown/binding-android-arm64` | 1.2.19 | MIT |  | не указан в поставке пакета |
+| `@rolldown/binding-darwin-arm64` | 1.2.19 | MIT |  | не указан в поставке пакета |
+| `@rolldown/binding-darwin-x64` | 1.2.19 | MIT |  | не указан в поставке пакета |
+| `@rolldown/binding-freebsd-x64` | 1.2.19 | MIT |  | не указан в поставке пакета |
+| `@rolldown/binding-linux-arm-gnueabihf` | 1.2.19 | MIT |  | не указан в поставке пакета |
+| `@rolldown/binding-linux-arm64-gnu` | 1.2.19 | MIT |  | не указан в поставке пакета |
+| `@rolldown/binding-linux-arm64-musl` | 1.2.19 | MIT |  | не указан в поставке пакета |
+| `@rolldown/binding-linux-ppc64-gnu` | 1.2.19 | MIT |  | не указан в поставке пакета |
+| `@rolldown/binding-linux-s390x-gnu` | 1.2.19 | MIT |  | не указан в поставке пакета |
+| `@rolldown/binding-linux-x64-gnu` | 1.2.19 | MIT |  | не указан в поставке пакета |
+| `@rolldown/binding-linux-x64-musl` | 1.2.19 | MIT |  | не указан в поставке пакета |
+| `@rolldown/binding-openharmony-arm64` | 1.2.19 | MIT |  | не указан в поставке пакета |
+| `@rolldown/binding-wasm32-wasi` | 1.2.19 | MIT |  | не указан в поставке пакета |
+| `@rolldown/binding-win32-arm64-msvc` | 1.2.19 | MIT |  | не указан в поставке пакета |
+| `@rolldown/binding-win32-x64-msvc` | 1.2.19 | MIT |  | не указан в поставке пакета |
+| `fsevents` | 2.3.3 | MIT |  | Copyright (C) 2010-2020 by Philipp Dunkel, Ben Noordhuis, Elan Shankar, Paul Miller |
+| `lightningcss-android-arm64` | 1.33.0 | MPL-2.0 |  | не указан в поставке пакета |
+| `lightningcss-darwin-arm64` | 1.33.0 | MPL-2.0 |  | не указан в поставке пакета |
+| `lightningcss-darwin-x64` | 1.33.0 | MPL-2.0 |  | не указан в поставке пакета |
+| `lightningcss-freebsd-x64` | 1.33.0 | MPL-2.0 |  | не указан в поставке пакета |
+| `lightningcss-linux-arm-gnueabihf` | 1.33.0 | MPL-2.0 |  | не указан в поставке пакета |
+| `lightningcss-linux-arm64-gnu` | 1.33.0 | MPL-2.0 |  | не указан в поставке пакета |
+| `lightningcss-linux-arm64-musl` | 1.33.0 | MPL-2.0 |  | не указан в поставке пакета |
+| `lightningcss-linux-x64-gnu` | 1.33.0 | MPL-2.0 |  | не указан в поставке пакета |
+| `lightningcss-linux-x64-musl` | 1.33.0 | MPL-2.0 |  | не указан в поставке пакета |
+| `lightningcss-win32-arm64-msvc` | 1.33.0 | MPL-2.0 |  | не указан в поставке пакета |
+| `lightningcss-win32-x64-msvc` | 1.33.0 | MPL-2.0 |  | не указан в поставке пакета |
 
 ## 5. Компоненты серверной части
 
-| Компонент | Версия | Лицензия | Правообладатель |
-|---|---|---|---|
-| `filippo.io/age` | v1.3.2 | BSD-3-Clause | Copyright 2019 The age Authors; Copyright 2019 Google LLC; Copyright 2022 Filippo Valsorda |
-| `filippo.io/hpke` | v0.4.0 | BSD-3-Clause | Copyright 2009 The Go Authors |
-| `github.com/caarlos0/env/v11` | v11.4.2 | MIT | Copyright (c) 2015-2026 Carlos Alexandro Becker |
-| `github.com/gabriel-vasile/mimetype` | v1.4.16 | MIT | Copyright (c) 2018 Gabriel Vasile |
-| `github.com/go-openapi/jsonpointer` | v0.19.6 | Apache-2.0 | не указан в поставке пакета |
-| `github.com/go-openapi/jsonreference` | v0.20.2 | Apache-2.0 | не указан в поставке пакета |
-| `github.com/go-openapi/spec` | v0.20.9 | Apache-2.0 | Copyright 2015 go-swagger maintainers |
-| `github.com/go-openapi/swag` | v0.22.3 | Apache-2.0 | не указан в поставке пакета |
-| `github.com/go-pdf/fpdf` | v0.9.0 | MIT | Copyright (c) 2021 The Go-PDF authors; Copyright (c) 2020 David Barnes; Copyright (c) 2017 Kurt Jung and contributors acknowledged in the documentation |
-| `github.com/go-playground/locales` | v0.14.2 | MIT | Copyright (c) 2016 Go Playground |
-| `github.com/go-playground/universal-translator` | v0.18.2 | MIT | Copyright (c) 2016 Go Playground |
-| `github.com/go-playground/validator/v10` | v10.30.6 | MIT | Copyright (c) 2015 Dean Karn |
-| `github.com/golang-jwt/jwt/v5` | v5.3.1 | MIT | Copyright (c) 2012 Dave Grijalva; Copyright (c) 2021 golang-jwt maintainers |
-| `github.com/google/uuid` | v1.6.0 | BSD-3-Clause | Copyright (c) 2009,2014 Google Inc. All rights reserved |
-| `github.com/jackc/pgpassfile` | v1.0.0 | MIT | Copyright (c) 2019 Jack Christensen |
-| `github.com/jackc/pgservicefile` | v0.0.0-20240606120523-5a60cdf6a761 | MIT | Copyright (c) 2020 Jack Christensen |
-| `github.com/jackc/pgx/v5` | v5.12.0 | MIT | Copyright (c) 2013-2021 Jack Christensen |
-| `github.com/jackc/puddle/v2` | v2.2.3 | MIT | Copyright (c) 2018 Jack Christensen |
-| `github.com/jinzhu/inflection` | v1.0.0 | MIT | Copyright (c) 2015 - Jinzhu |
-| `github.com/jinzhu/now` | v1.1.5 | MIT | Copyright (c) 2013-NOW  Jinzhu <wosmvp@gmail.com> |
-| `github.com/josharian/intern` | v1.0.0 | MIT | Copyright (c) 2019 Josh Bleecher Snyder |
-| `github.com/KyleBanks/depth` | v1.2.1 | MIT | Copyright (c) 2017 Kyle Banks |
-| `github.com/labstack/echo/v5` | v5.4.5 | MIT | Copyright (c) 2022 LabStack |
-| `github.com/leodido/go-urn` | v1.5.0 | MIT | Copyright (c) 2018 Leonardo Di Donato |
-| `github.com/mailru/easyjson` | v0.7.7 | MIT | Copyright (c) 2016 Mail.Ru Group |
-| `github.com/pkg/errors` | v0.9.1 | BSD-2-Clause | Copyright (c) 2015, Dave Cheney <dave@cheney.net> |
-| `github.com/richardlehane/mscfb` | v1.0.9 | Apache-2.0 | не указан в поставке пакета |
-| `github.com/richardlehane/msoleps` | v1.0.6 | Apache-2.0 | не указан в поставке пакета |
-| `github.com/SherClockHolmes/webpush-go` | v1.4.0 | MIT | Copyright (c) 2016 Ethan Holmes |
-| `github.com/sv-tools/openapi` | v0.2.1 | MIT | Copyright (c) 2021 Tools |
-| `github.com/swaggo/echo-swagger/v2` | v2.0.1 | MIT | Copyright (c) 2018 Swaggo |
-| `github.com/swaggo/files/v2` | v2.0.0 | MIT | Copyright (c) 2019 Swaggo |
-| `github.com/swaggo/swag` | v1.16.6 | MIT | Copyright (c) 2017 Eason Lin |
-| `github.com/swaggo/swag/v2` | v2.0.0-rc4 | MIT | Copyright (c) 2017 Eason Lin |
-| `github.com/tiendc/go-deepcopy` | v1.7.2 | MIT | Copyright (c) 2023 tiendc |
-| `github.com/wneessen/go-mail` | v0.8.1 | MIT | Copyright (c) 2022-2025 The go-mail Authors |
-| `github.com/xuri/efp` | v0.0.3-0.20260924042702-217b81952dec | BSD-3-Clause | Copyright (c) 2017 - 2026 Ri Xu All rights reserved |
-| `github.com/xuri/excelize/v2` | v2.11.1 | BSD-3-Clause | Copyright (c) 2016-2026 The excelize Authors; Copyright (c) 2011-2017 Geoffrey J. Teale |
-| `github.com/xuri/nfp` | v0.0.2-0.20250530014748-2ddeb826f9a9 | BSD-3-Clause | Copyright (c) 2022-2025 Ri Xu All rights reserved |
-| `golang.org/x/crypto` | v0.58.0 | BSD-3-Clause | Copyright 2009 The Go Authors |
-| `golang.org/x/image` | v0.47.0 | BSD-3-Clause | Copyright 2009 The Go Authors |
-| `golang.org/x/mod` | v0.41.0 | BSD-3-Clause | Copyright 2009 The Go Authors |
-| `golang.org/x/net` | v0.62.0 | BSD-3-Clause | Copyright 2009 The Go Authors |
-| `golang.org/x/sync` | v0.24.0 | BSD-3-Clause | Copyright 2009 The Go Authors |
-| `golang.org/x/sys` | v0.49.0 | BSD-3-Clause | Copyright 2009 The Go Authors |
-| `golang.org/x/text` | v0.43.0 | BSD-3-Clause | Copyright 2009 The Go Authors |
-| `golang.org/x/time` | v0.15.0 | BSD-3-Clause | Copyright 2009 The Go Authors |
-| `golang.org/x/tools` | v0.51.0 | BSD-3-Clause | Copyright 2009 The Go Authors |
-| `gopkg.in/natefinch/lumberjack.v2` | v2.2.1 | MIT | Copyright (c) 2014 Nate Finch |
-| `gopkg.in/yaml.v2` | v2.4.0 | Apache-2.0 | Copyright {yyyy} {name of copyright owner}; Copyright (c) 2006 Kirill Simonov |
-| `gopkg.in/yaml.v3` | v3.0.1 | Apache-2.0 | Copyright (c) 2006-2010 Kirill Simonov; Copyright (c) 2006-2011 Kirill Simonov; Copyright (c) 2011-2019 Canonical Ltd |
-| `gorm.io/driver/postgres` | v1.6.3 | MIT | Copyright (c) 2013-NOW  Jinzhu <wosmvp@gmail.com> |
-| `gorm.io/gorm` | v1.31.2 | MIT | Copyright (c) 2013-present  Jinzhu <wosmvp@gmail.com> |
-| `sigs.k8s.io/yaml` | v1.3.0 | BSD-3-Clause | Copyright (c) 2014 Sam Ghods; Copyright (c) 2012 The Go Authors. All rights reserved |
+| Компонент | Версия | Лицензия пакета | Выбрано | Правообладатель |
+|---|---|---|---|---|
+| `filippo.io/age` | v1.3.2 | BSD-3-Clause |  | Copyright 2019 The age Authors; Copyright 2019 Google LLC; Copyright 2022 Filippo Valsorda |
+| `filippo.io/hpke` | v0.4.0 | BSD-3-Clause |  | Copyright 2009 The Go Authors |
+| `github.com/caarlos0/env/v11` | v11.4.2 | MIT |  | Copyright (c) 2015-2026 Carlos Alexandro Becker |
+| `github.com/gabriel-vasile/mimetype` | v1.4.16 | MIT |  | Copyright (c) 2018 Gabriel Vasile |
+| `github.com/go-openapi/jsonpointer` | v0.19.6 | Apache-2.0 |  | не указан в поставке пакета |
+| `github.com/go-openapi/jsonreference` | v0.20.2 | Apache-2.0 |  | не указан в поставке пакета |
+| `github.com/go-openapi/spec` | v0.20.9 | Apache-2.0 |  | Copyright 2015 go-swagger maintainers |
+| `github.com/go-openapi/swag` | v0.22.3 | Apache-2.0 |  | не указан в поставке пакета |
+| `github.com/go-pdf/fpdf` | v0.9.0 | MIT |  | Copyright (c) 2021 The Go-PDF authors; Copyright (c) 2020 David Barnes; Copyright (c) 2017 Kurt Jung and contributors acknowledged in the documentation |
+| `github.com/go-playground/locales` | v0.14.2 | MIT |  | Copyright (c) 2016 Go Playground |
+| `github.com/go-playground/universal-translator` | v0.18.2 | MIT |  | Copyright (c) 2016 Go Playground |
+| `github.com/go-playground/validator/v10` | v10.30.6 | MIT |  | Copyright (c) 2015 Dean Karn |
+| `github.com/golang-jwt/jwt/v5` | v5.3.1 | MIT |  | Copyright (c) 2012 Dave Grijalva; Copyright (c) 2021 golang-jwt maintainers |
+| `github.com/google/uuid` | v1.6.0 | BSD-3-Clause |  | Copyright (c) 2009,2014 Google Inc. All rights reserved |
+| `github.com/jackc/pgpassfile` | v1.0.0 | MIT |  | Copyright (c) 2019 Jack Christensen |
+| `github.com/jackc/pgservicefile` | v0.0.0-20240606120523-5a60cdf6a761 | MIT |  | Copyright (c) 2020 Jack Christensen |
+| `github.com/jackc/pgx/v5` | v5.12.0 | MIT |  | Copyright (c) 2013-2021 Jack Christensen |
+| `github.com/jackc/puddle/v2` | v2.2.3 | MIT |  | Copyright (c) 2018 Jack Christensen |
+| `github.com/jinzhu/inflection` | v1.0.0 | MIT |  | Copyright (c) 2015 - Jinzhu |
+| `github.com/jinzhu/now` | v1.1.5 | MIT |  | Copyright (c) 2013-NOW  Jinzhu <wosmvp@gmail.com> |
+| `github.com/josharian/intern` | v1.0.0 | MIT |  | Copyright (c) 2019 Josh Bleecher Snyder |
+| `github.com/KyleBanks/depth` | v1.2.1 | MIT |  | Copyright (c) 2017 Kyle Banks |
+| `github.com/labstack/echo/v5` | v5.4.5 | MIT |  | Copyright (c) 2022 LabStack |
+| `github.com/leodido/go-urn` | v1.5.0 | MIT |  | Copyright (c) 2018 Leonardo Di Donato |
+| `github.com/mailru/easyjson` | v0.7.7 | MIT |  | Copyright (c) 2016 Mail.Ru Group |
+| `github.com/pkg/errors` | v0.9.1 | BSD-2-Clause |  | Copyright (c) 2015, Dave Cheney <dave@cheney.net> |
+| `github.com/richardlehane/mscfb` | v1.0.9 | Apache-2.0 |  | не указан в поставке пакета |
+| `github.com/richardlehane/msoleps` | v1.0.6 | Apache-2.0 |  | не указан в поставке пакета |
+| `github.com/SherClockHolmes/webpush-go` | v1.4.0 | MIT |  | Copyright (c) 2016 Ethan Holmes |
+| `github.com/sv-tools/openapi` | v0.2.1 | MIT |  | Copyright (c) 2021 Tools |
+| `github.com/swaggo/echo-swagger/v2` | v2.0.1 | MIT |  | Copyright (c) 2018 Swaggo |
+| `github.com/swaggo/files/v2` | v2.0.0 | MIT |  | Copyright (c) 2019 Swaggo |
+| `github.com/swaggo/swag` | v1.16.6 | MIT |  | Copyright (c) 2017 Eason Lin |
+| `github.com/swaggo/swag/v2` | v2.0.0-rc4 | MIT |  | Copyright (c) 2017 Eason Lin |
+| `github.com/tiendc/go-deepcopy` | v1.7.2 | MIT |  | Copyright (c) 2023 tiendc |
+| `github.com/wneessen/go-mail` | v0.8.1 | MIT |  | Copyright (c) 2022-2025 The go-mail Authors |
+| `github.com/xuri/efp` | v0.0.3-0.20260924042702-217b81952dec | BSD-3-Clause |  | Copyright (c) 2017 - 2026 Ri Xu All rights reserved |
+| `github.com/xuri/excelize/v2` | v2.11.1 | BSD-3-Clause |  | Copyright (c) 2016-2026 The excelize Authors; Copyright (c) 2011-2017 Geoffrey J. Teale |
+| `github.com/xuri/nfp` | v0.0.2-0.20250530014748-2ddeb826f9a9 | BSD-3-Clause |  | Copyright (c) 2022-2025 Ri Xu All rights reserved |
+| `golang.org/x/crypto` | v0.60.0 | BSD-3-Clause |  | Copyright 2009 The Go Authors |
+| `golang.org/x/image` | v0.47.0 | BSD-3-Clause |  | Copyright 2009 The Go Authors |
+| `golang.org/x/mod` | v0.42.0 | BSD-3-Clause |  | Copyright 2009 The Go Authors |
+| `golang.org/x/net` | v0.64.0 | BSD-3-Clause |  | Copyright 2009 The Go Authors |
+| `golang.org/x/sync` | v0.25.0 | BSD-3-Clause |  | Copyright 2009 The Go Authors |
+| `golang.org/x/sys` | v0.50.0 | BSD-3-Clause |  | Copyright 2009 The Go Authors |
+| `golang.org/x/text` | v0.44.0 | BSD-3-Clause |  | Copyright 2009 The Go Authors |
+| `golang.org/x/time` | v0.15.0 | BSD-3-Clause |  | Copyright 2009 The Go Authors |
+| `golang.org/x/tools` | v0.52.0 | BSD-3-Clause |  | Copyright 2009 The Go Authors |
+| `gopkg.in/natefinch/lumberjack.v2` | v2.2.1 | MIT |  | Copyright (c) 2014 Nate Finch |
+| `gopkg.in/yaml.v2` | v2.4.0 | Apache-2.0 |  | Copyright {yyyy} {name of copyright owner}; Copyright (c) 2006 Kirill Simonov |
+| `gopkg.in/yaml.v3` | v3.0.1 | Apache-2.0 |  | Copyright (c) 2006-2010 Kirill Simonov; Copyright (c) 2006-2011 Kirill Simonov; Copyright (c) 2011-2019 Canonical Ltd |
+| `gorm.io/driver/postgres` | v1.6.3 | MIT |  | Copyright (c) 2013-NOW  Jinzhu <wosmvp@gmail.com> |
+| `gorm.io/gorm` | v1.31.2 | MIT |  | Copyright (c) 2013-present  Jinzhu <wosmvp@gmail.com> |
+| `sigs.k8s.io/yaml` | v1.3.0 | BSD-3-Clause |  | Copyright (c) 2014 Sam Ghods; Copyright (c) 2012 The Go Authors. All rights reserved |
 
-## 6. Шрифты и графика
+## Карта зависимостей
 
-Шрифт `DejaVuSans.ttf` применяется при формировании файлов PDF на сервере. Его условия (Bitstream Vera Fonts Copyright и Arev Fonts Copyright) требуют, чтобы лицензия сопровождала файл шрифта, и лежат рядом с ним: `internal/export/fonts/LICENSE`.
+Указан один путь к каждой установке. Назначение косвенной зависимости дано по потребителю. Наличие пакета в графе не доказывает его передачу. Комплект сверяется отдельно.
 
-Шрифты Montserrat и PT Sans (лицензия SIL Open Font License) в поставку не входят: интерфейс подключает их с внешней площадки, файлы шрифтов система не распространяет. Условие о сопровождении файла лицензией здесь не возникает.
+| Идентификатор | Версия | Группа | Назначение | Путь | Лицензия | Выбор | Автор или правообладатель |
+|---|---|---|---|---|---|---|---|
+| node_modules/@babel/helper-string-parser | 7.29.13 | интерфейс, косвенная | Интерфейс | vue → @vue/compiler-sfc → @babel/parser → @babel/types → @babel/helper-string-parser | MIT |  | Copyright (c) 2014-present Sebastian McKenzie and other contributors |
+| node_modules/@babel/helper-validator-identifier | 7.29.7 | интерфейс, косвенная | Интерфейс | vue → @vue/compiler-sfc → @babel/parser → @babel/types → @babel/helper-validator-identifier | MIT |  | Copyright (c) 2014-present Sebastian McKenzie and other contributors |
+| node_modules/@babel/parser | 7.29.13 | интерфейс, косвенная | Интерфейс | vue → @vue/compiler-sfc → @babel/parser | MIT |  | Copyright (C) 2012-2014 by various contributors (see AUTHORS) |
+| node_modules/@babel/types | 7.29.11 | интерфейс, косвенная | Интерфейс | vue → @vue/compiler-sfc → @babel/parser → @babel/types | MIT |  | Copyright (c) 2014-present Sebastian McKenzie and other contributors |
+| node_modules/@emnapi/core | 2.0.0-beta.2 | интерфейс, косвенная | Навигация | vue-router → unplugin → rolldown → @rolldown/binding-wasm32-wasi → @emnapi/core | MIT |  | Copyright (c) 2021-present Toyobayashi |
+| node_modules/@emnapi/runtime | 2.0.0-beta.2 | интерфейс, косвенная | Навигация | vue-router → unplugin → rolldown → @rolldown/binding-wasm32-wasi → @emnapi/runtime | MIT |  | Copyright (c) 2021-present Toyobayashi |
+| node_modules/@emnapi/wasi-threads | 2.2.0 | интерфейс, косвенная | Навигация | vue-router → unplugin → rolldown → @rolldown/binding-wasm32-wasi → @emnapi/core → @emnapi/wasi-threads | MIT |  | Copyright (c) 2021-present Toyobayashi |
+| node_modules/@fast-csv/format | 4.3.5 | интерфейс, косвенная | Таблицы Excel | exceljs → fast-csv → @fast-csv/format | MIT |  | Copyright (c) 2011-2019 C2FO |
+| node_modules/@fast-csv/format/node_modules/@types/node | 14.18.63 | интерфейс, косвенная | Таблицы Excel | exceljs → fast-csv → @fast-csv/format → @types/node | MIT |  | Copyright (c) Microsoft Corporation |
+| node_modules/@fast-csv/parse | 4.3.6 | интерфейс, косвенная | Таблицы Excel | exceljs → fast-csv → @fast-csv/parse | MIT |  | Copyright (c) 2011-2019 C2FO |
+| node_modules/@fast-csv/parse/node_modules/@types/node | 14.18.63 | интерфейс, косвенная | Таблицы Excel | exceljs → fast-csv → @fast-csv/parse → @types/node | MIT |  | Copyright (c) Microsoft Corporation |
+| node_modules/@floating-ui/core | 1.8.0 | интерфейс, косвенная | Текстовый редактор | @tiptap/vue-3 → @floating-ui/dom → @floating-ui/core | MIT |  | Copyright (c) 2021-present Floating UI contributors |
+| node_modules/@floating-ui/dom | 1.8.0 | интерфейс, косвенная | Текстовый редактор | @tiptap/vue-3 → @floating-ui/dom | MIT |  | Copyright (c) 2021-present Floating UI contributors |
+| node_modules/@floating-ui/utils | 0.2.12 | интерфейс, косвенная | Текстовый редактор | @tiptap/vue-3 → @floating-ui/dom → @floating-ui/utils | MIT |  | Copyright (c) 2021-present Floating UI contributors |
+| node_modules/@jridgewell/gen-mapping | 0.3.13 | интерфейс, косвенная | Навигация | vue-router → unplugin → @jridgewell/remapping → @jridgewell/gen-mapping | MIT |  | Copyright 2024 Justin Ridgewell <justin@ridgewell.name> |
+| node_modules/@jridgewell/remapping | 2.3.5 | интерфейс, косвенная | Навигация | vue-router → unplugin → @jridgewell/remapping | MIT |  | Copyright 2024 Justin Ridgewell <justin@ridgewell.name> |
+| node_modules/@jridgewell/resolve-uri | 3.1.2 | интерфейс, косвенная | Навигация | vue-router → unplugin → @jridgewell/remapping → @jridgewell/trace-mapping → @jridgewell/resolve-uri | MIT |  | Copyright 2019 Justin Ridgewell <jridgewell@google.com> |
+| node_modules/@jridgewell/sourcemap-codec | 1.6.0 | интерфейс, косвенная | Навигация | vue-router → magic-string → @jridgewell/sourcemap-codec | MIT |  | Copyright 2024 Justin Ridgewell <justin@ridgewell.name> |
+| node_modules/@jridgewell/trace-mapping | 0.3.31 | интерфейс, косвенная | Навигация | vue-router → unplugin → @jridgewell/remapping → @jridgewell/trace-mapping | MIT |  | Copyright 2024 Justin Ridgewell <justin@ridgewell.name> |
+| node_modules/@kurkle/color | 0.3.4 | интерфейс, косвенная | Диаграммы | chart.js → @kurkle/color | MIT |  | Copyright (c) 2018-2024 Jukka Kurkela |
+| node_modules/@napi-rs/canvas | 1.1.0 | интерфейс, косвенная | Чтение PDF | pdfjs-dist → @napi-rs/canvas | MIT |  | Copyright (c) 2020 lynweklm@gmail.com; Copyright 2015 The Chromium Authors |
+| node_modules/@napi-rs/canvas-android-arm64 | 1.1.0 | интерфейс, платформа android arm64, косвенная | Чтение PDF | pdfjs-dist → @napi-rs/canvas → @napi-rs/canvas-android-arm64 | MIT |  | не указан в поставке пакета |
+| node_modules/@napi-rs/canvas-darwin-arm64 | 1.1.0 | интерфейс, платформа darwin arm64, косвенная | Чтение PDF | pdfjs-dist → @napi-rs/canvas → @napi-rs/canvas-darwin-arm64 | MIT |  | не указан в поставке пакета |
+| node_modules/@napi-rs/canvas-darwin-x64 | 1.1.0 | интерфейс, платформа darwin x64, косвенная | Чтение PDF | pdfjs-dist → @napi-rs/canvas → @napi-rs/canvas-darwin-x64 | MIT |  | не указан в поставке пакета |
+| node_modules/@napi-rs/canvas-linux-arm-gnueabihf | 1.1.0 | интерфейс, платформа linux arm, косвенная | Чтение PDF | pdfjs-dist → @napi-rs/canvas → @napi-rs/canvas-linux-arm-gnueabihf | MIT |  | не указан в поставке пакета |
+| node_modules/@napi-rs/canvas-linux-arm64-gnu | 1.1.0 | интерфейс, платформа linux arm64 glibc, косвенная | Чтение PDF | pdfjs-dist → @napi-rs/canvas → @napi-rs/canvas-linux-arm64-gnu | MIT |  | не указан в поставке пакета |
+| node_modules/@napi-rs/canvas-linux-arm64-musl | 1.1.0 | интерфейс, платформа linux arm64 musl, косвенная | Чтение PDF | pdfjs-dist → @napi-rs/canvas → @napi-rs/canvas-linux-arm64-musl | MIT |  | не указан в поставке пакета |
+| node_modules/@napi-rs/canvas-linux-riscv64-gnu | 1.1.0 | интерфейс, платформа linux riscv64 glibc, косвенная | Чтение PDF | pdfjs-dist → @napi-rs/canvas → @napi-rs/canvas-linux-riscv64-gnu | MIT |  | не указан в поставке пакета |
+| node_modules/@napi-rs/canvas-linux-x64-gnu | 1.1.0 | интерфейс, платформа linux x64 glibc, косвенная | Чтение PDF | pdfjs-dist → @napi-rs/canvas → @napi-rs/canvas-linux-x64-gnu | MIT |  | не указан в поставке пакета |
+| node_modules/@napi-rs/canvas-linux-x64-musl | 1.1.0 | интерфейс, платформа linux x64 musl, косвенная | Чтение PDF | pdfjs-dist → @napi-rs/canvas → @napi-rs/canvas-linux-x64-musl | MIT |  | не указан в поставке пакета |
+| node_modules/@napi-rs/canvas-win32-arm64-msvc | 1.1.0 | интерфейс, платформа win32 arm64, косвенная | Чтение PDF | pdfjs-dist → @napi-rs/canvas → @napi-rs/canvas-win32-arm64-msvc | MIT |  | не указан в поставке пакета |
+| node_modules/@napi-rs/canvas-win32-x64-msvc | 1.1.0 | интерфейс, платформа win32 x64, косвенная | Чтение PDF | pdfjs-dist → @napi-rs/canvas → @napi-rs/canvas-win32-x64-msvc | MIT |  | не указан в поставке пакета |
+| node_modules/@napi-rs/wasm-runtime | 1.2.6 | интерфейс, косвенная | Навигация | vue-router → unplugin → rolldown → @rolldown/binding-wasm32-wasi → @napi-rs/wasm-runtime | MIT |  | Copyright (c) 2020-present LongYinan; Copyright (c) 2018 GitHub |
+| node_modules/@noble/ciphers | 1.3.0 | интерфейс, косвенная | Экспорт PDF | pdfmake → pdfkit → @noble/ciphers | MIT |  | Copyright (c) 2022 Paul Miller (https://paulmillr.com); Copyright (c) 2016 Thomas Pornin <pornin@bolet.org> |
+| node_modules/@noble/hashes | 1.8.0 | интерфейс, косвенная | Экспорт PDF | pdfmake → pdfkit → @noble/hashes | MIT |  | Copyright (c) 2022 Paul Miller (https://paulmillr.com) |
+| node_modules/@oxc-project/types | 0.156.0 | интерфейс, косвенная | Навигация | vue-router → unplugin → rolldown → @oxc-project/types | MIT |  | Copyright (c) 2024-present VoidZero Inc. & Contributors; Copyright (c) 2023 Boshen |
+| node_modules/@rolldown/binding-android-arm-eabi | 1.2.19 | интерфейс, платформа android arm, косвенная | Навигация | vue-router → unplugin → rolldown → @rolldown/binding-android-arm-eabi | MIT |  | не указан в поставке пакета |
+| node_modules/@rolldown/binding-android-arm64 | 1.2.19 | интерфейс, платформа android arm64, косвенная | Навигация | vue-router → unplugin → rolldown → @rolldown/binding-android-arm64 | MIT |  | не указан в поставке пакета |
+| node_modules/@rolldown/binding-darwin-arm64 | 1.2.19 | интерфейс, платформа darwin arm64, косвенная | Навигация | vue-router → unplugin → rolldown → @rolldown/binding-darwin-arm64 | MIT |  | не указан в поставке пакета |
+| node_modules/@rolldown/binding-darwin-x64 | 1.2.19 | интерфейс, платформа darwin x64, косвенная | Навигация | vue-router → unplugin → rolldown → @rolldown/binding-darwin-x64 | MIT |  | не указан в поставке пакета |
+| node_modules/@rolldown/binding-freebsd-x64 | 1.2.19 | интерфейс, платформа freebsd x64, косвенная | Навигация | vue-router → unplugin → rolldown → @rolldown/binding-freebsd-x64 | MIT |  | не указан в поставке пакета |
+| node_modules/@rolldown/binding-linux-arm-gnueabihf | 1.2.19 | интерфейс, платформа linux arm, косвенная | Навигация | vue-router → unplugin → rolldown → @rolldown/binding-linux-arm-gnueabihf | MIT |  | не указан в поставке пакета |
+| node_modules/@rolldown/binding-linux-arm64-gnu | 1.2.19 | интерфейс, платформа linux arm64 glibc, косвенная | Навигация | vue-router → unplugin → rolldown → @rolldown/binding-linux-arm64-gnu | MIT |  | не указан в поставке пакета |
+| node_modules/@rolldown/binding-linux-arm64-musl | 1.2.19 | интерфейс, платформа linux arm64 musl, косвенная | Навигация | vue-router → unplugin → rolldown → @rolldown/binding-linux-arm64-musl | MIT |  | не указан в поставке пакета |
+| node_modules/@rolldown/binding-linux-ppc64-gnu | 1.2.19 | интерфейс, платформа linux ppc64 glibc, косвенная | Навигация | vue-router → unplugin → rolldown → @rolldown/binding-linux-ppc64-gnu | MIT |  | не указан в поставке пакета |
+| node_modules/@rolldown/binding-linux-s390x-gnu | 1.2.19 | интерфейс, платформа linux s390x glibc, косвенная | Навигация | vue-router → unplugin → rolldown → @rolldown/binding-linux-s390x-gnu | MIT |  | не указан в поставке пакета |
+| node_modules/@rolldown/binding-linux-x64-gnu | 1.2.19 | интерфейс, платформа linux x64 glibc, косвенная | Навигация | vue-router → unplugin → rolldown → @rolldown/binding-linux-x64-gnu | MIT |  | не указан в поставке пакета |
+| node_modules/@rolldown/binding-linux-x64-musl | 1.2.19 | интерфейс, платформа linux x64 musl, косвенная | Навигация | vue-router → unplugin → rolldown → @rolldown/binding-linux-x64-musl | MIT |  | не указан в поставке пакета |
+| node_modules/@rolldown/binding-openharmony-arm64 | 1.2.19 | интерфейс, платформа openharmony arm64, косвенная | Навигация | vue-router → unplugin → rolldown → @rolldown/binding-openharmony-arm64 | MIT |  | не указан в поставке пакета |
+| node_modules/@rolldown/binding-wasm32-wasi | 1.2.19 | интерфейс, платформа wasm32, косвенная | Навигация | vue-router → unplugin → rolldown → @rolldown/binding-wasm32-wasi | MIT |  | не указан в поставке пакета |
+| node_modules/@rolldown/binding-win32-arm64-msvc | 1.2.19 | интерфейс, платформа win32 arm64, косвенная | Навигация | vue-router → unplugin → rolldown → @rolldown/binding-win32-arm64-msvc | MIT |  | не указан в поставке пакета |
+| node_modules/@rolldown/binding-win32-x64-msvc | 1.2.19 | интерфейс, платформа win32 x64, косвенная | Навигация | vue-router → unplugin → rolldown → @rolldown/binding-win32-x64-msvc | MIT |  | не указан в поставке пакета |
+| node_modules/@rolldown/pluginutils | 1.0.1 | интерфейс, косвенная | Навигация | vue-router → unplugin → rolldown → @rolldown/pluginutils | MIT |  | Copyright (c) 2026-present, rolldown/plugins repository contributors |
+| node_modules/@swc/helpers | 0.5.23 | интерфейс, косвенная | Экспорт PDF | pdfmake → pdfkit → fontkit → @swc/helpers | Apache-2.0 |  | Copyright 2024 SWC contributors |
+| node_modules/@tiptap/core | 3.33.0 | интерфейс, косвенная | Текстовый редактор | @tiptap/extension-heading → @tiptap/core | MIT |  | Copyright (c) 2025, Tiptap GmbH |
+| node_modules/@tiptap/extension-blockquote | 3.33.0 | интерфейс, косвенная | Текстовый редактор | @tiptap/starter-kit → @tiptap/extension-blockquote | MIT |  | Copyright (c) 2025, Tiptap GmbH |
+| node_modules/@tiptap/extension-bold | 3.33.0 | интерфейс, косвенная | Текстовый редактор | @tiptap/starter-kit → @tiptap/extension-bold | MIT |  | Copyright (c) 2025, Tiptap GmbH |
+| node_modules/@tiptap/extension-bubble-menu | 3.33.0 | интерфейс, косвенная | Текстовый редактор | @tiptap/vue-3 → @tiptap/extension-bubble-menu | MIT |  | Copyright (c) 2025, Tiptap GmbH |
+| node_modules/@tiptap/extension-bullet-list | 3.33.0 | интерфейс, косвенная | Текстовый редактор | @tiptap/starter-kit → @tiptap/extension-bullet-list | MIT |  | Copyright (c) 2025, Tiptap GmbH |
+| node_modules/@tiptap/extension-code | 3.33.0 | интерфейс, косвенная | Текстовый редактор | @tiptap/starter-kit → @tiptap/extension-code | MIT |  | Copyright (c) 2025, Tiptap GmbH |
+| node_modules/@tiptap/extension-code-block | 3.33.0 | интерфейс, косвенная | Текстовый редактор | @tiptap/starter-kit → @tiptap/extension-code-block | MIT |  | Copyright (c) 2025, Tiptap GmbH |
+| node_modules/@tiptap/extension-document | 3.33.0 | интерфейс, косвенная | Текстовый редактор | @tiptap/starter-kit → @tiptap/extension-document | MIT |  | Copyright (c) 2025, Tiptap GmbH |
+| node_modules/@tiptap/extension-dropcursor | 3.33.0 | интерфейс, косвенная | Текстовый редактор | @tiptap/starter-kit → @tiptap/extension-dropcursor | MIT |  | Copyright (c) 2025, Tiptap GmbH |
+| node_modules/@tiptap/extension-floating-menu | 3.33.0 | интерфейс, косвенная | Текстовый редактор | @tiptap/vue-3 → @tiptap/extension-floating-menu | MIT |  | Copyright (c) 2025, Tiptap GmbH |
+| node_modules/@tiptap/extension-gapcursor | 3.33.0 | интерфейс, косвенная | Текстовый редактор | @tiptap/starter-kit → @tiptap/extension-gapcursor | MIT |  | Copyright (c) 2025, Tiptap GmbH |
+| node_modules/@tiptap/extension-hard-break | 3.33.0 | интерфейс, косвенная | Текстовый редактор | @tiptap/starter-kit → @tiptap/extension-hard-break | MIT |  | Copyright (c) 2025, Tiptap GmbH |
+| node_modules/@tiptap/extension-heading | 3.33.0 | интерфейс, прямая | Текстовый редактор | @tiptap/extension-heading | MIT |  | Copyright (c) 2025, Tiptap GmbH |
+| node_modules/@tiptap/extension-horizontal-rule | 3.33.0 | интерфейс, косвенная | Текстовый редактор | @tiptap/starter-kit → @tiptap/extension-horizontal-rule | MIT |  | Copyright (c) 2025, Tiptap GmbH |
+| node_modules/@tiptap/extension-image | 3.33.0 | интерфейс, прямая | Текстовый редактор | @tiptap/extension-image | MIT |  | Copyright (c) 2025, Tiptap GmbH |
+| node_modules/@tiptap/extension-italic | 3.33.0 | интерфейс, косвенная | Текстовый редактор | @tiptap/starter-kit → @tiptap/extension-italic | MIT |  | Copyright (c) 2025, Tiptap GmbH |
+| node_modules/@tiptap/extension-link | 3.33.0 | интерфейс, косвенная | Текстовый редактор | @tiptap/starter-kit → @tiptap/extension-link | MIT |  | Copyright (c) 2025, Tiptap GmbH |
+| node_modules/@tiptap/extension-list | 3.33.0 | интерфейс, косвенная | Текстовый редактор | @tiptap/starter-kit → @tiptap/extension-list | MIT |  | Copyright (c) 2025, Tiptap GmbH |
+| node_modules/@tiptap/extension-list-item | 3.33.0 | интерфейс, косвенная | Текстовый редактор | @tiptap/starter-kit → @tiptap/extension-list-item | MIT |  | Copyright (c) 2025, Tiptap GmbH |
+| node_modules/@tiptap/extension-list-keymap | 3.33.0 | интерфейс, косвенная | Текстовый редактор | @tiptap/starter-kit → @tiptap/extension-list-keymap | MIT |  | Copyright (c) 2025, Tiptap GmbH |
+| node_modules/@tiptap/extension-ordered-list | 3.33.0 | интерфейс, косвенная | Текстовый редактор | @tiptap/starter-kit → @tiptap/extension-ordered-list | MIT |  | Copyright (c) 2025, Tiptap GmbH |
+| node_modules/@tiptap/extension-paragraph | 3.33.0 | интерфейс, косвенная | Текстовый редактор | @tiptap/starter-kit → @tiptap/extension-paragraph | MIT |  | Copyright (c) 2025, Tiptap GmbH |
+| node_modules/@tiptap/extension-strike | 3.33.0 | интерфейс, косвенная | Текстовый редактор | @tiptap/starter-kit → @tiptap/extension-strike | MIT |  | Copyright (c) 2025, Tiptap GmbH |
+| node_modules/@tiptap/extension-text | 3.33.0 | интерфейс, косвенная | Текстовый редактор | @tiptap/starter-kit → @tiptap/extension-text | MIT |  | Copyright (c) 2025, Tiptap GmbH |
+| node_modules/@tiptap/extension-underline | 3.33.0 | интерфейс, косвенная | Текстовый редактор | @tiptap/starter-kit → @tiptap/extension-underline | MIT |  | Copyright (c) 2025, Tiptap GmbH |
+| node_modules/@tiptap/extensions | 3.33.0 | интерфейс, прямая | Текстовый редактор | @tiptap/extensions | MIT |  | Copyright (c) 2025, Tiptap GmbH |
+| node_modules/@tiptap/pm | 3.33.0 | интерфейс, прямая | Текстовый редактор | @tiptap/pm | MIT |  | Copyright (c) 2025, Tiptap GmbH |
+| node_modules/@tiptap/starter-kit | 3.33.0 | интерфейс, прямая | Текстовый редактор | @tiptap/starter-kit | MIT |  | Copyright (c) 2025, Tiptap GmbH |
+| node_modules/@tiptap/vue-3 | 3.33.0 | интерфейс, прямая | Текстовый редактор | @tiptap/vue-3 | MIT |  | Copyright (c) 2025, Tiptap GmbH |
+| node_modules/@tybys/wasm-util | 0.10.5 | интерфейс, косвенная | Навигация | vue-router → unplugin → rolldown → @rolldown/binding-wasm32-wasi → @napi-rs/wasm-runtime → @tybys/wasm-util | MIT |  | Copyright (c) 2022-present Toyobayashi |
+| node_modules/@types/estree | 1.0.8 | интерфейс, косвенная | Навигация | vue-router → ast-walker-scope → ast-kit → estree-walker → @types/estree | MIT |  | Copyright (c) Microsoft Corporation |
+| node_modules/@types/trusted-types | 2.0.7 | интерфейс, косвенная | Очистка HTML | dompurify → @types/trusted-types | MIT |  | Copyright (c) Microsoft Corporation |
+| node_modules/@vue-macros/common | 3.1.4 | интерфейс, косвенная | Навигация | vue-router → @vue-macros/common | MIT |  | Copyright (c) 2022-PRESENT Kevin Deng |
+| node_modules/@vue/compiler-core | 3.5.45 | интерфейс, косвенная | Интерфейс | vue → @vue/compiler-dom → @vue/compiler-core | MIT |  | Copyright (c) 2018-present, Yuxi (Evan) You |
+| node_modules/@vue/compiler-dom | 3.5.45 | интерфейс, косвенная | Интерфейс | vue → @vue/compiler-dom | MIT |  | Copyright (c) 2018-present, Yuxi (Evan) You |
+| node_modules/@vue/compiler-sfc | 3.5.45 | интерфейс, косвенная | Интерфейс | vue → @vue/compiler-sfc | MIT |  | Copyright (c) 2018-present, Yuxi (Evan) You |
+| node_modules/@vue/compiler-ssr | 3.5.45 | интерфейс, косвенная | Интерфейс | vue → @vue/compiler-sfc → @vue/compiler-ssr | MIT |  | Copyright (c) 2018-present, Yuxi (Evan) You |
+| node_modules/@vue/devtools-api | 8.2.1 | интерфейс, прямая | Инструменты Vue | @vue/devtools-api | MIT |  | Copyright (c) 2023 webfansplz |
+| node_modules/@vue/devtools-kit | 8.2.1 | интерфейс, косвенная | Инструменты Vue | @vue/devtools-api → @vue/devtools-kit | MIT |  | Copyright (c) 2023 webfansplz |
+| node_modules/@vue/devtools-shared | 8.2.1 | интерфейс, косвенная | Инструменты Vue | @vue/devtools-api → @vue/devtools-kit → @vue/devtools-shared | MIT |  | Copyright (c) 2023 webfansplz |
+| node_modules/@vue/reactivity | 3.5.45 | интерфейс, косвенная | Интерфейс | vue → @vue/runtime-dom → @vue/reactivity | MIT |  | Copyright (c) 2018-present, Yuxi (Evan) You |
+| node_modules/@vue/runtime-core | 3.5.45 | интерфейс, косвенная | Интерфейс | vue → @vue/runtime-dom → @vue/runtime-core | MIT |  | Copyright (c) 2018-present, Yuxi (Evan) You |
+| node_modules/@vue/runtime-dom | 3.5.45 | интерфейс, косвенная | Интерфейс | vue → @vue/runtime-dom | MIT |  | Copyright (c) 2018-present, Yuxi (Evan) You |
+| node_modules/@vue/server-renderer | 3.5.45 | интерфейс, косвенная | Интерфейс | vue → @vue/server-renderer | MIT |  | Copyright (c) 2018-present, Yuxi (Evan) You |
+| node_modules/@vue/shared | 3.5.45 | интерфейс, косвенная | Интерфейс | vue → @vue/shared | MIT |  | Copyright (c) 2018-present, Yuxi (Evan) You |
+| node_modules/abort-controller | 3.0.0 | интерфейс, косвенная | Таблицы Excel | exceljs → archiver → readable-stream → abort-controller | MIT |  | Copyright (c) 2017 Toru Nagashima |
+| node_modules/acorn | 8.16.0 | интерфейс, косвенная | Навигация | vue-router → mlly → acorn | MIT |  | Copyright (C) 2012-2022 by various contributors (see AUTHORS) |
+| node_modules/archiver | 8.0.0 | интерфейс, косвенная | Таблицы Excel | exceljs → archiver | MIT |  | Copyright (c) 2012-2014 Chris Talkington, contributors |
+| node_modules/archiver/node_modules/async | 3.2.6 | интерфейс, косвенная | Таблицы Excel | exceljs → archiver → async | MIT |  | Copyright (c) 2010-2018 Caolan McMahon |
+| node_modules/archiver/node_modules/readable-stream | 4.7.0 | интерфейс, косвенная | Таблицы Excel | exceljs → archiver → readable-stream | MIT |  | Copyright Node.js contributors. All rights reserved; Copyright Joyent, Inc. and other Node contributors. All rights reserved |
+| node_modules/ast-kit | 2.2.0 | интерфейс, косвенная | Навигация | vue-router → @vue-macros/common → ast-kit | MIT |  | Copyright © 2023-PRESENT Kevin Deng (https://github.com/sxzz) |
+| node_modules/ast-walker-scope | 0.10.0 | интерфейс, косвенная | Навигация | vue-router → ast-walker-scope | MIT |  | Copyright © 2022-PRESENT Kevin Deng (https://github.com/sxzz) |
+| node_modules/ast-walker-scope/node_modules/@babel/helper-string-parser | 8.0.6 | интерфейс, косвенная | Навигация | vue-router → ast-walker-scope → @babel/types → @babel/helper-string-parser | MIT |  | Copyright (c) 2014-present Sebastian McKenzie and other contributors |
+| node_modules/ast-walker-scope/node_modules/@babel/helper-validator-identifier | 8.0.6 | интерфейс, косвенная | Навигация | vue-router → ast-walker-scope → @babel/types → @babel/helper-validator-identifier | MIT |  | Copyright (c) 2014-present Sebastian McKenzie and other contributors |
+| node_modules/ast-walker-scope/node_modules/@babel/parser | 8.0.7 | интерфейс, косвенная | Навигация | vue-router → ast-walker-scope → @babel/parser | MIT |  | Copyright (C) 2012-2014 by various contributors (see AUTHORS) |
+| node_modules/ast-walker-scope/node_modules/@babel/types | 8.0.6 | интерфейс, косвенная | Навигация | vue-router → ast-walker-scope → @babel/types | MIT |  | Copyright (c) 2014-present Sebastian McKenzie and other contributors |
+| node_modules/ast-walker-scope/node_modules/ast-kit | 3.0.0 | интерфейс, косвенная | Навигация | vue-router → ast-walker-scope → ast-kit | MIT |  | Copyright © 2023-PRESENT Kevin Deng (https://github.com/sxzz) |
+| node_modules/ast-walker-scope/node_modules/estree-walker | 3.0.3 | интерфейс, косвенная | Навигация | vue-router → ast-walker-scope → ast-kit → estree-walker | MIT |  | Copyright (c) 2015-20 [these people](https://github.com/Rich-Harris/estree-walker/graphs/contributors) |
+| node_modules/b4a | 1.8.1 | интерфейс, косвенная | Таблицы Excel | exceljs → archiver → tar-stream → b4a | Apache-2.0 |  | Holepunch |
+| node_modules/bare-events | 2.9.1 | интерфейс, косвенная | Таблицы Excel | exceljs → archiver → tar-stream → bare-fs → bare-events | Apache-2.0 |  | Holepunch |
+| node_modules/bare-fs | 4.7.4 | интерфейс, косвенная | Таблицы Excel | exceljs → archiver → tar-stream → bare-fs | Apache-2.0 |  | Holepunch |
+| node_modules/bare-path | 3.1.1 | интерфейс, косвенная | Таблицы Excel | exceljs → archiver → tar-stream → bare-fs → bare-path | Apache-2.0 |  | Holepunch |
+| node_modules/bare-stream | 2.13.3 | интерфейс, косвенная | Таблицы Excel | exceljs → archiver → tar-stream → bare-fs → bare-stream | Apache-2.0 |  | Holepunch |
+| node_modules/bare-url | 2.4.6 | интерфейс, косвенная | Таблицы Excel | exceljs → archiver → tar-stream → bare-fs → bare-url | Apache-2.0 |  | Holepunch |
+| node_modules/base64-js | 1.5.1 | интерфейс, косвенная | Таблицы Excel | exceljs → archiver → readable-stream → buffer → base64-js | MIT |  | Copyright (c) 2014 Jameson Little |
+| node_modules/birpc | 2.9.0 | интерфейс, косвенная | Инструменты Vue | @vue/devtools-api → @vue/devtools-kit → birpc | MIT |  | Copyright (c) 2021 Anthony Fu <https://github.com/antfu> |
+| node_modules/bluebird | 3.7.2 | интерфейс, косвенная | Таблицы Excel | exceljs → unzipper → bluebird | MIT |  | Copyright (c) 2013-2018 Petka Antonov |
+| node_modules/brace-expansion | 5.0.12 | интерфейс, косвенная | Таблицы Excel | exceljs → archiver → readdir-glob → minimatch → brace-expansion | MIT |  | Copyright Julian Gruber <julian@juliangruber.com> |
+| node_modules/brace-expansion/node_modules/balanced-match | 4.0.4 | интерфейс, косвенная | Таблицы Excel | exceljs → archiver → readdir-glob → minimatch → brace-expansion → balanced-match | MIT |  | не указан в поставке пакета |
+| node_modules/brotli | 1.3.3 | интерфейс, косвенная | Экспорт PDF | pdfmake → pdfkit → fontkit → brotli | MIT |  | Devon Govett |
+| node_modules/buffer | 6.0.3 | интерфейс, косвенная | Таблицы Excel | exceljs → archiver → readable-stream → buffer | MIT |  | Copyright (c) Feross Aboukhadijeh, and other contributors |
+| node_modules/buffer-crc32 | 1.0.0 | интерфейс, косвенная | Таблицы Excel | exceljs → archiver → buffer-crc32 | MIT |  | Copyright (c) 2013-2024 Brian J. Brennan |
+| node_modules/chart.js | 4.6.1 | интерфейс, прямая | Диаграммы | chart.js | MIT |  | Copyright (c) 2014-2024 Chart.js Contributors |
+| node_modules/chokidar | 5.0.0 | интерфейс, косвенная | Навигация | vue-router → chokidar | MIT |  | Copyright (c) 2012 Paul Miller (https://paulmillr.com), Elan Shanker |
+| node_modules/clone | 2.1.2 | интерфейс, косвенная | Экспорт PDF | pdfmake → pdfkit → fontkit → clone | MIT |  | Copyright © 2011-2015 Paul Vorbach <paul@vorba.ch> |
+| node_modules/compress-commons | 7.0.1 | интерфейс, косвенная | Таблицы Excel | exceljs → archiver → zip-stream → compress-commons | MIT |  | Copyright (c) 2014 Chris Talkington, contributors |
+| node_modules/compress-commons/node_modules/readable-stream | 4.7.0 | интерфейс, косвенная | Таблицы Excel | exceljs → archiver → zip-stream → compress-commons → readable-stream | MIT |  | Copyright Node.js contributors. All rights reserved; Copyright Joyent, Inc. and other Node contributors. All rights reserved |
+| node_modules/confbox | 0.2.4 | интерфейс, косвенная | Навигация | vue-router → local-pkg → pkg-types → confbox | MIT |  | Copyright (c) Pooya Parsa <pooya@pi0.io> |
+| node_modules/core-util-is | 1.0.3 | интерфейс, косвенная | Архивы и бланки | jszip → readable-stream → core-util-is | MIT |  | Copyright Node.js contributors. All rights reserved |
+| node_modules/crc-32 | 1.2.2 | интерфейс, косвенная | Таблицы Excel | exceljs → archiver → zip-stream → compress-commons → crc-32 | Apache-2.0 |  | Copyright (C) 2014-present   SheetJS LLC |
+| node_modules/crc32-stream | 7.0.1 | интерфейс, косвенная | Таблицы Excel | exceljs → archiver → zip-stream → compress-commons → crc32-stream | MIT |  | Copyright (c) 2014 Chris Talkington, contributors |
+| node_modules/crc32-stream/node_modules/readable-stream | 4.7.0 | интерфейс, косвенная | Таблицы Excel | exceljs → archiver → zip-stream → compress-commons → crc32-stream → readable-stream | MIT |  | Copyright Node.js contributors. All rights reserved; Copyright Joyent, Inc. and other Node contributors. All rights reserved |
+| node_modules/csstype | 3.2.3 | интерфейс, косвенная | Интерфейс | vue → @vue/runtime-dom → csstype | MIT |  | Copyright (c) 2017-2018 Fredrik Nicol |
+| node_modules/dayjs | 1.11.19 | интерфейс, косвенная | Таблицы Excel | exceljs → dayjs | MIT |  | Copyright (c) 2018-present, iamkun |
+| node_modules/detect-libc | 2.1.2 | интерфейс, косвенная | Навигация | vue-router → vite → lightningcss → detect-libc | Apache-2.0 |  | Copyright {yyyy} {name of copyright owner} |
+| node_modules/dfa | 1.2.0 | интерфейс, косвенная | Экспорт PDF | pdfmake → pdfkit → fontkit → dfa | MIT |  | Devon Govett |
+| node_modules/dompurify | 3.5.1 | интерфейс, прямая | Очистка HTML | dompurify | (MPL-2.0 OR Apache-2.0) | Apache-2.0 | (c) Cure53 and other contributors |
+| node_modules/driver.js | 1.10.2 | интерфейс, прямая | Обучение | driver.js | MIT |  | Copyright (c) Kamran Ahmed |
+| node_modules/duplexer2 | 0.1.4 | интерфейс, косвенная | Таблицы Excel | exceljs → unzipper → duplexer2 | BSD-3-Clause |  | Copyright (c) 2013, Deoxxa Development |
+| node_modules/duplexer2/node_modules/readable-stream | 2.3.8 | интерфейс, косвенная | Таблицы Excel | exceljs → unzipper → duplexer2 → readable-stream | MIT |  | Copyright Node.js contributors. All rights reserved; Copyright Joyent, Inc. and other Node contributors. All rights reserved |
+| node_modules/duplexer2/node_modules/safe-buffer | 5.1.2 | интерфейс, косвенная | Таблицы Excel | exceljs → unzipper → duplexer2 → readable-stream → safe-buffer | MIT |  | Copyright (c) Feross Aboukhadijeh |
+| node_modules/duplexer2/node_modules/string_decoder | 1.1.1 | интерфейс, косвенная | Таблицы Excel | exceljs → unzipper → duplexer2 → readable-stream → string_decoder | MIT |  | Copyright Node.js contributors. All rights reserved; Copyright Joyent, Inc. and other Node contributors. All rights reserved |
+| node_modules/entities | 7.0.1 | интерфейс, косвенная | Интерфейс | vue → @vue/compiler-dom → @vue/compiler-core → entities | BSD-2-Clause |  | Copyright (c) Felix Böhm |
+| node_modules/estree-walker | 2.0.2 | интерфейс, косвенная | Интерфейс | vue → @vue/compiler-sfc → estree-walker | MIT |  | Copyright (c) 2015-20 [these people](https://github.com/Rich-Harris/estree-walker/graphs/contributors) |
+| node_modules/event-target-shim | 5.0.1 | интерфейс, косвенная | Таблицы Excel | exceljs → archiver → readable-stream → abort-controller → event-target-shim | MIT |  | Copyright (c) 2015 Toru Nagashima |
+| node_modules/events | 3.3.0 | интерфейс, косвенная | Таблицы Excel | exceljs → archiver → readable-stream → events | MIT |  | Copyright Joyent, Inc. and other Node contributors |
+| node_modules/events-universal | 1.0.1 | интерфейс, косвенная | Таблицы Excel | exceljs → archiver → tar-stream → streamx → events-universal | Apache-2.0 |  | Holepunch |
+| node_modules/exceljs | 4.4.0 | интерфейс, прямая | Таблицы Excel | exceljs | MIT |  | Copyright (c) 2014-2019 Guyon Roche |
+| node_modules/exsolve | 1.1.1 | интерфейс, косвенная | Навигация | vue-router → local-pkg → pkg-types → exsolve | MIT |  | Copyright (c) Pooya Parsa <pooya@pi0.io>; Copyright (c) 2021 Titus Wormer <mailto:tituswormer@gmail.com>; Copyright Node.js contributors. All rights reserved; Copyright Joyent, Inc. and other Node contributors. All rights reserved |
+| node_modules/fast-csv | 4.3.6 | интерфейс, косвенная | Таблицы Excel | exceljs → fast-csv | MIT |  | Copyright (c) 2011-2019 C2FO |
+| node_modules/fast-deep-equal | 3.1.3 | интерфейс, косвенная | Экспорт PDF | pdfmake → pdfkit → fontkit → fast-deep-equal | MIT |  | Copyright (c) 2017 Evgeny Poberezkin |
+| node_modules/fast-fifo | 1.3.2 | интерфейс, косвенная | Таблицы Excel | exceljs → archiver → tar-stream → fast-fifo | MIT |  | Copyright (c) 2019 Mathias Buus |
+| node_modules/fflate | 0.8.3 | интерфейс, косвенная | Экспорт PDF | pdfmake → pdfkit → fflate | MIT |  | Copyright (c) 2026 Arjun Barrett |
+| node_modules/fontkit | 2.0.4 | интерфейс, косвенная | Экспорт PDF | pdfmake → pdfkit → fontkit | MIT |  | Devon Govett |
+| node_modules/fs-extra | 11.3.1 | интерфейс, косвенная | Таблицы Excel | exceljs → unzipper → fs-extra | MIT |  | Copyright (c) 2011-2024 JP Richardson |
+| node_modules/fsevents | 2.3.3 | интерфейс, платформа darwin, косвенная | Наблюдение за файлами в macOS | vue-router → vite → fsevents | MIT |  | Copyright (C) 2010-2020 by Philipp Dunkel, Ben Noordhuis, Elan Shankar, Paul Miller |
+| node_modules/graceful-fs | 4.2.11 | интерфейс, косвенная | Таблицы Excel | exceljs → unzipper → graceful-fs | ISC |  | Copyright (c) 2011-2022 Isaac Z. Schlueter, Ben Noordhuis, and Contributors |
+| node_modules/hookable | 5.5.3 | интерфейс, косвенная | Инструменты Vue | @vue/devtools-api → @vue/devtools-kit → hookable | MIT |  | Copyright (c) Pooya Parsa <pooya@pi0.io> |
+| node_modules/ieee754 | 1.2.1 | интерфейс, косвенная | Таблицы Excel | exceljs → archiver → readable-stream → buffer → ieee754 | BSD-3-Clause |  | Copyright 2008 Fair Oaks Labs, Inc |
+| node_modules/immediate | 3.0.6 | интерфейс, косвенная | Архивы и бланки | jszip → lie → immediate | MIT |  | Copyright (c) 2012 Barnesandnoble.com, llc, Donavon West, Domenic Denicola, Brian Cavalier |
+| node_modules/inherits | 2.0.4 | интерфейс, косвенная | Таблицы Excel | exceljs → readable-stream → inherits | ISC |  | Copyright (c) Isaac Z. Schlueter |
+| node_modules/is-stream | 4.0.1 | интерфейс, косвенная | Таблицы Excel | exceljs → archiver → is-stream | MIT |  | Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (https://sindresorhus.com) |
+| node_modules/isarray | 1.0.0 | интерфейс, косвенная | Архивы и бланки | jszip → readable-stream → isarray | MIT |  | Copyright (c) 2013 Julian Gruber &lt;julian@juliangruber.com&gt; |
+| node_modules/jsonfile | 6.2.1 | интерфейс, косвенная | Таблицы Excel | exceljs → unzipper → fs-extra → jsonfile | MIT |  | Copyright (c) 2012-2015, JP Richardson <jprichardson@gmail.com> |
+| node_modules/jszip | 3.10.2 | интерфейс, прямая | Архивы и бланки | jszip | (MIT OR GPL-3.0-or-later) | MIT | Copyright (c) 2009-2016 Stuart Knightley, David Duponchel, Franz Buchinger, António Afonso |
+| node_modules/jszip/node_modules/readable-stream | 2.3.8 | интерфейс, косвенная | Архивы и бланки | jszip → readable-stream | MIT |  | Copyright Node.js contributors. All rights reserved; Copyright Joyent, Inc. and other Node contributors. All rights reserved |
+| node_modules/jszip/node_modules/safe-buffer | 5.1.2 | интерфейс, косвенная | Архивы и бланки | jszip → readable-stream → safe-buffer | MIT |  | Copyright (c) Feross Aboukhadijeh |
+| node_modules/jszip/node_modules/string_decoder | 1.1.1 | интерфейс, косвенная | Архивы и бланки | jszip → readable-stream → string_decoder | MIT |  | Copyright Node.js contributors. All rights reserved; Copyright Joyent, Inc. and other Node contributors. All rights reserved |
+| node_modules/lazystream | 1.0.1 | интерфейс, косвенная | Таблицы Excel | exceljs → archiver → lazystream | MIT |  | Copyright (c) 2013 J. Pommerening, contributors |
+| node_modules/lazystream/node_modules/readable-stream | 2.3.8 | интерфейс, косвенная | Таблицы Excel | exceljs → archiver → lazystream → readable-stream | MIT |  | Copyright Node.js contributors. All rights reserved; Copyright Joyent, Inc. and other Node contributors. All rights reserved |
+| node_modules/lazystream/node_modules/safe-buffer | 5.1.2 | интерфейс, косвенная | Таблицы Excel | exceljs → archiver → lazystream → readable-stream → safe-buffer | MIT |  | Copyright (c) Feross Aboukhadijeh |
+| node_modules/lazystream/node_modules/string_decoder | 1.1.1 | интерфейс, косвенная | Таблицы Excel | exceljs → archiver → lazystream → readable-stream → string_decoder | MIT |  | Copyright Node.js contributors. All rights reserved; Copyright Joyent, Inc. and other Node contributors. All rights reserved |
+| node_modules/lie | 3.3.0 | интерфейс, косвенная | Архивы и бланки | jszip → lie | MIT |  | Copyright (c) 2014-2018 Calvin Metcalf, Jordan Harband |
+| node_modules/lightningcss | 1.33.0 | сборка, косвенная | Обработка CSS при сборке | vue-router → vite → lightningcss | MPL-2.0 |  | не указан в поставке пакета |
+| node_modules/lightningcss-android-arm64 | 1.33.0 | сборка, платформа android arm64, косвенная | Навигация | vue-router → vite → lightningcss → lightningcss-android-arm64 | MPL-2.0 |  | не указан в поставке пакета |
+| node_modules/lightningcss-darwin-arm64 | 1.33.0 | сборка, платформа darwin arm64, косвенная | Навигация | vue-router → vite → lightningcss → lightningcss-darwin-arm64 | MPL-2.0 |  | не указан в поставке пакета |
+| node_modules/lightningcss-darwin-x64 | 1.33.0 | сборка, платформа darwin x64, косвенная | Навигация | vue-router → vite → lightningcss → lightningcss-darwin-x64 | MPL-2.0 |  | не указан в поставке пакета |
+| node_modules/lightningcss-freebsd-x64 | 1.33.0 | сборка, платформа freebsd x64, косвенная | Навигация | vue-router → vite → lightningcss → lightningcss-freebsd-x64 | MPL-2.0 |  | не указан в поставке пакета |
+| node_modules/lightningcss-linux-arm-gnueabihf | 1.33.0 | сборка, платформа linux arm, косвенная | Навигация | vue-router → vite → lightningcss → lightningcss-linux-arm-gnueabihf | MPL-2.0 |  | не указан в поставке пакета |
+| node_modules/lightningcss-linux-arm64-gnu | 1.33.0 | сборка, платформа linux arm64, косвенная | Навигация | vue-router → vite → lightningcss → lightningcss-linux-arm64-gnu | MPL-2.0 |  | не указан в поставке пакета |
+| node_modules/lightningcss-linux-arm64-musl | 1.33.0 | сборка, платформа linux arm64, косвенная | Навигация | vue-router → vite → lightningcss → lightningcss-linux-arm64-musl | MPL-2.0 |  | не указан в поставке пакета |
+| node_modules/lightningcss-linux-x64-gnu | 1.33.0 | сборка, платформа linux x64, косвенная | Навигация | vue-router → vite → lightningcss → lightningcss-linux-x64-gnu | MPL-2.0 |  | не указан в поставке пакета |
+| node_modules/lightningcss-linux-x64-musl | 1.33.0 | сборка, платформа linux x64, косвенная | Навигация | vue-router → vite → lightningcss → lightningcss-linux-x64-musl | MPL-2.0 |  | не указан в поставке пакета |
+| node_modules/lightningcss-win32-arm64-msvc | 1.33.0 | сборка, платформа win32 arm64, косвенная | Навигация | vue-router → vite → lightningcss → lightningcss-win32-arm64-msvc | MPL-2.0 |  | не указан в поставке пакета |
+| node_modules/lightningcss-win32-x64-msvc | 1.33.0 | сборка, платформа win32 x64, косвенная | Навигация | vue-router → vite → lightningcss → lightningcss-win32-x64-msvc | MPL-2.0 |  | не указан в поставке пакета |
+| node_modules/linebreak | 1.1.0 | интерфейс, косвенная | Экспорт PDF | pdfmake → linebreak | MIT |  | Copyright (c) 2014-present Devon Govett |
+| node_modules/linebreak/node_modules/base64-js | 0.0.8 | интерфейс, косвенная | Экспорт PDF | pdfmake → linebreak → base64-js | MIT |  | Copyright (c) 2014 |
+| node_modules/linkifyjs | 4.4.0 | интерфейс, косвенная | Текстовый редактор | @tiptap/starter-kit → @tiptap/extension-link → linkifyjs | MIT |  | Copyright (c) 2024 Nick Frasser |
+| node_modules/local-pkg | 1.2.1 | интерфейс, косвенная | Навигация | vue-router → local-pkg | MIT |  | Copyright (c) 2021 Anthony Fu <https://github.com/antfu> |
+| node_modules/lodash.escaperegexp | 4.1.2 | интерфейс, косвенная | Таблицы Excel | exceljs → fast-csv → @fast-csv/format → lodash.escaperegexp | MIT |  | Copyright jQuery Foundation and other contributors <https://jquery.org/>; Copyright and related rights for sample code are waived via CC0. Sample |
+| node_modules/lodash.groupby | 4.6.0 | интерфейс, косвенная | Таблицы Excel | exceljs → fast-csv → @fast-csv/parse → lodash.groupby | MIT |  | Copyright jQuery Foundation and other contributors <https://jquery.org/>; Copyright and related rights for sample code are waived via CC0. Sample |
+| node_modules/lodash.isboolean | 3.0.3 | интерфейс, косвенная | Таблицы Excel | exceljs → fast-csv → @fast-csv/format → lodash.isboolean | MIT |  | Copyright 2012-2016 The Dojo Foundation <http://dojofoundation.org/> |
+| node_modules/lodash.isequal | 4.5.0 | интерфейс, косвенная | Таблицы Excel | exceljs → fast-csv → @fast-csv/format → lodash.isequal | MIT |  | Copyright JS Foundation and other contributors <https://js.foundation/>; Copyright and related rights for sample code are waived via CC0. Sample |
+| node_modules/lodash.isfunction | 3.0.9 | интерфейс, косвенная | Таблицы Excel | exceljs → fast-csv → @fast-csv/format → lodash.isfunction | MIT |  | Copyright JS Foundation and other contributors <https://js.foundation/>; Copyright and related rights for sample code are waived via CC0. Sample |
+| node_modules/lodash.isnil | 4.0.0 | интерфейс, косвенная | Таблицы Excel | exceljs → fast-csv → @fast-csv/format → lodash.isnil | MIT |  | Copyright 2012-2016 The Dojo Foundation <http://dojofoundation.org/> |
+| node_modules/lodash.isundefined | 3.0.1 | интерфейс, косвенная | Таблицы Excel | exceljs → fast-csv → @fast-csv/parse → lodash.isundefined | MIT |  | Copyright 2012-2015 The Dojo Foundation <http://dojofoundation.org/> |
+| node_modules/lodash.uniq | 4.5.0 | интерфейс, косвенная | Таблицы Excel | exceljs → fast-csv → @fast-csv/parse → lodash.uniq | MIT |  | Copyright jQuery Foundation and other contributors <https://jquery.org/>; Copyright and related rights for sample code are waived via CC0. Sample |
+| node_modules/magic-string | 0.30.21 | интерфейс, косвенная | Интерфейс | vue → @vue/compiler-sfc → magic-string | MIT |  | Copyright 2018 Rich Harris |
+| node_modules/magic-string-ast | 1.0.3 | интерфейс, косвенная | Навигация | vue-router → @vue-macros/common → magic-string-ast | MIT |  | Copyright © 2023-PRESENT Kevin Deng (https://github.com/sxzz) |
+| node_modules/minimatch | 10.2.5 | интерфейс, косвенная | Таблицы Excel | exceljs → archiver → readdir-glob → minimatch | BlueOak-1.0.0 |  | Copyright |
+| node_modules/mitt | 3.0.1 | интерфейс, прямая | События интерфейса | mitt | MIT |  | Copyright (c) 2021 Jason Miller |
+| node_modules/mlly | 1.8.2 | интерфейс, косвенная | Навигация | vue-router → mlly | MIT |  | Copyright (c) Pooya Parsa <pooya@pi0.io> |
+| node_modules/mlly/node_modules/confbox | 0.1.8 | интерфейс, косвенная | Навигация | vue-router → mlly → pkg-types → confbox | MIT |  | Copyright (c) Pooya Parsa <pooya@pi0.io>; Copyright (C) 2011-2015 by Vitaly Puzrin; Copyright (c) Squirrel Chat et al., All rights reserved; Copyright (c) Microsoft; Copyright (c) 2012-2018 Aseem Kishore, and others (https://github.com/json5/json5/graphs/contributors); Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (https://sindresorhus.com) |
+| node_modules/mlly/node_modules/pkg-types | 1.3.1 | интерфейс, косвенная | Навигация | vue-router → mlly → pkg-types | MIT |  | Copyright (c) Pooya Parsa <pooya@pi0.io> - Daniel Roe <daniel@roe.dev>; Copyright Joyent, Inc. and other Node contributors |
+| node_modules/muggle-string | 0.4.1 | интерфейс, косвенная | Навигация | vue-router → muggle-string | MIT |  | Copyright (c) 2022-present Johnson Chu |
+| node_modules/nanoid | 3.3.20 | интерфейс, косвенная | Интерфейс | vue → @vue/compiler-sfc → postcss → nanoid | MIT |  | Copyright 2017 Andrey Sitnik <andrey@sitnik.ru> |
+| node_modules/node-int64 | 0.4.0 | интерфейс, косвенная | Таблицы Excel | exceljs → unzipper → node-int64 | MIT |  | Copyright (c) 2014 Robert Kieffer |
+| node_modules/normalize-path | 3.0.0 | интерфейс, косвенная | Таблицы Excel | exceljs → archiver → normalize-path | MIT |  | Copyright (c) 2014-2018, Jon Schlinkert |
+| node_modules/nostics | 1.3.0 | интерфейс, косвенная | Состояние интерфейса | pinia → nostics | MIT |  | Copyright (c) 2026-present Vercel Inc |
+| node_modules/orderedmap | 2.1.1 | интерфейс, косвенная | Текстовый редактор | @tiptap/pm → prosemirror-model → orderedmap | MIT |  | Copyright (C) 2016 by Marijn Haverbeke <marijn@haverbeke.berlin> and others |
+| node_modules/pako | 1.0.11 | интерфейс, косвенная | Архивы и бланки | jszip → pako | (MIT AND Zlib) |  | Copyright (C) 2014-2017 by Vitaly Puzrin and Andrei Tuputcyn |
+| node_modules/pathe | 2.0.3 | интерфейс, косвенная | Навигация | vue-router → pathe | MIT |  | Copyright (c) Pooya Parsa <pooya@pi0.io> - Daniel Roe <daniel@roe.dev>; Copyright Joyent, Inc. and other Node contributors; Copyright (c) 2023-present Fabio Spampinato |
+| node_modules/pdfjs-dist | 6.5.438 | интерфейс, прямая | Чтение PDF | pdfjs-dist | Apache-2.0 |  | не указан в поставке пакета |
+| node_modules/pdfkit | 0.20.2 | интерфейс, косвенная | Экспорт PDF | pdfmake → pdfkit | MIT |  | Copyright (c) 2014 Devon Govett |
+| node_modules/pdfmake | 0.3.14 | интерфейс, прямая | Экспорт PDF | pdfmake | MIT |  | Copyright (c) 2014-2015 bpampuch |
+| node_modules/perfect-debounce | 2.1.0 | интерфейс, косвенная | Инструменты Vue | @vue/devtools-api → @vue/devtools-kit → perfect-debounce | MIT |  | Copyright (c) Pooya Parsa <pooya@pi0.io> |
+| node_modules/picocolors | 1.1.1 | интерфейс, косвенная | Интерфейс | vue → @vue/compiler-sfc → postcss → picocolors | ISC |  | Copyright (c) 2021-2024 Oleksii Raspopov, Kostiantyn Denysov, Anton Verinov |
+| node_modules/picomatch | 4.0.7 | интерфейс, косвенная | Навигация | vue-router → picomatch | MIT |  | Copyright (c) 2017-present, Jon Schlinkert |
+| node_modules/pinia | 4.1.0 | интерфейс, прямая | Состояние интерфейса | pinia | MIT |  | Copyright (c) 2019-present Eduardo San Martin Morote |
+| node_modules/pkg-types | 2.3.1 | интерфейс, косвенная | Навигация | vue-router → local-pkg → pkg-types | MIT |  | Copyright (c) Pooya Parsa <pooya@pi0.io> - Daniel Roe <daniel@roe.dev>; Copyright Joyent, Inc. and other Node contributors |
+| node_modules/png-js | 2.0.0 | интерфейс, косвенная | Экспорт PDF | pdfmake → pdfkit → png-js | MIT |  | Copyright (c) 2017 Devon Govett |
+| node_modules/postcss | 8.5.32 | интерфейс, косвенная | Интерфейс | vue → @vue/compiler-sfc → postcss | MIT |  | Copyright 2013 Andrey Sitnik <andrey@sitnik.es> |
+| node_modules/process | 0.11.10 | интерфейс, косвенная | Таблицы Excel | exceljs → archiver → readable-stream → process | MIT |  | Copyright (c) 2013 Roman Shtylman <shtylman@gmail.com> |
+| node_modules/process-nextick-args | 2.0.1 | интерфейс, косвенная | Архивы и бланки | jszip → readable-stream → process-nextick-args | MIT |  | Copyright (c) 2015 Calvin Metcalf |
+| node_modules/prosemirror-changeset | 2.4.4 | интерфейс, косвенная | Текстовый редактор | @tiptap/pm → prosemirror-changeset | MIT |  | Copyright (C) 2017 by Marijn Haverbeke <marijn@haverbeke.berlin> and others |
+| node_modules/prosemirror-commands | 1.7.2 | интерфейс, косвенная | Текстовый редактор | @tiptap/pm → prosemirror-commands | MIT |  | Copyright (C) 2015-2017 by Marijn Haverbeke <marijn@haverbeke.berlin> and others |
+| node_modules/prosemirror-dropcursor | 1.8.4 | интерфейс, косвенная | Текстовый редактор | @tiptap/pm → prosemirror-dropcursor | MIT |  | Copyright (C) 2015-2017 by Marijn Haverbeke <marijn@haverbeke.berlin> and others |
+| node_modules/prosemirror-gapcursor | 1.4.1 | интерфейс, косвенная | Текстовый редактор | @tiptap/pm → prosemirror-gapcursor | MIT |  | Copyright (C) 2015-2017 by Marijn Haverbeke <marijn@haverbeke.berlin> and others |
+| node_modules/prosemirror-history | 1.5.1 | интерфейс, косвенная | Текстовый редактор | @tiptap/pm → prosemirror-history | MIT |  | Copyright (C) 2015-2017 by Marijn Haverbeke <marijn@haverbeke.berlin> and others |
+| node_modules/prosemirror-inputrules | 1.5.1 | интерфейс, косвенная | Текстовый редактор | @tiptap/pm → prosemirror-inputrules | MIT |  | Copyright (C) 2015-2017 by Marijn Haverbeke <marijn@haverbeke.berlin> and others |
+| node_modules/prosemirror-keymap | 1.2.3 | интерфейс, косвенная | Текстовый редактор | @tiptap/pm → prosemirror-keymap | MIT |  | Copyright (C) 2015-2017 by Marijn Haverbeke <marijn@haverbeke.berlin> and others |
+| node_modules/prosemirror-model | 1.25.12 | интерфейс, косвенная | Текстовый редактор | @tiptap/pm → prosemirror-model | MIT |  | Copyright (C) 2015-2017 by Marijn Haverbeke <marijn@haverbeke.berlin> and others |
+| node_modules/prosemirror-schema-list | 1.5.1 | интерфейс, косвенная | Текстовый редактор | @tiptap/pm → prosemirror-schema-list | MIT |  | Copyright (C) 2015-2017 by Marijn Haverbeke <marijn@haverbeke.berlin> and others |
+| node_modules/prosemirror-state | 1.4.4 | интерфейс, косвенная | Текстовый редактор | @tiptap/pm → prosemirror-state | MIT |  | Copyright (C) 2015-2017 by Marijn Haverbeke <marijn@haverbeke.berlin> and others |
+| node_modules/prosemirror-tables | 1.8.5 | интерфейс, косвенная | Текстовый редактор | @tiptap/pm → prosemirror-tables | MIT |  | Copyright (C) 2015-2016 by Marijn Haverbeke <marijnh@gmail.com> and others |
+| node_modules/prosemirror-transform | 1.12.2 | интерфейс, косвенная | Текстовый редактор | @tiptap/pm → prosemirror-transform | MIT |  | Copyright (C) 2015-2017 by Marijn Haverbeke <marijn@haverbeke.berlin> and others |
+| node_modules/prosemirror-view | 1.42.6 | интерфейс, косвенная | Текстовый редактор | @tiptap/pm → prosemirror-view | MIT |  | Copyright (C) 2015-2017 by Marijn Haverbeke <marijn@haverbeke.berlin> and others |
+| node_modules/quansync | 0.2.11 | интерфейс, косвенная | Навигация | vue-router → local-pkg → quansync | MIT |  | Copyright (c) 2025-PRESENT Anthony Fu <https://github.com/antfu> and Kevin Deng <https://github.com/sxzz> |
+| node_modules/readable-stream | 3.6.2 | интерфейс, косвенная | Таблицы Excel | exceljs → readable-stream | MIT |  | Copyright Node.js contributors. All rights reserved; Copyright Joyent, Inc. and other Node contributors. All rights reserved |
+| node_modules/readdir-glob | 3.0.0 | интерфейс, косвенная | Таблицы Excel | exceljs → archiver → readdir-glob | Apache-2.0 |  | Copyright 2020 Yann Armelin |
+| node_modules/readdirp | 5.0.0 | интерфейс, косвенная | Навигация | vue-router → chokidar → readdirp | MIT |  | Copyright (c) 2012-2019 Thorsten Lorenz, Paul Miller (https://paulmillr.com) |
+| node_modules/restructure | 3.0.2 | интерфейс, косвенная | Экспорт PDF | pdfmake → pdfkit → fontkit → restructure | MIT |  | Copyright (c) 2015-present Devon Govett |
+| node_modules/rolldown | 1.2.19 | интерфейс, косвенная | Навигация | vue-router → unplugin → rolldown | MIT |  | Copyright (c) 2024-present VoidZero Inc. & Contributors |
+| node_modules/rope-sequence | 1.3.4 | интерфейс, косвенная | Текстовый редактор | @tiptap/pm → prosemirror-history → rope-sequence | MIT |  | Copyright (C) 2016 by Marijn Haverbeke <marijn@haverbeke.berlin> |
+| node_modules/safe-buffer | 5.2.1 | интерфейс, косвенная | Таблицы Excel | exceljs → readable-stream → string_decoder → safe-buffer | MIT |  | Copyright (c) Feross Aboukhadijeh |
+| node_modules/sax | 1.6.0 | интерфейс, косвенная | Экспорт PDF | pdfmake → xmldoc → sax | BlueOak-1.0.0 |  | Copyright |
+| node_modules/saxes | 5.0.1 | интерфейс, косвенная | Таблицы Excel | exceljs → saxes | ISC |  | Copyright (c) Contributors; Copyright (c) Isaac Z. Schlueter and Contributors; Copyright Mathias Bynens <https://mathiasbynens.be/> |
+| node_modules/scule | 1.3.0 | интерфейс, косвенная | Навигация | vue-router → scule | MIT |  | Copyright (c) Pooya Parsa <pooya@pi0.io> |
+| node_modules/setimmediate | 1.0.5 | интерфейс, косвенная | Архивы и бланки | jszip → setimmediate | MIT |  | Copyright (c) 2012 Barnesandnoble.com, llc, Donavon West, and Domenic Denicola |
+| node_modules/source-map-js | 1.2.2 | интерфейс, косвенная | Интерфейс | vue → @vue/compiler-sfc → source-map-js | BSD-3-Clause |  | Copyright (c) 2009-2011, Mozilla Foundation and contributors |
+| node_modules/streamx | 2.28.0 | интерфейс, косвенная | Таблицы Excel | exceljs → archiver → tar-stream → streamx | MIT |  | Copyright (c) 2019 Mathias Buus |
+| node_modules/string_decoder | 1.3.0 | интерфейс, косвенная | Таблицы Excel | exceljs → readable-stream → string_decoder | MIT |  | Copyright Node.js contributors. All rights reserved; Copyright Joyent, Inc. and other Node contributors. All rights reserved |
+| node_modules/tar-stream | 3.2.0 | интерфейс, косвенная | Таблицы Excel | exceljs → archiver → tar-stream | MIT |  | Copyright (c) 2014 Mathias Buus |
+| node_modules/teex | 1.0.1 | интерфейс, косвенная | Таблицы Excel | exceljs → archiver → tar-stream → bare-fs → bare-stream → teex | MIT |  | Copyright (c) 2020 Mathias Buus |
+| node_modules/text-decoder | 1.2.7 | интерфейс, косвенная | Таблицы Excel | exceljs → archiver → tar-stream → streamx → text-decoder | Apache-2.0 |  | Holepunch |
+| node_modules/tiny-inflate | 1.0.3 | интерфейс, косвенная | Экспорт PDF | pdfmake → linebreak → unicode-trie → tiny-inflate | MIT |  | Copyright (c) 2015-present Devon Govett |
+| node_modules/tinyglobby | 0.2.17 | интерфейс, косвенная | Навигация | vue-router → tinyglobby | MIT |  | Copyright (c) 2024 Madeline Gurriarán |
+| node_modules/tinyglobby/node_modules/fdir | 6.5.0 | интерфейс, косвенная | Навигация | vue-router → tinyglobby → fdir | MIT |  | Copyright 2023 Abdullah Atta |
+| node_modules/tmp | 0.2.7 | интерфейс, косвенная | Таблицы Excel | exceljs → tmp | MIT |  | Copyright (c) 2014 KARASZI István |
+| node_modules/tslib | 2.8.1 | интерфейс, косвенная | Экспорт PDF | pdfmake → pdfkit → fontkit → @swc/helpers → tslib | 0BSD |  | Copyright (c) Microsoft Corporation |
+| node_modules/ufo | 1.6.4 | интерфейс, косвенная | Навигация | vue-router → mlly → ufo | MIT |  | Copyright (c) Pooya Parsa <pooya@pi0.io> |
+| node_modules/unicode-properties | 1.4.1 | интерфейс, косвенная | Экспорт PDF | pdfmake → pdfkit → fontkit → unicode-properties | MIT |  | Copyright 2018 |
+| node_modules/unicode-trie | 2.0.0 | интерфейс, косвенная | Экспорт PDF | pdfmake → linebreak → unicode-trie | MIT |  | Copyright 2018 |
+| node_modules/unicode-trie/node_modules/pako | 0.2.9 | интерфейс, косвенная | Экспорт PDF | pdfmake → linebreak → unicode-trie → pako | MIT |  | Copyright (C) 2014-2016 by Vitaly Puzrin |
+| node_modules/universalify | 2.0.1 | интерфейс, косвенная | Таблицы Excel | exceljs → unzipper → fs-extra → universalify | MIT |  | Copyright (c) 2017, Ryan Zimmerman <opensrc@ryanzim.com> |
+| node_modules/unplugin | 3.4.0 | интерфейс, косвенная | Навигация | vue-router → unplugin | MIT |  | Copyright (c) 2021-PRESENT Nuxt Contrib |
+| node_modules/unplugin-utils | 0.3.2 | интерфейс, косвенная | Навигация | vue-router → unplugin-utils | MIT |  | Copyright © 2025-PRESENT Kevin Deng (https://github.com/sxzz); Copyright (c) 2019 RollupJS Plugin Contributors (https://github.com/rollup/plugins/graphs/contributors) |
+| node_modules/unzipper | 0.12.5 | интерфейс, косвенная | Таблицы Excel | exceljs → unzipper | MIT |  | Copyright (c) 2012 - 2013 Near Infinity Corporation |
+| node_modules/util-deprecate | 1.0.2 | интерфейс, косвенная | Таблицы Excel | exceljs → readable-stream → util-deprecate | MIT |  | Copyright (c) 2014 Nathan Rajlich <nathan@tootallnate.net> |
+| node_modules/uuid | 11.1.1 | интерфейс, косвенная | Таблицы Excel | exceljs → uuid | MIT |  | Copyright (c) 2010-2020 Robert Kieffer and other contributors |
+| node_modules/vite | 8.3.7 | интерфейс, косвенная | Сборка интерфейса | vue-router → vite | MIT |  | Copyright (c) 2019-present, VoidZero Inc. and Vite contributors |
+| node_modules/vue | 3.5.45 | интерфейс, прямая | Интерфейс | vue | MIT |  | Copyright (c) 2018-present, Yuxi (Evan) You |
+| node_modules/vue-router | 5.4.0 | интерфейс, прямая | Навигация | vue-router | MIT |  | Copyright (c) 2019-present Eduardo San Martin Morote |
+| node_modules/vue-router/node_modules/confbox | 0.3.1 | интерфейс, косвенная | Навигация | vue-router → confbox | MIT |  | Copyright (c) Pooya Parsa <pooya@pi0.io> |
+| node_modules/vue-router/node_modules/magic-string | 1.4.3 | интерфейс, косвенная | Навигация | vue-router → magic-string | MIT |  | Copyright 2018 Rich Harris |
+| node_modules/vue-select | 4.0.0-beta.6 | интерфейс, прямая | Заявленный селектор. Проверить использование в сборке | vue-select | MIT |  | Copyright (c) 2016 Jeff Sagal & vue-select contributors |
+| node_modules/w3c-keyname | 2.2.8 | интерфейс, косвенная | Текстовый редактор | @tiptap/pm → prosemirror-keymap → w3c-keyname | MIT |  | Copyright (C) 2016 by Marijn Haverbeke <marijn@haverbeke.berlin> and others |
+| node_modules/webpack-virtual-modules | 0.6.2 | интерфейс, косвенная | Навигация | vue-router → unplugin → webpack-virtual-modules | MIT |  | Copyright (c) 2017 SysGears |
+| node_modules/xmlchars | 2.2.0 | интерфейс, косвенная | Таблицы Excel | exceljs → saxes → xmlchars | MIT |  | Copyright Louis-Dominique Dubeau and contributors to xmlchars |
+| node_modules/xmldoc | 2.0.3 | интерфейс, косвенная | Экспорт PDF | pdfmake → xmldoc | MIT |  | Copyright 2012 Nick Farina |
+| node_modules/zip-stream | 7.0.5 | интерфейс, косвенная | Таблицы Excel | exceljs → archiver → zip-stream | MIT |  | Copyright (c) 2014 Chris Talkington, contributors |
+| node_modules/zip-stream/node_modules/readable-stream | 4.7.0 | интерфейс, косвенная | Таблицы Excel | exceljs → archiver → zip-stream → readable-stream | MIT |  | Copyright Node.js contributors. All rights reserved; Copyright Joyent, Inc. and other Node contributors. All rights reserved |
+| go/filippo.io/age | v1.3.2 | Go, прямая | Серверные команды | go.mod → filippo.io/age | BSD-3-Clause |  | Copyright 2019 The age Authors; Copyright 2019 Google LLC; Copyright 2022 Filippo Valsorda |
+| go/github.com/SherClockHolmes/webpush-go | v1.4.0 | Go, прямая | Серверные команды | go.mod → github.com/SherClockHolmes/webpush-go | MIT |  | Copyright (c) 2016 Ethan Holmes |
+| go/github.com/caarlos0/env/v11 | v11.4.2 | Go, прямая | Серверные команды | go.mod → github.com/caarlos0/env/v11 | MIT |  | Copyright (c) 2015-2026 Carlos Alexandro Becker |
+| go/github.com/go-pdf/fpdf | v0.9.0 | Go, прямая | Серверные команды | go.mod → github.com/go-pdf/fpdf | MIT |  | Copyright (c) 2021 The Go-PDF authors; Copyright (c) 2020 David Barnes; Copyright (c) 2017 Kurt Jung and contributors acknowledged in the documentation |
+| go/github.com/go-playground/validator/v10 | v10.30.6 | Go, прямая | Серверные команды | go.mod → github.com/go-playground/validator/v10 | MIT |  | Copyright (c) 2015 Dean Karn |
+| go/github.com/golang-jwt/jwt/v5 | v5.3.1 | Go, прямая | Серверные команды | go.mod → github.com/golang-jwt/jwt/v5 | MIT |  | Copyright (c) 2012 Dave Grijalva; Copyright (c) 2021 golang-jwt maintainers |
+| go/github.com/google/uuid | v1.6.0 | Go, прямая | Серверные команды | go.mod → github.com/google/uuid | BSD-3-Clause |  | Copyright (c) 2009,2014 Google Inc. All rights reserved |
+| go/github.com/jackc/pgx/v5 | v5.12.0 | Go, прямая | Серверные команды | go.mod → github.com/jackc/pgx/v5 | MIT |  | Copyright (c) 2013-2021 Jack Christensen |
+| go/github.com/labstack/echo/v5 | v5.4.5 | Go, прямая | Серверные команды | go.mod → github.com/labstack/echo/v5 | MIT |  | Copyright (c) 2022 LabStack |
+| go/github.com/swaggo/echo-swagger/v2 | v2.0.1 | Go, прямая | Серверные команды | go.mod → github.com/swaggo/echo-swagger/v2 | MIT |  | Copyright (c) 2018 Swaggo |
+| go/github.com/swaggo/swag | v1.16.6 | Go, прямая | Серверные команды | go.mod → github.com/swaggo/swag | MIT |  | Copyright (c) 2017 Eason Lin |
+| go/github.com/wneessen/go-mail | v0.8.1 | Go, прямая | Серверные команды | go.mod → github.com/wneessen/go-mail | MIT |  | Copyright (c) 2022-2025 The go-mail Authors |
+| go/github.com/xuri/excelize/v2 | v2.11.1 | Go, прямая | Серверные команды | go.mod → github.com/xuri/excelize/v2 | BSD-3-Clause |  | Copyright (c) 2016-2026 The excelize Authors; Copyright (c) 2011-2017 Geoffrey J. Teale |
+| go/golang.org/x/crypto | v0.60.0 | Go, прямая | Серверные команды | go.mod → golang.org/x/crypto | BSD-3-Clause |  | Copyright 2009 The Go Authors |
+| go/golang.org/x/image | v0.47.0 | Go, прямая | Серверные команды | go.mod → golang.org/x/image | BSD-3-Clause |  | Copyright 2009 The Go Authors |
+| go/golang.org/x/text | v0.44.0 | Go, прямая | Серверные команды | go.mod → golang.org/x/text | BSD-3-Clause |  | Copyright 2009 The Go Authors |
+| go/gopkg.in/natefinch/lumberjack.v2 | v2.2.1 | Go, прямая | Серверные команды | go.mod → gopkg.in/natefinch/lumberjack.v2 | MIT |  | Copyright (c) 2014 Nate Finch |
+| go/gorm.io/driver/postgres | v1.6.3 | Go, прямая | Серверные команды | go.mod → gorm.io/driver/postgres | MIT |  | Copyright (c) 2013-NOW  Jinzhu <wosmvp@gmail.com> |
+| go/gorm.io/gorm | v1.31.2 | Go, прямая | Серверные команды | go.mod → gorm.io/gorm | MIT |  | Copyright (c) 2013-present  Jinzhu <wosmvp@gmail.com> |
+| go/filippo.io/hpke | v0.4.0 | Go, косвенная | Серверные команды | go.mod → filippo.io/hpke | BSD-3-Clause |  | Copyright 2009 The Go Authors |
+| go/github.com/KyleBanks/depth | v1.2.1 | Go, косвенная | Серверные команды | go.mod → github.com/KyleBanks/depth | MIT |  | Copyright (c) 2017 Kyle Banks |
+| go/github.com/gabriel-vasile/mimetype | v1.4.16 | Go, косвенная | Серверные команды | go.mod → github.com/gabriel-vasile/mimetype | MIT |  | Copyright (c) 2018 Gabriel Vasile |
+| go/github.com/go-openapi/jsonpointer | v0.19.6 | Go, косвенная | Серверные команды | go.mod → github.com/go-openapi/jsonpointer | Apache-2.0 |  | не указан в поставке пакета |
+| go/github.com/go-openapi/jsonreference | v0.20.2 | Go, косвенная | Серверные команды | go.mod → github.com/go-openapi/jsonreference | Apache-2.0 |  | не указан в поставке пакета |
+| go/github.com/go-openapi/spec | v0.20.9 | Go, косвенная | Серверные команды | go.mod → github.com/go-openapi/spec | Apache-2.0 |  | Copyright 2015 go-swagger maintainers |
+| go/github.com/go-openapi/swag | v0.22.3 | Go, косвенная | Серверные команды | go.mod → github.com/go-openapi/swag | Apache-2.0 |  | не указан в поставке пакета |
+| go/github.com/go-playground/locales | v0.14.2 | Go, косвенная | Серверные команды | go.mod → github.com/go-playground/locales | MIT |  | Copyright (c) 2016 Go Playground |
+| go/github.com/go-playground/universal-translator | v0.18.2 | Go, косвенная | Серверные команды | go.mod → github.com/go-playground/universal-translator | MIT |  | Copyright (c) 2016 Go Playground |
+| go/github.com/jackc/pgpassfile | v1.0.0 | Go, косвенная | Серверные команды | go.mod → github.com/jackc/pgpassfile | MIT |  | Copyright (c) 2019 Jack Christensen |
+| go/github.com/jackc/pgservicefile | v0.0.0-20240606120523-5a60cdf6a761 | Go, косвенная | Серверные команды | go.mod → github.com/jackc/pgservicefile | MIT |  | Copyright (c) 2020 Jack Christensen |
+| go/github.com/jackc/puddle/v2 | v2.2.3 | Go, косвенная | Серверные команды | go.mod → github.com/jackc/puddle/v2 | MIT |  | Copyright (c) 2018 Jack Christensen |
+| go/github.com/jinzhu/inflection | v1.0.0 | Go, косвенная | Серверные команды | go.mod → github.com/jinzhu/inflection | MIT |  | Copyright (c) 2015 - Jinzhu |
+| go/github.com/jinzhu/now | v1.1.5 | Go, косвенная | Серверные команды | go.mod → github.com/jinzhu/now | MIT |  | Copyright (c) 2013-NOW  Jinzhu <wosmvp@gmail.com> |
+| go/github.com/josharian/intern | v1.0.0 | Go, косвенная | Серверные команды | go.mod → github.com/josharian/intern | MIT |  | Copyright (c) 2019 Josh Bleecher Snyder |
+| go/github.com/leodido/go-urn | v1.5.0 | Go, косвенная | Серверные команды | go.mod → github.com/leodido/go-urn | MIT |  | Copyright (c) 2018 Leonardo Di Donato |
+| go/github.com/mailru/easyjson | v0.7.7 | Go, косвенная | Серверные команды | go.mod → github.com/mailru/easyjson | MIT |  | Copyright (c) 2016 Mail.Ru Group |
+| go/github.com/pkg/errors | v0.9.1 | Go, косвенная | Серверные команды | go.mod → github.com/pkg/errors | BSD-2-Clause |  | Copyright (c) 2015, Dave Cheney <dave@cheney.net> |
+| go/github.com/richardlehane/mscfb | v1.0.9 | Go, косвенная | Серверные команды | go.mod → github.com/richardlehane/mscfb | Apache-2.0 |  | не указан в поставке пакета |
+| go/github.com/richardlehane/msoleps | v1.0.6 | Go, косвенная | Серверные команды | go.mod → github.com/richardlehane/msoleps | Apache-2.0 |  | не указан в поставке пакета |
+| go/github.com/sv-tools/openapi | v0.2.1 | Go, косвенная | Серверные команды | go.mod → github.com/sv-tools/openapi | MIT |  | Copyright (c) 2021 Tools |
+| go/github.com/swaggo/files/v2 | v2.0.0 | Go, косвенная | Серверные команды | go.mod → github.com/swaggo/files/v2 | MIT |  | Copyright (c) 2019 Swaggo |
+| go/github.com/swaggo/swag/v2 | v2.0.0-rc4 | Go, косвенная | Серверные команды | go.mod → github.com/swaggo/swag/v2 | MIT |  | Copyright (c) 2017 Eason Lin |
+| go/github.com/tiendc/go-deepcopy | v1.7.2 | Go, косвенная | Серверные команды | go.mod → github.com/tiendc/go-deepcopy | MIT |  | Copyright (c) 2023 tiendc |
+| go/github.com/xuri/efp | v0.0.3-0.20260924042702-217b81952dec | Go, косвенная | Серверные команды | go.mod → github.com/xuri/efp | BSD-3-Clause |  | Copyright (c) 2017 - 2026 Ri Xu All rights reserved |
+| go/github.com/xuri/nfp | v0.0.2-0.20250530014748-2ddeb826f9a9 | Go, косвенная | Серверные команды | go.mod → github.com/xuri/nfp | BSD-3-Clause |  | Copyright (c) 2022-2025 Ri Xu All rights reserved |
+| go/golang.org/x/mod | v0.42.0 | Go, косвенная | Серверные команды | go.mod → golang.org/x/mod | BSD-3-Clause |  | Copyright 2009 The Go Authors |
+| go/golang.org/x/net | v0.64.0 | Go, косвенная | Серверные команды | go.mod → golang.org/x/net | BSD-3-Clause |  | Copyright 2009 The Go Authors |
+| go/golang.org/x/sync | v0.25.0 | Go, косвенная | Серверные команды | go.mod → golang.org/x/sync | BSD-3-Clause |  | Copyright 2009 The Go Authors |
+| go/golang.org/x/sys | v0.50.0 | Go, косвенная | Серверные команды | go.mod → golang.org/x/sys | BSD-3-Clause |  | Copyright 2009 The Go Authors |
+| go/golang.org/x/time | v0.15.0 | Go, косвенная | Серверные команды | go.mod → golang.org/x/time | BSD-3-Clause |  | Copyright 2009 The Go Authors |
+| go/golang.org/x/tools | v0.52.0 | Go, косвенная | Серверные команды | go.mod → golang.org/x/tools | BSD-3-Clause |  | Copyright 2009 The Go Authors |
+| go/gopkg.in/yaml.v2 | v2.4.0 | Go, косвенная | Серверные команды | go.mod → gopkg.in/yaml.v2 | Apache-2.0 |  | Copyright {yyyy} {name of copyright owner}; Copyright (c) 2006 Kirill Simonov |
+| go/gopkg.in/yaml.v3 | v3.0.1 | Go, косвенная | Серверные команды | go.mod → gopkg.in/yaml.v3 | Apache-2.0 |  | Copyright (c) 2006-2010 Kirill Simonov; Copyright (c) 2006-2011 Kirill Simonov; Copyright (c) 2011-2019 Canonical Ltd |
+| go/sigs.k8s.io/yaml | v1.3.0 | Go, косвенная | Серверные команды | go.mod → sigs.k8s.io/yaml | BSD-3-Clause |  | Copyright (c) 2014 Sam Ghods; Copyright (c) 2012 The Go Authors. All rights reserved |
 
-Значки интерфейса и графика экрана входа нарисованы разработчиком системы, права на них принадлежат правообладателю системы, и в настоящий перечень они не входят.
+### Источники дополнительных материалов
+
+- node_modules/@emnapi/core — https://registry.npmjs.org/@emnapi/core/-/core-2.0.0-beta.2.tgz — package/LICENSE
+- node_modules/@emnapi/runtime — https://registry.npmjs.org/@emnapi/runtime/-/runtime-2.0.0-beta.2.tgz — package/LICENSE
+- node_modules/@emnapi/wasi-threads — https://registry.npmjs.org/@emnapi/wasi-threads/-/wasi-threads-2.2.0.tgz — package/LICENSE
+- node_modules/@napi-rs/canvas — Архив npm. LICENSE
+- node_modules/@napi-rs/canvas-android-arm64 — Декларация MIT в package.json. У платформенной сборки нет отдельного текста. Проверить встроенные компоненты.
+- node_modules/@napi-rs/canvas-darwin-arm64 — Декларация MIT в package.json. У платформенной сборки нет отдельного текста. Проверить встроенные компоненты.
+- node_modules/@napi-rs/canvas-darwin-x64 — Декларация MIT в package.json. У платформенной сборки нет отдельного текста. Проверить встроенные компоненты.
+- node_modules/@napi-rs/canvas-linux-arm-gnueabihf — Декларация MIT в package.json. У платформенной сборки нет отдельного текста. Проверить встроенные компоненты.
+- node_modules/@napi-rs/canvas-linux-arm64-gnu — Декларация MIT в package.json. У платформенной сборки нет отдельного текста. Проверить встроенные компоненты.
+- node_modules/@napi-rs/canvas-linux-arm64-musl — Декларация MIT в package.json. У платформенной сборки нет отдельного текста. Проверить встроенные компоненты.
+- node_modules/@napi-rs/canvas-linux-riscv64-gnu — Декларация MIT в package.json. У платформенной сборки нет отдельного текста. Проверить встроенные компоненты.
+- node_modules/@napi-rs/canvas-linux-x64-gnu — Декларация MIT в package.json. У платформенной сборки нет отдельного текста. Проверить встроенные компоненты.
+- node_modules/@napi-rs/canvas-linux-x64-musl — Декларация MIT в package.json. У платформенной сборки нет отдельного текста. Проверить встроенные компоненты.
+- node_modules/@napi-rs/canvas-win32-arm64-msvc — Декларация MIT в package.json. У платформенной сборки нет отдельного текста. Проверить встроенные компоненты.
+- node_modules/@napi-rs/canvas-win32-x64-msvc — Декларация MIT в package.json. У платформенной сборки нет отдельного текста. Проверить встроенные компоненты.
+- node_modules/@napi-rs/wasm-runtime — https://codeload.github.com/napi-rs/napi-rs/tar.gz/4fff029f67693d08be0ff16818eb9ead2637a99e (исходники, 4fff029f67693d08be0ff16818eb9ead2637a99e) — LICENSE рабочей области. Для dist/fs.js приложен текст buffer 6.0.3 по исходникам сборки. Отдельно сверить вхождение base64-js и ieee754.
+- node_modules/@rolldown/binding-android-arm-eabi — Декларация MIT в package.json. У платформенной сборки нет отдельного текста. Проверить встроенные компоненты.
+- node_modules/@rolldown/binding-android-arm64 — Декларация MIT в package.json. У платформенной сборки нет отдельного текста. Проверить встроенные компоненты.
+- node_modules/@rolldown/binding-darwin-arm64 — Декларация MIT в package.json. У платформенной сборки нет отдельного текста. Проверить встроенные компоненты.
+- node_modules/@rolldown/binding-darwin-x64 — Декларация MIT в package.json. У платформенной сборки нет отдельного текста. Проверить встроенные компоненты.
+- node_modules/@rolldown/binding-freebsd-x64 — Декларация MIT в package.json. У платформенной сборки нет отдельного текста. Проверить встроенные компоненты.
+- node_modules/@rolldown/binding-linux-arm-gnueabihf — Декларация MIT в package.json. У платформенной сборки нет отдельного текста. Проверить встроенные компоненты.
+- node_modules/@rolldown/binding-linux-arm64-gnu — Декларация MIT в package.json. У платформенной сборки нет отдельного текста. Проверить встроенные компоненты.
+- node_modules/@rolldown/binding-linux-arm64-musl — Декларация MIT в package.json. У платформенной сборки нет отдельного текста. Проверить встроенные компоненты.
+- node_modules/@rolldown/binding-linux-ppc64-gnu — Декларация MIT в package.json. У платформенной сборки нет отдельного текста. Проверить встроенные компоненты.
+- node_modules/@rolldown/binding-linux-s390x-gnu — Декларация MIT в package.json. У платформенной сборки нет отдельного текста. Проверить встроенные компоненты.
+- node_modules/@rolldown/binding-linux-x64-gnu — Декларация MIT в package.json. У платформенной сборки нет отдельного текста. Проверить встроенные компоненты.
+- node_modules/@rolldown/binding-linux-x64-musl — Декларация MIT в package.json. У платформенной сборки нет отдельного текста. Проверить встроенные компоненты.
+- node_modules/@rolldown/binding-openharmony-arm64 — Декларация MIT в package.json. У платформенной сборки нет отдельного текста. Проверить встроенные компоненты.
+- node_modules/@rolldown/binding-wasm32-wasi — Декларация MIT в package.json. У платформенной сборки нет отдельного текста. Проверить встроенные компоненты.
+- node_modules/@rolldown/binding-win32-arm64-msvc — Декларация MIT в package.json. У платформенной сборки нет отдельного текста. Проверить встроенные компоненты.
+- node_modules/@rolldown/binding-win32-x64-msvc — Декларация MIT в package.json. У платформенной сборки нет отдельного текста. Проверить встроенные компоненты.
+- node_modules/@tiptap/pm — Архив npm. THIRD_PARTY_LICENSES.md
+- node_modules/@tybys/wasm-util — https://registry.npmjs.org/@tybys/wasm-util/-/wasm-util-0.10.5.tgz — package/LICENSE
+- node_modules/brotli — MIT в package.json, Apache-2.0 в заголовках dec/*.js. LICENSE подмодуля vendor/brotli не подтверждает лицензию декодера. Нужна сверка обеих частей.
+- node_modules/dfa — MIT. Нет подтверждённого полного текста.
+- node_modules/fontkit — MIT. Уточнить оригинальные тексты и заимствования base64-arraybuffer и HarfBuzz.
+- node_modules/lightningcss-android-arm64 — package/LICENSE, идентичен LICENSE головного пакета lightningcss
+- node_modules/lightningcss-darwin-arm64 — package/LICENSE, идентичен LICENSE головного пакета lightningcss
+- node_modules/lightningcss-darwin-x64 — package/LICENSE, идентичен LICENSE головного пакета lightningcss
+- node_modules/lightningcss-freebsd-x64 — package/LICENSE, идентичен LICENSE головного пакета lightningcss
+- node_modules/lightningcss-linux-arm-gnueabihf — package/LICENSE, идентичен LICENSE головного пакета lightningcss
+- node_modules/lightningcss-linux-arm64-gnu — package/LICENSE, идентичен LICENSE головного пакета lightningcss
+- node_modules/lightningcss-linux-arm64-musl — package/LICENSE, идентичен LICENSE головного пакета lightningcss
+- node_modules/lightningcss-linux-x64-gnu — package/LICENSE, идентичен LICENSE головного пакета lightningcss
+- node_modules/lightningcss-linux-x64-musl — package/LICENSE, идентичен LICENSE головного пакета lightningcss
+- node_modules/lightningcss-win32-arm64-msvc — package/LICENSE, идентичен LICENSE головного пакета lightningcss
+- node_modules/lightningcss-win32-x64-msvc — package/LICENSE, идентичен LICENSE головного пакета lightningcss
+- node_modules/rolldown — Архив npm. LICENSE, THIRD-PARTY-LICENSE
+- node_modules/saxes — https://codeload.github.com/lddubeau/saxes/tar.gz/v5.0.1 (исходники, 6ef6a275b20f19cb67808daf0d8f64e06aaf5b0e)
+- node_modules/tslib — Архив npm. CopyrightNotice.txt
+
+### Неустановленные лицензии
+
+Нет пропусков в обозначениях.
+
+### Встроенные ресурсы и инфраструктура
+
+Шрифты интерфейса и PDF описаны ниже. Проверить встроенный код PDF, графику, значки и средства установки по файлам конкретной версии.
+Для инфраструктуры сверить все передаваемые образы, системные пакеты, дополнительные инструменты базы и резервного копирования. Ведомость образов зависит от поставки и ведётся отдельно.
+
+## 6. Шрифты
+
+### Montserrat · четыре локальных WOFF2 для интерфейса
+
+```text
+Copyright 2024 The Montserrat.Git Project Authors (https://github.com/JulietaUla/Montserrat.git)
+
+This Font Software is licensed under the SIL Open Font License, Version 1.1.
+This license is copied below, and is also available with a FAQ at:
+https://openfontlicense.org
+
+
+-----------------------------------------------------------
+SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007
+-----------------------------------------------------------
+
+PREAMBLE
+The goals of the Open Font License (OFL) are to stimulate worldwide
+development of collaborative font projects, to support the font creation
+efforts of academic and linguistic communities, and to provide a free and
+open framework in which fonts may be shared and improved in partnership
+with others.
+
+The OFL allows the licensed fonts to be used, studied, modified and
+redistributed freely as long as they are not sold by themselves. The
+fonts, including any derivative works, can be bundled, embedded, 
+redistributed and/or sold with any software provided that any reserved
+names are not used by derivative works. The fonts and derivatives,
+however, cannot be released under any other type of license. The
+requirement for fonts to remain under this license does not apply
+to any document created using the fonts or their derivatives.
+
+DEFINITIONS
+"Font Software" refers to the set of files released by the Copyright
+Holder(s) under this license and clearly marked as such. This may
+include source files, build scripts and documentation.
+
+"Reserved Font Name" refers to any names specified as such after the
+copyright statement(s).
+
+"Original Version" refers to the collection of Font Software components as
+distributed by the Copyright Holder(s).
+
+"Modified Version" refers to any derivative made by adding to, deleting,
+or substituting -- in part or in whole -- any of the components of the
+Original Version, by changing formats or by porting the Font Software to a
+new environment.
+
+"Author" refers to any designer, engineer, programmer, technical
+writer or other person who contributed to the Font Software.
+
+PERMISSION & CONDITIONS
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of the Font Software, to use, study, copy, merge, embed, modify,
+redistribute, and sell modified and unmodified copies of the Font
+Software, subject to the following conditions:
+
+1) Neither the Font Software nor any of its individual components,
+in Original or Modified Versions, may be sold by itself.
+
+2) Original or Modified Versions of the Font Software may be bundled,
+redistributed and/or sold with any software, provided that each copy
+contains the above copyright notice and this license. These can be
+included either as stand-alone text files, human-readable headers or
+in the appropriate machine-readable metadata fields within text or
+binary files as long as those fields can be easily viewed by the user.
+
+3) No Modified Version of the Font Software may use the Reserved Font
+Name(s) unless explicit written permission is granted by the corresponding
+Copyright Holder. This restriction only applies to the primary font name as
+presented to the users.
+
+4) The name(s) of the Copyright Holder(s) or the Author(s) of the Font
+Software shall not be used to promote, endorse or advertise any
+Modified Version, except to acknowledge the contribution(s) of the
+Copyright Holder(s) and the Author(s) or with their explicit written
+permission.
+
+5) The Font Software, modified or unmodified, in part or in whole,
+must be distributed entirely under this license, and must not be
+distributed under any other license. The requirement for fonts to
+remain under this license does not apply to any document created
+using the Font Software.
+
+TERMINATION
+This license becomes null and void if any of the above conditions are
+not met.
+
+DISCLAIMER
+THE FONT SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO ANY WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT
+OF COPYRIGHT, PATENT, TRADEMARK, OR OTHER RIGHT. IN NO EVENT SHALL THE
+COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL
+DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
+OTHER DEALINGS IN THE FONT SOFTWARE.
+```
+
+### Roboto 3.016 · PDF в браузере, pdfmake 0.3.14, Regular, Medium, Italic, MediumItalic
+
+```text
+Copyright 2011 The Roboto Project Authors (https://github.com/googlefonts/roboto-classic)
+
+This Font Software is licensed under the SIL Open Font License, Version 1.1.
+This license is copied below, and is also available with a FAQ at:
+https://openfontlicense.org
+
+
+-----------------------------------------------------------
+SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007
+-----------------------------------------------------------
+
+PREAMBLE
+The goals of the Open Font License (OFL) are to stimulate worldwide
+development of collaborative font projects, to support the font creation
+efforts of academic and linguistic communities, and to provide a free and
+open framework in which fonts may be shared and improved in partnership
+with others.
+
+The OFL allows the licensed fonts to be used, studied, modified and
+redistributed freely as long as they are not sold by themselves. The
+fonts, including any derivative works, can be bundled, embedded, 
+redistributed and/or sold with any software provided that any reserved
+names are not used by derivative works. The fonts and derivatives,
+however, cannot be released under any other type of license. The
+requirement for fonts to remain under this license does not apply
+to any document created using the fonts or their derivatives.
+
+DEFINITIONS
+"Font Software" refers to the set of files released by the Copyright
+Holder(s) under this license and clearly marked as such. This may
+include source files, build scripts and documentation.
+
+"Reserved Font Name" refers to any names specified as such after the
+copyright statement(s).
+
+"Original Version" refers to the collection of Font Software components as
+distributed by the Copyright Holder(s).
+
+"Modified Version" refers to any derivative made by adding to, deleting,
+or substituting -- in part or in whole -- any of the components of the
+Original Version, by changing formats or by porting the Font Software to a
+new environment.
+
+"Author" refers to any designer, engineer, programmer, technical
+writer or other person who contributed to the Font Software.
+
+PERMISSION & CONDITIONS
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of the Font Software, to use, study, copy, merge, embed, modify,
+redistribute, and sell modified and unmodified copies of the Font
+Software, subject to the following conditions:
+
+1) Neither the Font Software nor any of its individual components,
+in Original or Modified Versions, may be sold by itself.
+
+2) Original or Modified Versions of the Font Software may be bundled,
+redistributed and/or sold with any software, provided that each copy
+contains the above copyright notice and this license. These can be
+included either as stand-alone text files, human-readable headers or
+in the appropriate machine-readable metadata fields within text or
+binary files as long as those fields can be easily viewed by the user.
+
+3) No Modified Version of the Font Software may use the Reserved Font
+Name(s) unless explicit written permission is granted by the corresponding
+Copyright Holder. This restriction only applies to the primary font name as
+presented to the users.
+
+4) The name(s) of the Copyright Holder(s) or the Author(s) of the Font
+Software shall not be used to promote, endorse or advertise any
+Modified Version, except to acknowledge the contribution(s) of the
+Copyright Holder(s) and the Author(s) or with their explicit written
+permission.
+
+5) The Font Software, modified or unmodified, in part or in whole,
+must be distributed entirely under this license, and must not be
+distributed under any other license. The requirement for fonts to
+remain under this license does not apply to any document created
+using the Font Software.
+
+TERMINATION
+This license becomes null and void if any of the above conditions are
+not met.
+
+DISCLAIMER
+THE FONT SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO ANY WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT
+OF COPYRIGHT, PATENT, TRADEMARK, OR OTHER RIGHT. IN NO EVENT SHALL THE
+COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL
+DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
+OTHER DEALINGS IN THE FONT SOFTWARE.
+```
+
+### DejaVu Sans · PDF на сервере · `internal/export/fonts/LICENSE`
+
+```text
+Fonts are (c) Bitstream (see below). DejaVu changes are in public domain.
+Glyphs imported from Arev fonts are (c) Tavmjong Bah (see below)
+
+
+Bitstream Vera Fonts Copyright
+------------------------------
+
+Copyright (c) 2003 by Bitstream, Inc. All Rights Reserved. Bitstream Vera is
+a trademark of Bitstream, Inc.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of the fonts accompanying this license ("Fonts") and associated
+documentation files (the "Font Software"), to reproduce and distribute the
+Font Software, including without limitation the rights to use, copy, merge,
+publish, distribute, and/or sell copies of the Font Software, and to permit
+persons to whom the Font Software is furnished to do so, subject to the
+following conditions:
+
+The above copyright and trademark notices and this permission notice shall
+be included in all copies of one or more of the Font Software typefaces.
+
+The Font Software may be modified, altered, or added to, and in particular
+the designs of glyphs or characters in the Fonts may be modified and
+additional glyphs or characters may be added to the Fonts, only if the fonts
+are renamed to names not containing either the words "Bitstream" or the word
+"Vera".
+
+This License becomes null and void to the extent applicable to Fonts or Font
+Software that has been modified and is distributed under the "Bitstream
+Vera" names.
+
+The Font Software may be sold as part of a larger software package but no
+copy of one or more of the Font Software typefaces may be sold by itself.
+
+THE FONT SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS
+OR IMPLIED, INCLUDING BUT NOT LIMITED TO ANY WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT OF COPYRIGHT, PATENT,
+TRADEMARK, OR OTHER RIGHT. IN NO EVENT SHALL BITSTREAM OR THE GNOME
+FOUNDATION BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, INCLUDING
+ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL DAMAGES,
+WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF
+THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM OTHER DEALINGS IN THE
+FONT SOFTWARE.
+
+Except as contained in this notice, the names of Gnome, the Gnome
+Foundation, and Bitstream Inc., shall not be used in advertising or
+otherwise to promote the sale, use or other dealings in this Font Software
+without prior written authorization from the Gnome Foundation or Bitstream
+Inc., respectively. For further information, contact: fonts at gnome dot
+org.
+
+Arev Fonts Copyright
+------------------------------
+
+Copyright (c) 2006 by Tavmjong Bah. All Rights Reserved.
+
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of the fonts accompanying this license ("Fonts") and
+associated documentation files (the "Font Software"), to reproduce
+and distribute the modifications to the Bitstream Vera Font Software,
+including without limitation the rights to use, copy, merge, publish,
+distribute, and/or sell copies of the Font Software, and to permit
+persons to whom the Font Software is furnished to do so, subject to
+the following conditions:
+
+The above copyright and trademark notices and this permission notice
+shall be included in all copies of one or more of the Font Software
+typefaces.
+
+The Font Software may be modified, altered, or added to, and in
+particular the designs of glyphs or characters in the Fonts may be
+modified and additional glyphs or characters may be added to the
+Fonts, only if the fonts are renamed to names not containing either
+the words "Tavmjong Bah" or the word "Arev".
+
+This License becomes null and void to the extent applicable to Fonts
+or Font Software that has been modified and is distributed under the 
+"Tavmjong Bah Arev" names.
+
+The Font Software may be sold as part of a larger software package but
+no copy of one or more of the Font Software typefaces may be sold by
+itself.
+
+THE FONT SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO ANY WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT
+OF COPYRIGHT, PATENT, TRADEMARK, OR OTHER RIGHT. IN NO EVENT SHALL
+TAVMJONG BAH BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL
+DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
+OTHER DEALINGS IN THE FONT SOFTWARE.
+
+Except as contained in this notice, the name of Tavmjong Bah shall not
+be used in advertising or otherwise to promote the sale, use or other
+dealings in this Font Software without prior written authorization
+from Tavmjong Bah. For further information, contact: tavmjong @ free
+. fr.
+
+TeX Gyre DJV Math
+-----------------
+Fonts are (c) Bitstream (see below). DejaVu changes are in public domain.
+
+Math extensions done by B. Jackowski, P. Strzelczyk and P. Pianowski
+(on behalf of TeX users groups) are in public domain.
+
+Letters imported from Euler Fraktur from AMSfonts are (c) American
+Mathematical Society (see below).
+Bitstream Vera Fonts Copyright
+Copyright (c) 2003 by Bitstream, Inc. All Rights Reserved. Bitstream Vera
+is a trademark of Bitstream, Inc.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of the fonts accompanying this license (“Fonts”) and associated
+documentation
+files (the “Font Software”), to reproduce and distribute the Font Software,
+including without limitation the rights to use, copy, merge, publish,
+distribute,
+and/or sell copies of the Font Software, and to permit persons  to whom
+the Font Software is furnished to do so, subject to the following
+conditions:
+
+The above copyright and trademark notices and this permission notice
+shall be
+included in all copies of one or more of the Font Software typefaces.
+
+The Font Software may be modified, altered, or added to, and in particular
+the designs of glyphs or characters in the Fonts may be modified and
+additional
+glyphs or characters may be added to the Fonts, only if the fonts are
+renamed
+to names not containing either the words “Bitstream” or the word “Vera”.
+
+This License becomes null and void to the extent applicable to Fonts or
+Font Software
+that has been modified and is distributed under the “Bitstream Vera”
+names.
+
+The Font Software may be sold as part of a larger software package but
+no copy
+of one or more of the Font Software typefaces may be sold by itself.
+
+THE FONT SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS
+OR IMPLIED, INCLUDING BUT NOT LIMITED TO ANY WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT OF COPYRIGHT, PATENT,
+TRADEMARK, OR OTHER RIGHT. IN NO EVENT SHALL BITSTREAM OR THE GNOME
+FOUNDATION
+BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, INCLUDING ANY GENERAL,
+SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL DAMAGES, WHETHER IN AN
+ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF THE USE OR
+INABILITY TO USE
+THE FONT SOFTWARE OR FROM OTHER DEALINGS IN THE FONT SOFTWARE.
+Except as contained in this notice, the names of GNOME, the GNOME
+Foundation,
+and Bitstream Inc., shall not be used in advertising or otherwise to promote
+the sale, use or other dealings in this Font Software without prior written
+authorization from the GNOME Foundation or Bitstream Inc., respectively.
+For further information, contact: fonts at gnome dot org.
+
+AMSFonts (v. 2.2) copyright
+
+The PostScript Type 1 implementation of the AMSFonts produced by and
+previously distributed by Blue Sky Research and Y&Y, Inc. are now freely
+available for general use. This has been accomplished through the
+cooperation
+of a consortium of scientific publishers with Blue Sky Research and Y&Y.
+Members of this consortium include:
+
+Elsevier Science IBM Corporation Society for Industrial and Applied
+Mathematics (SIAM) Springer-Verlag American Mathematical Society (AMS)
+
+In order to assure the authenticity of these fonts, copyright will be
+held by
+the American Mathematical Society. This is not meant to restrict in any way
+the legitimate use of the fonts, such as (but not limited to) electronic
+distribution of documents containing these fonts, inclusion of these fonts
+into other public domain or commercial font collections or computer
+applications, use of the outline data to create derivative fonts and/or
+faces, etc. However, the AMS does require that the AMS copyright notice be
+removed from any derivative versions of the fonts which have been altered in
+any way. In addition, to ensure the fidelity of TeX documents using Computer
+Modern fonts, Professor Donald Knuth, creator of the Computer Modern faces,
+has requested that any alterations which yield different font metrics be
+given a different name.
+
+$Id$
+```
 
 ## 7. Тексты лицензий
 
@@ -626,7 +1421,387 @@ Apache License
    limitations under the License.
 ```
 
-### 7.3. MIT
+### 7.3. MPL-2.0
+
+Компоненты: `lightningcss` 1.33.0, `lightningcss-android-arm64` 1.33.0, `lightningcss-darwin-arm64` 1.33.0, `lightningcss-darwin-x64` 1.33.0, `lightningcss-freebsd-x64` 1.33.0, `lightningcss-linux-arm-gnueabihf` 1.33.0, `lightningcss-linux-arm64-gnu` 1.33.0, `lightningcss-linux-arm64-musl` 1.33.0, `lightningcss-linux-x64-gnu` 1.33.0, `lightningcss-linux-x64-musl` 1.33.0, `lightningcss-win32-arm64-msvc` 1.33.0, `lightningcss-win32-x64-msvc` 1.33.0
+
+```text
+Mozilla Public License Version 2.0
+==================================
+
+1. Definitions
+--------------
+
+1.1. "Contributor"
+means each individual or legal entity that creates, contributes to
+the creation of, or owns Covered Software.
+
+1.2. "Contributor Version"
+means the combination of the Contributions of others (if any) used
+by a Contributor and that particular Contributor's Contribution.
+
+1.3. "Contribution"
+means Covered Software of a particular Contributor.
+
+1.4. "Covered Software"
+means Source Code Form to which the initial Contributor has attached
+the notice in Exhibit A, the Executable Form of such Source Code
+Form, and Modifications of such Source Code Form, in each case
+including portions thereof.
+
+1.5. "Incompatible With Secondary Licenses"
+means
+
+(a) that the initial Contributor has attached the notice described
+in Exhibit B to the Covered Software; or
+
+(b) that the Covered Software was made available under the terms of
+version 1.1 or earlier of the License, but not also under the
+terms of a Secondary License.
+
+1.6. "Executable Form"
+means any form of the work other than Source Code Form.
+
+1.7. "Larger Work"
+means a work that combines Covered Software with other material, in
+a separate file or files, that is not Covered Software.
+
+1.8. "License"
+means this document.
+
+1.9. "Licensable"
+means having the right to grant, to the maximum extent possible,
+whether at the time of the initial grant or subsequently, any and
+all of the rights conveyed by this License.
+
+1.10. "Modifications"
+means any of the following:
+
+(a) any file in Source Code Form that results from an addition to,
+deletion from, or modification of the contents of Covered
+Software; or
+
+(b) any new file in Source Code Form that contains any Covered
+Software.
+
+1.11. "Patent Claims" of a Contributor
+means any patent claim(s), including without limitation, method,
+process, and apparatus claims, in any patent Licensable by such
+Contributor that would be infringed, but for the grant of the
+License, by the making, using, selling, offering for sale, having
+made, import, or transfer of either its Contributions or its
+Contributor Version.
+
+1.12. "Secondary License"
+means either the GNU General Public License, Version 2.0, the GNU
+Lesser General Public License, Version 2.1, the GNU Affero General
+Public License, Version 3.0, or any later versions of those
+licenses.
+
+1.13. "Source Code Form"
+means the form of the work preferred for making modifications.
+
+1.14. "You" (or "Your")
+means an individual or a legal entity exercising rights under this
+License. For legal entities, "You" includes any entity that
+controls, is controlled by, or is under common control with You. For
+purposes of this definition, "control" means (a) the power, direct
+or indirect, to cause the direction or management of such entity,
+whether by contract or otherwise, or (b) ownership of more than
+fifty percent (50%) of the outstanding shares or beneficial
+ownership of such entity.
+
+2. License Grants and Conditions
+--------------------------------
+
+2.1. Grants
+
+Each Contributor hereby grants You a world-wide, royalty-free,
+non-exclusive license:
+
+(a) under intellectual property rights (other than patent or trademark)
+Licensable by such Contributor to use, reproduce, make available,
+modify, display, perform, distribute, and otherwise exploit its
+Contributions, either on an unmodified basis, with Modifications, or
+as part of a Larger Work; and
+
+(b) under Patent Claims of such Contributor to make, use, sell, offer
+for sale, have made, import, and otherwise transfer either its
+Contributions or its Contributor Version.
+
+2.2. Effective Date
+
+The licenses granted in Section 2.1 with respect to any Contribution
+become effective for each Contribution on the date the Contributor first
+distributes such Contribution.
+
+2.3. Limitations on Grant Scope
+
+The licenses granted in this Section 2 are the only rights granted under
+this License. No additional rights or licenses will be implied from the
+distribution or licensing of Covered Software under this License.
+Notwithstanding Section 2.1(b) above, no patent license is granted by a
+Contributor:
+
+(a) for any code that a Contributor has removed from Covered Software;
+or
+
+(b) for infringements caused by: (i) Your and any other third party's
+modifications of Covered Software, or (ii) the combination of its
+Contributions with other software (except as part of its Contributor
+Version); or
+
+(c) under Patent Claims infringed by Covered Software in the absence of
+its Contributions.
+
+This License does not grant any rights in the trademarks, service marks,
+or logos of any Contributor (except as may be necessary to comply with
+the notice requirements in Section 3.4).
+
+2.4. Subsequent Licenses
+
+No Contributor makes additional grants as a result of Your choice to
+distribute the Covered Software under a subsequent version of this
+License (see Section 10.2) or under the terms of a Secondary License (if
+permitted under the terms of Section 3.3).
+
+2.5. Representation
+
+Each Contributor represents that the Contributor believes its
+Contributions are its original creation(s) or it has sufficient rights
+to grant the rights to its Contributions conveyed by this License.
+
+2.6. Fair Use
+
+This License is not intended to limit any rights You have under
+applicable copyright doctrines of fair use, fair dealing, or other
+equivalents.
+
+2.7. Conditions
+
+Sections 3.1, 3.2, 3.3, and 3.4 are conditions of the licenses granted
+in Section 2.1.
+
+3. Responsibilities
+-------------------
+
+3.1. Distribution of Source Form
+
+All distribution of Covered Software in Source Code Form, including any
+Modifications that You create or to which You contribute, must be under
+the terms of this License. You must inform recipients that the Source
+Code Form of the Covered Software is governed by the terms of this
+License, and how they can obtain a copy of this License. You may not
+attempt to alter or restrict the recipients' rights in the Source Code
+Form.
+
+3.2. Distribution of Executable Form
+
+If You distribute Covered Software in Executable Form then:
+
+(a) such Covered Software must also be made available in Source Code
+Form, as described in Section 3.1, and You must inform recipients of
+the Executable Form how they can obtain a copy of such Source Code
+Form by reasonable means in a timely manner, at a charge no more
+than the cost of distribution to the recipient; and
+
+(b) You may distribute such Executable Form under the terms of this
+License, or sublicense it under different terms, provided that the
+license for the Executable Form does not attempt to limit or alter
+the recipients' rights in the Source Code Form under this License.
+
+3.3. Distribution of a Larger Work
+
+You may create and distribute a Larger Work under terms of Your choice,
+provided that You also comply with the requirements of this License for
+the Covered Software. If the Larger Work is a combination of Covered
+Software with a work governed by one or more Secondary Licenses, and the
+Covered Software is not Incompatible With Secondary Licenses, this
+License permits You to additionally distribute such Covered Software
+under the terms of such Secondary License(s), so that the recipient of
+the Larger Work may, at their option, further distribute the Covered
+Software under the terms of either this License or such Secondary
+License(s).
+
+3.4. Notices
+
+You may not remove or alter the substance of any license notices
+(including copyright notices, patent notices, disclaimers of warranty,
+or limitations of liability) contained within the Source Code Form of
+the Covered Software, except that You may alter any license notices to
+the extent required to remedy known factual inaccuracies.
+
+3.5. Application of Additional Terms
+
+You may choose to offer, and to charge a fee for, warranty, support,
+indemnity or liability obligations to one or more recipients of Covered
+Software. However, You may do so only on Your own behalf, and not on
+behalf of any Contributor. You must make it absolutely clear that any
+such warranty, support, indemnity, or liability obligation is offered by
+You alone, and You hereby agree to indemnify every Contributor for any
+liability incurred by such Contributor as a result of warranty, support,
+indemnity or liability terms You offer. You may include additional
+disclaimers of warranty and limitations of liability specific to any
+jurisdiction.
+
+4. Inability to Comply Due to Statute or Regulation
+---------------------------------------------------
+
+If it is impossible for You to comply with any of the terms of this
+License with respect to some or all of the Covered Software due to
+statute, judicial order, or regulation then You must: (a) comply with
+the terms of this License to the maximum extent possible; and (b)
+describe the limitations and the code they affect. Such description must
+be placed in a text file included with all distributions of the Covered
+Software under this License. Except to the extent prohibited by statute
+or regulation, such description must be sufficiently detailed for a
+recipient of ordinary skill to be able to understand it.
+
+5. Termination
+--------------
+
+5.1. The rights granted under this License will terminate automatically
+if You fail to comply with any of its terms. However, if You become
+compliant, then the rights granted under this License from a particular
+Contributor are reinstated (a) provisionally, unless and until such
+Contributor explicitly and finally terminates Your grants, and (b) on an
+ongoing basis, if such Contributor fails to notify You of the
+non-compliance by some reasonable means prior to 60 days after You have
+come back into compliance. Moreover, Your grants from a particular
+Contributor are reinstated on an ongoing basis if such Contributor
+notifies You of the non-compliance by some reasonable means, this is the
+first time You have received notice of non-compliance with this License
+from such Contributor, and You become compliant prior to 30 days after
+Your receipt of the notice.
+
+5.2. If You initiate litigation against any entity by asserting a patent
+infringement claim (excluding declaratory judgment actions,
+counter-claims, and cross-claims) alleging that a Contributor Version
+directly or indirectly infringes any patent, then the rights granted to
+You by any and all Contributors for the Covered Software under Section
+2.1 of this License shall terminate.
+
+5.3. In the event of termination under Sections 5.1 or 5.2 above, all
+end user license agreements (excluding distributors and resellers) which
+have been validly granted by You or Your distributors under this License
+prior to termination shall survive termination.
+
+************************************************************************
+* *
+* 6. Disclaimer of Warranty *
+* ------------------------- *
+* *
+* Covered Software is provided under this License on an "as is" *
+* basis, without warranty of any kind, either expressed, implied, or *
+* statutory, including, without limitation, warranties that the *
+* Covered Software is free of defects, merchantable, fit for a *
+* particular purpose or non-infringing. The entire risk as to the *
+* quality and performance of the Covered Software is with You. *
+* Should any Covered Software prove defective in any respect, You *
+* (not any Contributor) assume the cost of any necessary servicing, *
+* repair, or correction. This disclaimer of warranty constitutes an *
+* essential part of this License. No use of any Covered Software is *
+* authorized under this License except under this disclaimer. *
+* *
+************************************************************************
+
+************************************************************************
+* *
+* 7. Limitation of Liability *
+* -------------------------- *
+* *
+* Under no circumstances and under no legal theory, whether tort *
+* (including negligence), contract, or otherwise, shall any *
+* Contributor, or anyone who distributes Covered Software as *
+* permitted above, be liable to You for any direct, indirect, *
+* special, incidental, or consequential damages of any character *
+* including, without limitation, damages for lost profits, loss of *
+* goodwill, work stoppage, computer failure or malfunction, or any *
+* and all other commercial damages or losses, even if such party *
+* shall have been informed of the possibility of such damages. This *
+* limitation of liability shall not apply to liability for death or *
+* personal injury resulting from such party's negligence to the *
+* extent applicable law prohibits such limitation. Some *
+* jurisdictions do not allow the exclusion or limitation of *
+* incidental or consequential damages, so this exclusion and *
+* limitation may not apply to You. *
+* *
+************************************************************************
+
+8. Litigation
+-------------
+
+Any litigation relating to this License may be brought only in the
+courts of a jurisdiction where the defendant maintains its principal
+place of business and such litigation shall be governed by laws of that
+jurisdiction, without reference to its conflict-of-law provisions.
+Nothing in this Section shall prevent a party's ability to bring
+cross-claims or counter-claims.
+
+9. Miscellaneous
+----------------
+
+This License represents the complete agreement concerning the subject
+matter hereof. If any provision of this License is held to be
+unenforceable, such provision shall be reformed only to the extent
+necessary to make it enforceable. Any law or regulation which provides
+that the language of a contract shall be construed against the drafter
+shall not be used to construe this License against a Contributor.
+
+10. Versions of the License
+---------------------------
+
+10.1. New Versions
+
+Mozilla Foundation is the license steward. Except as provided in Section
+10.3, no one other than the license steward has the right to modify or
+publish new versions of this License. Each version will be given a
+distinguishing version number.
+
+10.2. Effect of New Versions
+
+You may distribute the Covered Software under the terms of the version
+of the License under which You originally received the Covered Software,
+or under the terms of any subsequent version published by the license
+steward.
+
+10.3. Modified Versions
+
+If you create software not governed by this License, and you want to
+create a new license for such software, you may create and use a
+modified version of this License if you rename the license and remove
+any references to the name of the license steward (except to note that
+such modified license differs from this License).
+
+10.4. Distributing Source Code Form that is Incompatible With Secondary
+Licenses
+
+If You choose to distribute Source Code Form that is Incompatible With
+Secondary Licenses under the terms of this version of the License, the
+notice described in Exhibit B of this License must be attached.
+
+Exhibit A - Source Code Form License Notice
+-------------------------------------------
+
+This Source Code Form is subject to the terms of the Mozilla Public
+License, v. 2.0. If a copy of the MPL was not distributed with this
+file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+If it is not possible or desirable to put the notice in a particular
+file, then You may include the notice in a location (such as a LICENSE
+file in a relevant directory) where a recipient would be likely to look
+for such a notice.
+
+You may add additional accurate notices of copyright ownership.
+
+Exhibit B - "Incompatible With Secondary Licenses" Notice
+---------------------------------------------------------
+
+This Source Code Form is "Incompatible With Secondary Licenses", as
+defined by the Mozilla Public License, v. 2.0.
+```
+
+### 7.4. MIT
 
 Компоненты: `prosemirror-commands` 1.7.2, `prosemirror-dropcursor` 1.8.4, `prosemirror-gapcursor` 1.4.1, `prosemirror-history` 1.5.1, `prosemirror-inputrules` 1.5.1, `prosemirror-keymap` 1.2.3, `prosemirror-model` 1.25.12, `prosemirror-schema-list` 1.5.1, `prosemirror-state` 1.4.4, `prosemirror-transform` 1.12.2, `prosemirror-view` 1.42.6
 
@@ -652,7 +1827,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### 7.4. MIT
+### 7.5. MIT
 
 Компоненты: `@vue/compiler-core` 3.5.45, `@vue/compiler-dom` 3.5.45, `@vue/compiler-sfc` 3.5.45, `@vue/compiler-ssr` 3.5.45, `@vue/reactivity` 3.5.45, `@vue/runtime-core` 3.5.45, `@vue/runtime-dom` 3.5.45, `@vue/server-renderer` 3.5.45, `@vue/shared` 3.5.45, `vue` 3.5.45
 
@@ -680,9 +1855,9 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### 7.5. BSD-3-Clause
+### 7.6. BSD-3-Clause
 
-Компоненты: `filippo.io/hpke` v0.4.0, `golang.org/x/crypto` v0.58.0, `golang.org/x/image` v0.47.0, `golang.org/x/mod` v0.41.0, `golang.org/x/net` v0.62.0, `golang.org/x/sync` v0.24.0, `golang.org/x/sys` v0.49.0, `golang.org/x/text` v0.43.0, `golang.org/x/time` v0.15.0, `golang.org/x/tools` v0.51.0
+Компоненты: `filippo.io/hpke` v0.4.0, `golang.org/x/crypto` v0.60.0, `golang.org/x/image` v0.47.0, `golang.org/x/mod` v0.42.0, `golang.org/x/net` v0.64.0, `golang.org/x/sync` v0.25.0, `golang.org/x/sys` v0.50.0, `golang.org/x/text` v0.44.0, `golang.org/x/time` v0.15.0, `golang.org/x/tools` v0.52.0
 
 ```text
 Copyright 2009 The Go Authors.
@@ -714,7 +1889,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### 7.6. MIT
+### 7.7. MIT
 
 Компоненты: `@babel/helper-string-parser` 7.29.13, `@babel/helper-string-parser` 8.0.6, `@babel/helper-validator-identifier` 7.29.7, `@babel/helper-validator-identifier` 8.0.6, `@babel/types` 7.29.11, `@babel/types` 8.0.6
 
@@ -743,7 +1918,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### 7.7. MIT
+### 7.8. MIT
 
 Компоненты: `readable-stream` 2.3.8, `readable-stream` 3.6.2, `readable-stream` 4.7.0, `string_decoder` 1.1.1, `string_decoder` 1.3.0
 
@@ -797,7 +1972,7 @@ IN THE SOFTWARE.
 """
 ```
 
-### 7.8. MIT
+### 7.9. MIT
 
 Компоненты: `@jridgewell/gen-mapping` 0.3.13, `@jridgewell/remapping` 2.3.5, `@jridgewell/sourcemap-codec` 1.6.0, `@jridgewell/trace-mapping` 0.3.31
 
@@ -823,7 +1998,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### 7.9. MIT
+### 7.10. MIT
 
 Компоненты: `mlly` 1.8.2, `perfect-debounce` 2.1.0, `scule` 1.3.0, `ufo` 1.6.4
 
@@ -851,7 +2026,35 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### 7.10. MIT
+### 7.11. MIT
+
+Компоненты: `@emnapi/core` 2.0.0-beta.2, `@emnapi/runtime` 2.0.0-beta.2, `@emnapi/wasi-threads` 2.2.0
+
+```text
+MIT License
+
+Copyright (c) 2021-present Toyobayashi
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+### 7.12. MIT
 
 Компоненты: `@fast-csv/format` 4.3.5, `@fast-csv/parse` 4.3.6, `fast-csv` 4.3.6
 
@@ -879,7 +2082,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### 7.11. MIT
+### 7.13. MIT
 
 Компоненты: `@floating-ui/core` 1.8.0, `@floating-ui/dom` 1.8.0, `@floating-ui/utils` 0.2.12
 
@@ -906,7 +2109,7 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### 7.12. MIT
+### 7.14. MIT
 
 Компоненты: `@types/estree` 1.0.8, `@types/node` 14.18.63, `@types/trusted-types` 2.0.7
 
@@ -934,7 +2137,7 @@ MIT License
     SOFTWARE
 ```
 
-### 7.13. MIT
+### 7.15. MIT
 
 Компоненты: `@vue/devtools-api` 8.2.1, `@vue/devtools-kit` 8.2.1, `@vue/devtools-shared` 8.2.1
 
@@ -962,7 +2165,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### 7.14. MIT
+### 7.16. MIT
 
 Компоненты: `ast-kit` 2.2.0, `ast-kit` 3.0.0, `magic-string-ast` 1.0.3
 
@@ -990,7 +2193,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### 7.15. MIT
+### 7.17. MIT
 
 Компоненты: `compress-commons` 7.0.1, `crc32-stream` 7.0.1, `zip-stream` 7.0.5
 
@@ -1019,7 +2222,7 @@ FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
 OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### 7.16. MIT
+### 7.18. MIT
 
 Компоненты: `lodash.escaperegexp` 4.1.2, `lodash.groupby` 4.6.0, `lodash.uniq` 4.5.0
 
@@ -1073,7 +2276,7 @@ licenses; we recommend you read them, as their terms may differ from the
 terms above.
 ```
 
-### 7.17. MIT
+### 7.19. MIT
 
 Компоненты: `@babel/parser` 7.29.13, `@babel/parser` 8.0.7
 
@@ -1099,7 +2302,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### 7.18. MIT
+### 7.20. MIT
 
 Компоненты: `birpc` 2.9.0, `local-pkg` 1.2.1
 
@@ -1127,7 +2330,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### 7.19. MIT
+### 7.21. MIT
 
 Компоненты: `confbox` 0.2.4, `confbox` 0.3.1
 
@@ -1161,7 +2364,7 @@ copyright notices for these dependencies are available in
 `dist/THIRD-PARTY-LICENSES.md` within the distributed package.
 ```
 
-### 7.20. MIT
+### 7.22. MIT
 
 Компоненты: `estree-walker` 2.0.2, `estree-walker` 3.0.3
 
@@ -1175,7 +2378,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### 7.21. MIT
+### 7.23. MIT
 
 Компоненты: `fast-fifo` 1.3.2, `streamx` 2.28.0
 
@@ -1203,7 +2406,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### 7.22. MIT
+### 7.24. MIT
 
 Компоненты: `github.com/go-playground/locales` v0.14.2, `github.com/go-playground/universal-translator` v0.18.2
 
@@ -1231,7 +2434,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### 7.23. MIT
+### 7.25. MIT
 
 Компоненты: `github.com/jinzhu/now` v1.1.5, `gorm.io/driver/postgres` v1.6.3
 
@@ -1259,7 +2462,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### 7.24. MIT
+### 7.26. MIT
 
 Компоненты: `github.com/swaggo/swag` v1.16.6, `github.com/swaggo/swag/v2` v2.0.0-rc4
 
@@ -1287,7 +2490,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### 7.25. MIT
+### 7.27. MIT
 
 Компоненты: `lodash.isboolean` 3.0.3, `lodash.isnil` 4.0.0
 
@@ -1316,7 +2519,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### 7.26. MIT
+### 7.28. MIT
 
 Компоненты: `lodash.isequal` 4.5.0, `lodash.isfunction` 3.0.9
 
@@ -1370,7 +2573,7 @@ licenses; we recommend you read them, as their terms may differ from the
 terms above.
 ```
 
-### 7.27. MIT
+### 7.29. MIT
 
 Компоненты: `magic-string` 0.30.21, `magic-string` 1.4.3
 
@@ -1384,7 +2587,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### 7.28. MIT
+### 7.30. MIT
 
 Компоненты: `orderedmap` 2.1.1, `w3c-keyname` 2.2.8
 
@@ -1410,7 +2613,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### 7.29. MIT
+### 7.31. MIT
 
 Компоненты: `pinia` 4.1.0, `vue-router` 5.4.0
 
@@ -1438,7 +2641,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### 7.30. MIT
+### 7.32. MIT
 
 Компоненты: `pkg-types` 1.3.1, `pkg-types` 2.3.1
 
@@ -1489,7 +2692,7 @@ OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE
 USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### 7.31. MIT
+### 7.33. MIT
 
 Компоненты: `restructure` 3.0.2, `tiny-inflate` 1.0.3
 
@@ -1517,7 +2720,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### 7.32. MIT
+### 7.34. MIT
 
 Компоненты: `safe-buffer` 5.1.2, `safe-buffer` 5.2.1
 
@@ -1545,7 +2748,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### 7.33. MIT
+### 7.35. MIT
 
 Компоненты: `unicode-properties` 1.4.1, `unicode-trie` 2.0.0
 
@@ -1559,7 +2762,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### 7.34. MIT
+### 7.36. MIT
 
 Компоненты: `@jridgewell/resolve-uri` 3.1.2
 
@@ -1585,7 +2788,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### 7.35. MIT
+### 7.37. MIT
 
 Компоненты: `@kurkle/color` 0.3.4
 
@@ -1601,7 +2804,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### 7.36. MIT
+### 7.38. MIT
 
 Компоненты: `@napi-rs/canvas` 1.1.0
 
@@ -1663,7 +2866,57 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### 7.37. MIT
+### 7.39. MIT
+
+Компоненты: `@napi-rs/wasm-runtime` 1.2.6
+
+```text
+MIT License
+
+Copyright (c) 2020-present LongYinan
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+MIT License
+
+Copyright (c) 2018 GitHub
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+### 7.40. MIT
 
 Компоненты: `@noble/ciphers` 1.3.0
 
@@ -1692,7 +2945,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### 7.38. MIT
+### 7.41. MIT
 
 Компоненты: `@noble/hashes` 1.8.0
 
@@ -1720,7 +2973,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### 7.39. MIT
+### 7.42. MIT
 
 Компоненты: `@oxc-project/types` 0.156.0
 
@@ -1749,7 +3002,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### 7.40. MIT
+### 7.43. MIT
 
 Компоненты: `@rolldown/pluginutils` 1.0.1
 
@@ -1777,7 +3030,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### 7.41. Apache-2.0
+### 7.44. Apache-2.0
 
 Компоненты: `@swc/helpers` 0.5.23
 
@@ -1985,7 +3238,35 @@ See the License for the specific language governing permissions and
 limitations under the License.
 ```
 
-### 7.42. MIT
+### 7.45. MIT
+
+Компоненты: `@tybys/wasm-util` 0.10.5
+
+```text
+MIT License
+
+Copyright (c) 2022-present Toyobayashi
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+### 7.46. MIT
 
 Компоненты: `@vue-macros/common` 3.1.4
 
@@ -2013,7 +3294,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### 7.43. MIT
+### 7.47. MIT
 
 Компоненты: `abort-controller` 3.0.0
 
@@ -2041,7 +3322,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### 7.44. MIT
+### 7.48. MIT
 
 Компоненты: `acorn` 8.16.0
 
@@ -2069,7 +3350,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### 7.45. MIT
+### 7.49. MIT
 
 Компоненты: `archiver` 8.0.0
 
@@ -2098,7 +3379,7 @@ FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
 OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### 7.46. MIT
+### 7.50. MIT
 
 Компоненты: `ast-walker-scope` 0.10.0
 
@@ -2126,7 +3407,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### 7.47. MIT
+### 7.51. MIT
 
 Компоненты: `async` 3.2.6
 
@@ -2152,7 +3433,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### 7.48. MIT
+### 7.52. MIT
 
 Компоненты: `balanced-match` 4.0.4
 
@@ -2182,7 +3463,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### 7.49. MIT
+### 7.53. MIT
 
 Компоненты: `base64-js` 0.0.8
 
@@ -2210,7 +3491,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### 7.50. MIT
+### 7.54. MIT
 
 Компоненты: `base64-js` 1.5.1
 
@@ -2238,7 +3519,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### 7.51. MIT
+### 7.55. MIT
 
 Компоненты: `bluebird` 3.7.2
 
@@ -2266,7 +3547,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### 7.52. MIT
+### 7.56. MIT
 
 Компоненты: `brace-expansion` 5.0.12
 
@@ -2296,7 +3577,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### 7.53. MIT
+### 7.57. MIT
 
 Компоненты: `buffer` 6.0.3
 
@@ -2324,7 +3605,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### 7.54. MIT
+### 7.58. MIT
 
 Компоненты: `buffer-crc32` 1.0.0
 
@@ -2350,7 +3631,7 @@ FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TOR
 ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### 7.55. MIT
+### 7.59. MIT
 
 Компоненты: `chart.js` 4.6.1
 
@@ -2366,7 +3647,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### 7.56. MIT
+### 7.60. MIT
 
 Компоненты: `chokidar` 5.0.0
 
@@ -2394,7 +3675,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### 7.57. MIT
+### 7.61. MIT
 
 Компоненты: `clone` 2.1.2
 
@@ -2419,7 +3700,7 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### 7.58. MIT
+### 7.62. MIT
 
 Компоненты: `confbox` 0.1.8
 
@@ -2544,7 +3825,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### 7.59. MIT
+### 7.63. MIT
 
 Компоненты: `core-util-is` 1.0.3
 
@@ -2570,7 +3851,7 @@ FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
 IN THE SOFTWARE.
 ```
 
-### 7.60. Apache-2.0
+### 7.64. Apache-2.0
 
 Компоненты: `crc-32` 1.2.2
 
@@ -2778,7 +4059,7 @@ Apache License
    limitations under the License.
 ```
 
-### 7.61. MIT
+### 7.65. MIT
 
 Компоненты: `csstype` 3.2.3
 
@@ -2804,7 +4085,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### 7.62. MIT
+### 7.66. MIT
 
 Компоненты: `dayjs` 1.11.19
 
@@ -2832,7 +4113,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### 7.63. Apache-2.0
+### 7.67. Apache-2.0
 
 Компоненты: `detect-libc` 2.1.2
 
@@ -3040,7 +4321,7 @@ Apache License
    limitations under the License.
 ```
 
-### 7.64. (MPL-2.0 OR Apache-2.0)
+### 7.68. (MPL-2.0 OR Apache-2.0)
 
 Компоненты: `dompurify` 3.5.1
 
@@ -3624,7 +4905,7 @@ Exhibit B - "Incompatible With Secondary Licenses" Notice
   defined by the Mozilla Public License, v. 2.0.
 ```
 
-### 7.65. MIT
+### 7.69. MIT
 
 Компоненты: `driver.js` 1.10.2
 
@@ -3652,7 +4933,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### 7.66. BSD-3-Clause
+### 7.70. BSD-3-Clause
 
 Компоненты: `duplexer2` 0.1.4
 
@@ -3685,7 +4966,7 @@ ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### 7.67. BSD-2-Clause
+### 7.71. BSD-2-Clause
 
 Компоненты: `entities` 7.0.1
 
@@ -3703,7 +4984,7 @@ THIS IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRE
 EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### 7.68. MIT
+### 7.72. MIT
 
 Компоненты: `event-target-shim` 5.0.1
 
@@ -3731,7 +5012,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### 7.69. MIT
+### 7.73. MIT
 
 Компоненты: `events` 3.3.0
 
@@ -3760,7 +5041,7 @@ OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE
 USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### 7.70. MIT
+### 7.74. MIT
 
 Компоненты: `exceljs` 4.4.0
 
@@ -3788,7 +5069,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### 7.71. MIT
+### 7.75. MIT
 
 Компоненты: `exsolve` 1.1.1
 
@@ -3906,7 +5187,7 @@ IN THE SOFTWARE.
 """
 ```
 
-### 7.72. MIT
+### 7.76. MIT
 
 Компоненты: `fast-deep-equal` 3.1.3
 
@@ -3934,7 +5215,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### 7.73. MIT
+### 7.77. MIT
 
 Компоненты: `fdir` 6.5.0
 
@@ -3948,7 +5229,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### 7.74. MIT
+### 7.78. MIT
 
 Компоненты: `fflate` 0.8.3
 
@@ -3976,7 +5257,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### 7.75. BSD-3-Clause
+### 7.79. BSD-3-Clause
 
 Компоненты: `filippo.io/age` v1.3.2
 
@@ -4012,7 +5293,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### 7.76. MIT
+### 7.80. MIT
 
 Компоненты: `fs-extra` 11.3.1
 
@@ -4034,7 +5315,36 @@ OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHE
  ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### 7.77. MIT
+### 7.81. MIT
+
+Компоненты: `fsevents` 2.3.3
+
+```text
+MIT License
+-----------
+
+Copyright (C) 2010-2020 by Philipp Dunkel, Ben Noordhuis, Elan Shankar, Paul Miller
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+```
+
+### 7.82. MIT
 
 Компоненты: `github.com/caarlos0/env/v11` v11.4.2
 
@@ -4062,7 +5372,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### 7.78. MIT
+### 7.83. MIT
 
 Компоненты: `github.com/gabriel-vasile/mimetype` v1.4.16
 
@@ -4090,7 +5400,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### 7.79. Apache-2.0
+### 7.84. Apache-2.0
 
 Компоненты: `github.com/go-openapi/spec` v0.20.9
 
@@ -4407,7 +5717,7 @@ func TestIntegrationLicense(t *testing.T) {
 }
 ```
 
-### 7.80. MIT
+### 7.85. MIT
 
 Компоненты: `github.com/go-pdf/fpdf` v0.9.0
 
@@ -4437,7 +5747,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### 7.81. MIT
+### 7.86. MIT
 
 Компоненты: `github.com/go-playground/validator/v10` v10.30.6
 
@@ -4465,7 +5775,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### 7.82. MIT
+### 7.87. MIT
 
 Компоненты: `github.com/golang-jwt/jwt/v5` v5.3.1
 
@@ -4480,7 +5790,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### 7.83. BSD-3-Clause
+### 7.88. BSD-3-Clause
 
 Компоненты: `github.com/google/uuid` v1.6.0
 
@@ -4514,7 +5824,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### 7.84. MIT
+### 7.89. MIT
 
 Компоненты: `github.com/jackc/pgpassfile` v1.0.0
 
@@ -4543,7 +5853,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### 7.85. MIT
+### 7.90. MIT
 
 Компоненты: `github.com/jackc/pgservicefile` v0.0.0-20240606120523-5a60cdf6a761
 
@@ -4572,7 +5882,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### 7.86. MIT
+### 7.91. MIT
 
 Компоненты: `github.com/jackc/pgx/v5` v5.12.0
 
@@ -4601,7 +5911,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### 7.87. MIT
+### 7.92. MIT
 
 Компоненты: `github.com/jackc/puddle/v2` v2.2.3
 
@@ -4630,7 +5940,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### 7.88. MIT
+### 7.93. MIT
 
 Компоненты: `github.com/jinzhu/inflection` v1.0.0
 
@@ -4658,7 +5968,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### 7.89. MIT
+### 7.94. MIT
 
 Компоненты: `github.com/josharian/intern` v1.0.0
 
@@ -4686,7 +5996,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### 7.90. MIT
+### 7.95. MIT
 
 Компоненты: `github.com/KyleBanks/depth` v1.2.1
 
@@ -4714,7 +6024,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### 7.91. MIT
+### 7.96. MIT
 
 Компоненты: `github.com/labstack/echo/v5` v5.4.5
 
@@ -4742,7 +6052,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### 7.92. MIT
+### 7.97. MIT
 
 Компоненты: `github.com/leodido/go-urn` v1.5.0
 
@@ -4770,7 +6080,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### 7.93. MIT
+### 7.98. MIT
 
 Компоненты: `github.com/mailru/easyjson` v0.7.7
 
@@ -4784,7 +6094,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### 7.94. BSD-2-Clause
+### 7.99. BSD-2-Clause
 
 Компоненты: `github.com/pkg/errors` v0.9.1
 
@@ -4814,7 +6124,7 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### 7.95. MIT
+### 7.100. MIT
 
 Компоненты: `github.com/SherClockHolmes/webpush-go` v1.4.0
 
@@ -4842,7 +6152,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### 7.96. MIT
+### 7.101. MIT
 
 Компоненты: `github.com/sv-tools/openapi` v0.2.1
 
@@ -4870,7 +6180,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### 7.97. MIT
+### 7.102. MIT
 
 Компоненты: `github.com/swaggo/echo-swagger/v2` v2.0.1
 
@@ -4898,7 +6208,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### 7.98. MIT
+### 7.103. MIT
 
 Компоненты: `github.com/swaggo/files/v2` v2.0.0
 
@@ -4926,7 +6236,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### 7.99. MIT
+### 7.104. MIT
 
 Компоненты: `github.com/tiendc/go-deepcopy` v1.7.2
 
@@ -4954,7 +6264,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### 7.100. MIT
+### 7.105. MIT
 
 Компоненты: `github.com/wneessen/go-mail` v0.8.1
 
@@ -4982,7 +6292,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### 7.101. BSD-3-Clause
+### 7.106. BSD-3-Clause
 
 Компоненты: `github.com/xuri/efp` v0.0.3-0.20260924042702-217b81952dec
 
@@ -5017,7 +6327,7 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### 7.102. BSD-3-Clause
+### 7.107. BSD-3-Clause
 
 Компоненты: `github.com/xuri/excelize/v2` v2.11.1
 
@@ -5054,7 +6364,7 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### 7.103. BSD-3-Clause
+### 7.108. BSD-3-Clause
 
 Компоненты: `github.com/xuri/nfp` v0.0.2-0.20250530014748-2ddeb826f9a9
 
@@ -5089,7 +6399,7 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### 7.104. MIT
+### 7.109. MIT
 
 Компоненты: `gopkg.in/natefinch/lumberjack.v2` v2.2.1
 
@@ -5117,7 +6427,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### 7.105. Apache-2.0
+### 7.110. Apache-2.0
 
 Компоненты: `gopkg.in/yaml.v2` v2.4.0
 
@@ -5359,7 +6669,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### 7.106. Apache-2.0
+### 7.111. Apache-2.0
 
 Компоненты: `gopkg.in/yaml.v3` v3.0.1
 
@@ -5415,7 +6725,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 ```
 
-### 7.107. MIT
+### 7.112. MIT
 
 Компоненты: `gorm.io/gorm` v1.31.2
 
@@ -5443,7 +6753,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### 7.108. ISC
+### 7.113. ISC
 
 Компоненты: `graceful-fs` 4.2.11
 
@@ -5465,7 +6775,7 @@ ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR
 IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 ```
 
-### 7.109. MIT
+### 7.114. MIT
 
 Компоненты: `hookable` 5.5.3
 
@@ -5493,7 +6803,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### 7.110. BSD-3-Clause
+### 7.115. BSD-3-Clause
 
 Компоненты: `ieee754` 1.2.1
 
@@ -5511,7 +6821,7 @@ Redistribution and use in source and binary forms, with or without modification,
 THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### 7.111. MIT
+### 7.116. MIT
 
 Компоненты: `immediate` 3.0.6
 
@@ -5538,7 +6848,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### 7.112. ISC
+### 7.117. ISC
 
 Компоненты: `inherits` 2.0.4
 
@@ -5560,7 +6870,7 @@ OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR
 PERFORMANCE OF THIS SOFTWARE.
 ```
 
-### 7.113. MIT
+### 7.118. MIT
 
 Компоненты: `is-stream` 4.0.1
 
@@ -5576,7 +6886,35 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### 7.114. MIT
+### 7.119. MIT
+
+Компоненты: `isarray` 1.0.0
+
+```text
+(MIT)
+
+Copyright (c) 2013 Julian Gruber &lt;julian@juliangruber.com&gt;
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of
+this software and associated documentation files (the "Software"), to deal in
+the Software without restriction, including without limitation the rights to
+use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies
+of the Software, and to permit persons to whom the Software is furnished to do
+so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+### 7.120. MIT
 
 Компоненты: `jsonfile` 6.2.1
 
@@ -5598,7 +6936,7 @@ OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHE
  ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### 7.115. (MIT OR GPL-3.0-or-later)
+### 7.121. (MIT OR GPL-3.0-or-later)
 
 Компоненты: `jszip` 3.10.2
 
@@ -6256,7 +7594,7 @@ copy of the Program in return for a fee.
                      END OF TERMS AND CONDITIONS
 ```
 
-### 7.116. MIT
+### 7.122. MIT
 
 Компоненты: `lazystream` 1.0.1
 
@@ -6285,7 +7623,7 @@ FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
 OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### 7.117. MIT
+### 7.123. MIT
 
 Компоненты: `lie` 3.3.0
 
@@ -6299,387 +7637,7 @@ The above copyright notice and this permission notice shall be included in all c
 **THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.**
 ```
 
-### 7.118. MPL-2.0
-
-Компоненты: `lightningcss` 1.33.0
-
-```text
-Mozilla Public License Version 2.0
-==================================
-
-1. Definitions
---------------
-
-1.1. "Contributor"
-means each individual or legal entity that creates, contributes to
-the creation of, or owns Covered Software.
-
-1.2. "Contributor Version"
-means the combination of the Contributions of others (if any) used
-by a Contributor and that particular Contributor's Contribution.
-
-1.3. "Contribution"
-means Covered Software of a particular Contributor.
-
-1.4. "Covered Software"
-means Source Code Form to which the initial Contributor has attached
-the notice in Exhibit A, the Executable Form of such Source Code
-Form, and Modifications of such Source Code Form, in each case
-including portions thereof.
-
-1.5. "Incompatible With Secondary Licenses"
-means
-
-(a) that the initial Contributor has attached the notice described
-in Exhibit B to the Covered Software; or
-
-(b) that the Covered Software was made available under the terms of
-version 1.1 or earlier of the License, but not also under the
-terms of a Secondary License.
-
-1.6. "Executable Form"
-means any form of the work other than Source Code Form.
-
-1.7. "Larger Work"
-means a work that combines Covered Software with other material, in
-a separate file or files, that is not Covered Software.
-
-1.8. "License"
-means this document.
-
-1.9. "Licensable"
-means having the right to grant, to the maximum extent possible,
-whether at the time of the initial grant or subsequently, any and
-all of the rights conveyed by this License.
-
-1.10. "Modifications"
-means any of the following:
-
-(a) any file in Source Code Form that results from an addition to,
-deletion from, or modification of the contents of Covered
-Software; or
-
-(b) any new file in Source Code Form that contains any Covered
-Software.
-
-1.11. "Patent Claims" of a Contributor
-means any patent claim(s), including without limitation, method,
-process, and apparatus claims, in any patent Licensable by such
-Contributor that would be infringed, but for the grant of the
-License, by the making, using, selling, offering for sale, having
-made, import, or transfer of either its Contributions or its
-Contributor Version.
-
-1.12. "Secondary License"
-means either the GNU General Public License, Version 2.0, the GNU
-Lesser General Public License, Version 2.1, the GNU Affero General
-Public License, Version 3.0, or any later versions of those
-licenses.
-
-1.13. "Source Code Form"
-means the form of the work preferred for making modifications.
-
-1.14. "You" (or "Your")
-means an individual or a legal entity exercising rights under this
-License. For legal entities, "You" includes any entity that
-controls, is controlled by, or is under common control with You. For
-purposes of this definition, "control" means (a) the power, direct
-or indirect, to cause the direction or management of such entity,
-whether by contract or otherwise, or (b) ownership of more than
-fifty percent (50%) of the outstanding shares or beneficial
-ownership of such entity.
-
-2. License Grants and Conditions
---------------------------------
-
-2.1. Grants
-
-Each Contributor hereby grants You a world-wide, royalty-free,
-non-exclusive license:
-
-(a) under intellectual property rights (other than patent or trademark)
-Licensable by such Contributor to use, reproduce, make available,
-modify, display, perform, distribute, and otherwise exploit its
-Contributions, either on an unmodified basis, with Modifications, or
-as part of a Larger Work; and
-
-(b) under Patent Claims of such Contributor to make, use, sell, offer
-for sale, have made, import, and otherwise transfer either its
-Contributions or its Contributor Version.
-
-2.2. Effective Date
-
-The licenses granted in Section 2.1 with respect to any Contribution
-become effective for each Contribution on the date the Contributor first
-distributes such Contribution.
-
-2.3. Limitations on Grant Scope
-
-The licenses granted in this Section 2 are the only rights granted under
-this License. No additional rights or licenses will be implied from the
-distribution or licensing of Covered Software under this License.
-Notwithstanding Section 2.1(b) above, no patent license is granted by a
-Contributor:
-
-(a) for any code that a Contributor has removed from Covered Software;
-or
-
-(b) for infringements caused by: (i) Your and any other third party's
-modifications of Covered Software, or (ii) the combination of its
-Contributions with other software (except as part of its Contributor
-Version); or
-
-(c) under Patent Claims infringed by Covered Software in the absence of
-its Contributions.
-
-This License does not grant any rights in the trademarks, service marks,
-or logos of any Contributor (except as may be necessary to comply with
-the notice requirements in Section 3.4).
-
-2.4. Subsequent Licenses
-
-No Contributor makes additional grants as a result of Your choice to
-distribute the Covered Software under a subsequent version of this
-License (see Section 10.2) or under the terms of a Secondary License (if
-permitted under the terms of Section 3.3).
-
-2.5. Representation
-
-Each Contributor represents that the Contributor believes its
-Contributions are its original creation(s) or it has sufficient rights
-to grant the rights to its Contributions conveyed by this License.
-
-2.6. Fair Use
-
-This License is not intended to limit any rights You have under
-applicable copyright doctrines of fair use, fair dealing, or other
-equivalents.
-
-2.7. Conditions
-
-Sections 3.1, 3.2, 3.3, and 3.4 are conditions of the licenses granted
-in Section 2.1.
-
-3. Responsibilities
--------------------
-
-3.1. Distribution of Source Form
-
-All distribution of Covered Software in Source Code Form, including any
-Modifications that You create or to which You contribute, must be under
-the terms of this License. You must inform recipients that the Source
-Code Form of the Covered Software is governed by the terms of this
-License, and how they can obtain a copy of this License. You may not
-attempt to alter or restrict the recipients' rights in the Source Code
-Form.
-
-3.2. Distribution of Executable Form
-
-If You distribute Covered Software in Executable Form then:
-
-(a) such Covered Software must also be made available in Source Code
-Form, as described in Section 3.1, and You must inform recipients of
-the Executable Form how they can obtain a copy of such Source Code
-Form by reasonable means in a timely manner, at a charge no more
-than the cost of distribution to the recipient; and
-
-(b) You may distribute such Executable Form under the terms of this
-License, or sublicense it under different terms, provided that the
-license for the Executable Form does not attempt to limit or alter
-the recipients' rights in the Source Code Form under this License.
-
-3.3. Distribution of a Larger Work
-
-You may create and distribute a Larger Work under terms of Your choice,
-provided that You also comply with the requirements of this License for
-the Covered Software. If the Larger Work is a combination of Covered
-Software with a work governed by one or more Secondary Licenses, and the
-Covered Software is not Incompatible With Secondary Licenses, this
-License permits You to additionally distribute such Covered Software
-under the terms of such Secondary License(s), so that the recipient of
-the Larger Work may, at their option, further distribute the Covered
-Software under the terms of either this License or such Secondary
-License(s).
-
-3.4. Notices
-
-You may not remove or alter the substance of any license notices
-(including copyright notices, patent notices, disclaimers of warranty,
-or limitations of liability) contained within the Source Code Form of
-the Covered Software, except that You may alter any license notices to
-the extent required to remedy known factual inaccuracies.
-
-3.5. Application of Additional Terms
-
-You may choose to offer, and to charge a fee for, warranty, support,
-indemnity or liability obligations to one or more recipients of Covered
-Software. However, You may do so only on Your own behalf, and not on
-behalf of any Contributor. You must make it absolutely clear that any
-such warranty, support, indemnity, or liability obligation is offered by
-You alone, and You hereby agree to indemnify every Contributor for any
-liability incurred by such Contributor as a result of warranty, support,
-indemnity or liability terms You offer. You may include additional
-disclaimers of warranty and limitations of liability specific to any
-jurisdiction.
-
-4. Inability to Comply Due to Statute or Regulation
----------------------------------------------------
-
-If it is impossible for You to comply with any of the terms of this
-License with respect to some or all of the Covered Software due to
-statute, judicial order, or regulation then You must: (a) comply with
-the terms of this License to the maximum extent possible; and (b)
-describe the limitations and the code they affect. Such description must
-be placed in a text file included with all distributions of the Covered
-Software under this License. Except to the extent prohibited by statute
-or regulation, such description must be sufficiently detailed for a
-recipient of ordinary skill to be able to understand it.
-
-5. Termination
---------------
-
-5.1. The rights granted under this License will terminate automatically
-if You fail to comply with any of its terms. However, if You become
-compliant, then the rights granted under this License from a particular
-Contributor are reinstated (a) provisionally, unless and until such
-Contributor explicitly and finally terminates Your grants, and (b) on an
-ongoing basis, if such Contributor fails to notify You of the
-non-compliance by some reasonable means prior to 60 days after You have
-come back into compliance. Moreover, Your grants from a particular
-Contributor are reinstated on an ongoing basis if such Contributor
-notifies You of the non-compliance by some reasonable means, this is the
-first time You have received notice of non-compliance with this License
-from such Contributor, and You become compliant prior to 30 days after
-Your receipt of the notice.
-
-5.2. If You initiate litigation against any entity by asserting a patent
-infringement claim (excluding declaratory judgment actions,
-counter-claims, and cross-claims) alleging that a Contributor Version
-directly or indirectly infringes any patent, then the rights granted to
-You by any and all Contributors for the Covered Software under Section
-2.1 of this License shall terminate.
-
-5.3. In the event of termination under Sections 5.1 or 5.2 above, all
-end user license agreements (excluding distributors and resellers) which
-have been validly granted by You or Your distributors under this License
-prior to termination shall survive termination.
-
-************************************************************************
-* *
-* 6. Disclaimer of Warranty *
-* ------------------------- *
-* *
-* Covered Software is provided under this License on an "as is" *
-* basis, without warranty of any kind, either expressed, implied, or *
-* statutory, including, without limitation, warranties that the *
-* Covered Software is free of defects, merchantable, fit for a *
-* particular purpose or non-infringing. The entire risk as to the *
-* quality and performance of the Covered Software is with You. *
-* Should any Covered Software prove defective in any respect, You *
-* (not any Contributor) assume the cost of any necessary servicing, *
-* repair, or correction. This disclaimer of warranty constitutes an *
-* essential part of this License. No use of any Covered Software is *
-* authorized under this License except under this disclaimer. *
-* *
-************************************************************************
-
-************************************************************************
-* *
-* 7. Limitation of Liability *
-* -------------------------- *
-* *
-* Under no circumstances and under no legal theory, whether tort *
-* (including negligence), contract, or otherwise, shall any *
-* Contributor, or anyone who distributes Covered Software as *
-* permitted above, be liable to You for any direct, indirect, *
-* special, incidental, or consequential damages of any character *
-* including, without limitation, damages for lost profits, loss of *
-* goodwill, work stoppage, computer failure or malfunction, or any *
-* and all other commercial damages or losses, even if such party *
-* shall have been informed of the possibility of such damages. This *
-* limitation of liability shall not apply to liability for death or *
-* personal injury resulting from such party's negligence to the *
-* extent applicable law prohibits such limitation. Some *
-* jurisdictions do not allow the exclusion or limitation of *
-* incidental or consequential damages, so this exclusion and *
-* limitation may not apply to You. *
-* *
-************************************************************************
-
-8. Litigation
--------------
-
-Any litigation relating to this License may be brought only in the
-courts of a jurisdiction where the defendant maintains its principal
-place of business and such litigation shall be governed by laws of that
-jurisdiction, without reference to its conflict-of-law provisions.
-Nothing in this Section shall prevent a party's ability to bring
-cross-claims or counter-claims.
-
-9. Miscellaneous
-----------------
-
-This License represents the complete agreement concerning the subject
-matter hereof. If any provision of this License is held to be
-unenforceable, such provision shall be reformed only to the extent
-necessary to make it enforceable. Any law or regulation which provides
-that the language of a contract shall be construed against the drafter
-shall not be used to construe this License against a Contributor.
-
-10. Versions of the License
----------------------------
-
-10.1. New Versions
-
-Mozilla Foundation is the license steward. Except as provided in Section
-10.3, no one other than the license steward has the right to modify or
-publish new versions of this License. Each version will be given a
-distinguishing version number.
-
-10.2. Effect of New Versions
-
-You may distribute the Covered Software under the terms of the version
-of the License under which You originally received the Covered Software,
-or under the terms of any subsequent version published by the license
-steward.
-
-10.3. Modified Versions
-
-If you create software not governed by this License, and you want to
-create a new license for such software, you may create and use a
-modified version of this License if you rename the license and remove
-any references to the name of the license steward (except to note that
-such modified license differs from this License).
-
-10.4. Distributing Source Code Form that is Incompatible With Secondary
-Licenses
-
-If You choose to distribute Source Code Form that is Incompatible With
-Secondary Licenses under the terms of this version of the License, the
-notice described in Exhibit B of this License must be attached.
-
-Exhibit A - Source Code Form License Notice
--------------------------------------------
-
-This Source Code Form is subject to the terms of the Mozilla Public
-License, v. 2.0. If a copy of the MPL was not distributed with this
-file, You can obtain one at https://mozilla.org/MPL/2.0/.
-
-If it is not possible or desirable to put the notice in a particular
-file, then You may include the notice in a location (such as a LICENSE
-file in a relevant directory) where a recipient would be likely to look
-for such a notice.
-
-You may add additional accurate notices of copyright ownership.
-
-Exhibit B - "Incompatible With Secondary Licenses" Notice
----------------------------------------------------------
-
-This Source Code Form is "Incompatible With Secondary Licenses", as
-defined by the Mozilla Public License, v. 2.0.
-```
-
-### 7.119. MIT
+### 7.124. MIT
 
 Компоненты: `linebreak` 1.1.0
 
@@ -6707,7 +7665,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### 7.120. MIT
+### 7.125. MIT
 
 Компоненты: `linkifyjs` 4.4.0
 
@@ -6733,7 +7691,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### 7.121. MIT
+### 7.126. MIT
 
 Компоненты: `lodash.isundefined` 3.0.1
 
@@ -6762,7 +7720,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### 7.122. BlueOak-1.0.0
+### 7.127. BlueOak-1.0.0
 
 Компоненты: `minimatch` 10.2.5
 
@@ -6824,7 +7782,7 @@ will be liable to anyone for any damages related to this
 software or this license, under any kind of legal claim._**
 ```
 
-### 7.123. MIT
+### 7.128. MIT
 
 Компоненты: `mitt` 3.0.1
 
@@ -6852,7 +7810,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### 7.124. MIT
+### 7.129. MIT
 
 Компоненты: `muggle-string` 0.4.1
 
@@ -6880,7 +7838,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### 7.125. MIT
+### 7.130. MIT
 
 Компоненты: `nanoid` 3.3.20
 
@@ -6907,7 +7865,7 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### 7.126. MIT
+### 7.131. MIT
 
 Компоненты: `node-int64` 0.4.0
 
@@ -6933,7 +7891,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### 7.127. MIT
+### 7.132. MIT
 
 Компоненты: `normalize-path` 3.0.0
 
@@ -6961,7 +7919,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### 7.128. MIT
+### 7.133. MIT
 
 Компоненты: `nostics` 1.3.0
 
@@ -6989,7 +7947,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### 7.129. MIT
+### 7.134. MIT
 
 Компоненты: `pako` 0.2.9
 
@@ -7017,7 +7975,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### 7.130. (MIT AND Zlib)
+### 7.135. (MIT AND Zlib)
 
 Компоненты: `pako` 1.0.11
 
@@ -7045,7 +8003,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### 7.131. MIT
+### 7.136. MIT
 
 Компоненты: `pathe` 2.0.3
 
@@ -7122,7 +8080,7 @@ FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### 7.132. Apache-2.0
+### 7.137. Apache-2.0
 
 Компоненты: `pdfjs-dist` 6.5.438
 
@@ -7305,7 +8263,7 @@ Apache License
    END OF TERMS AND CONDITIONS
 ```
 
-### 7.133. MIT
+### 7.138. MIT
 
 Компоненты: `pdfkit` 0.20.2
 
@@ -7320,7 +8278,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### 7.134. MIT
+### 7.139. MIT
 
 Компоненты: `pdfmake` 0.3.14
 
@@ -7348,7 +8306,7 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### 7.135. ISC
+### 7.140. ISC
 
 Компоненты: `picocolors` 1.1.1
 
@@ -7370,7 +8328,7 @@ ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
 OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 ```
 
-### 7.136. MIT
+### 7.141. MIT
 
 Компоненты: `picomatch` 4.0.7
 
@@ -7398,7 +8356,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### 7.137. MIT
+### 7.142. MIT
 
 Компоненты: `png-js` 2.0.0
 
@@ -7426,7 +8384,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### 7.138. MIT
+### 7.143. MIT
 
 Компоненты: `postcss` 8.5.32
 
@@ -7453,7 +8411,7 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### 7.139. MIT
+### 7.144. MIT
 
 Компоненты: `process` 0.11.10
 
@@ -7482,7 +8440,7 @@ TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### 7.140. MIT
+### 7.145. MIT
 
 Компоненты: `process-nextick-args` 2.0.1
 
@@ -7508,7 +8466,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.**
 ```
 
-### 7.141. MIT
+### 7.146. MIT
 
 Компоненты: `prosemirror-changeset` 2.4.4
 
@@ -7534,7 +8492,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### 7.142. MIT
+### 7.147. MIT
 
 Компоненты: `prosemirror-tables` 1.8.5
 
@@ -7560,7 +8518,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### 7.143. MIT
+### 7.148. MIT
 
 Компоненты: `quansync` 0.2.11
 
@@ -7588,7 +8546,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### 7.144. Apache-2.0
+### 7.149. Apache-2.0
 
 Компоненты: `readdir-glob` 3.0.0
 
@@ -7796,7 +8754,7 @@ Apache License
    limitations under the License.
 ```
 
-### 7.145. MIT
+### 7.150. MIT
 
 Компоненты: `readdirp` 5.0.0
 
@@ -7824,9 +8782,9 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### 7.146. MIT
+### 7.151. MIT
 
-Компоненты: `rolldown` 1.2.16
+Компоненты: `rolldown` 1.2.19
 
 ```text
 MIT License
@@ -7856,7 +8814,7 @@ end of terms and conditions
 The licenses of externally maintained libraries from which parts of the Software is derived are listed [here](https://github.com/rolldown/rolldown/blob/main/THIRD-PARTY-LICENSE).
 ```
 
-### 7.147. MIT
+### 7.152. MIT
 
 Компоненты: `rope-sequence` 1.3.4
 
@@ -7882,7 +8840,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### 7.148. BlueOak-1.0.0
+### 7.153. BlueOak-1.0.0
 
 Компоненты: `sax` 1.6.0
 
@@ -7944,7 +8902,78 @@ will be liable to anyone for any damages related to this
 software or this license, under any kind of legal claim.***
 ```
 
-### 7.149. MIT
+### 7.154. ISC
+
+Компоненты: `saxes` 5.0.1
+
+```text
+The ISC License
+
+Copyright (c) Contributors
+
+Permission to use, copy, modify, and/or distribute this software for any
+purpose with or without fee is hereby granted, provided that the above
+copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR
+IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+
+====
+
+The following license is the one that governed sax, from which saxes
+was forked. Isaac Schlueter is not *directly* involved with saxes so
+don't go bugging him for saxes issues.
+
+The ISC License
+
+Copyright (c) Isaac Z. Schlueter and Contributors
+
+Permission to use, copy, modify, and/or distribute this software for any
+purpose with or without fee is hereby granted, provided that the above
+copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR
+IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+
+====
+
+`String.fromCodePoint` by Mathias Bynens is no longer used, but it can
+still be found in old commits. It was once used according to terms of
+MIT License, as follows:
+
+    Copyright Mathias Bynens <https://mathiasbynens.be/>
+
+    Permission is hereby granted, free of charge, to any person obtaining
+    a copy of this software and associated documentation files (the
+    "Software"), to deal in the Software without restriction, including
+    without limitation the rights to use, copy, modify, merge, publish,
+    distribute, sublicense, and/or sell copies of the Software, and to
+    permit persons to whom the Software is furnished to do so, subject to
+    the following conditions:
+
+    The above copyright notice and this permission notice shall be
+    included in all copies or substantial portions of the Software.
+
+    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+    EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+    MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+    NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE
+    LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+    OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
+    WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+```
+
+### 7.155. MIT
 
 Компоненты: `setimmediate` 1.0.5
 
@@ -7971,7 +9000,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### 7.150. BSD-3-Clause
+### 7.156. BSD-3-Clause
 
 Компоненты: `sigs.k8s.io/yaml` v1.3.0
 
@@ -8028,7 +9057,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### 7.151. BSD-3-Clause
+### 7.157. BSD-3-Clause
 
 Компоненты: `source-map-js` 1.2.2
 
@@ -8062,7 +9091,7 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### 7.152. MIT
+### 7.158. MIT
 
 Компоненты: `tar-stream` 3.2.0
 
@@ -8090,7 +9119,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### 7.153. MIT
+### 7.159. MIT
 
 Компоненты: `teex` 1.0.1
 
@@ -8118,7 +9147,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### 7.154. MIT
+### 7.160. MIT
 
 Компоненты: `tinyglobby` 0.2.17
 
@@ -8146,7 +9175,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### 7.155. MIT
+### 7.161. MIT
 
 Компоненты: `tmp` 0.2.7
 
@@ -8174,7 +9203,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### 7.156. 0BSD
+### 7.162. 0BSD
 
 Компоненты: `tslib` 2.8.1
 
@@ -8193,7 +9222,7 @@ OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR
 PERFORMANCE OF THIS SOFTWARE.
 ```
 
-### 7.157. MIT
+### 7.163. MIT
 
 Компоненты: `universalify` 2.0.1
 
@@ -8220,7 +9249,7 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### 7.158. MIT
+### 7.164. MIT
 
 Компоненты: `unplugin` 3.4.0
 
@@ -8248,7 +9277,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### 7.159. MIT
+### 7.165. MIT
 
 Компоненты: `unplugin-utils` 0.3.2
 
@@ -8298,7 +9327,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### 7.160. MIT
+### 7.166. MIT
 
 Компоненты: `unzipper` 0.12.5
 
@@ -8330,7 +9359,7 @@ Commits in this fork are (c) Ziggy Jonsson (ziggy.jonsson.nyc@gmail.com)
 and fall under same licence structure as the original repo (MIT)
 ```
 
-### 7.161. MIT
+### 7.167. MIT
 
 Компоненты: `util-deprecate` 1.0.2
 
@@ -8361,7 +9390,7 @@ FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
 OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### 7.162. MIT
+### 7.168. MIT
 
 Компоненты: `uuid` 11.1.1
 
@@ -8377,9 +9406,9 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### 7.163. MIT
+### 7.169. MIT
 
-Компоненты: `vite` 8.3.6
+Компоненты: `vite` 8.3.7
 
 ```text
 # Vite core license
@@ -10468,7 +11497,7 @@ Repository: https://github.com/sveltejs/zimmerframe
 > SOFTWARE.
 ```
 
-### 7.164. MIT
+### 7.170. MIT
 
 Компоненты: `vue-select` 4.0.0-beta.6
 
@@ -10496,7 +11525,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### 7.165. MIT
+### 7.171. MIT
 
 Компоненты: `webpack-virtual-modules` 0.6.2
 
@@ -10524,7 +11553,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### 7.166. MIT
+### 7.172. MIT
 
 Компоненты: `xmlchars` 2.2.0
 
@@ -10549,7 +11578,7 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### 7.167. MIT
+### 7.173. MIT
 
 Компоненты: `xmldoc` 2.0.3
 
@@ -10583,6 +11612,88 @@ OTHER DEALINGS IN THE SOFTWARE.
 
 Лицензия Apache-2.0 требует передавать вместе с поставкой содержимое файла NOTICE тех компонентов, у которых он есть. Ниже приведены такие файлы дословно.
 
+### @napi-rs/wasm-runtime 1.2.6
+
+```text
+buffer@6.0.3 LICENSE
+
+The MIT License (MIT)
+
+Copyright (c) Feross Aboukhadijeh, and other contributors.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+```
+
+### @tiptap/pm 3.33.0
+
+```text
+THIRD_PARTY_LICENSES.md
+
+# Third-party licenses
+
+This package re-exports packages from the [ProseMirror](https://prosemirror.net) project.
+
+ProseMirror is licensed under the MIT License.
+
+Copyright (C) Marijn Haverbeke <marijn@haverbeke.berlin> and others
+
+The following ProseMirror packages are re-exported by this package:
+
+- prosemirror-changeset
+- prosemirror-commands
+- prosemirror-dropcursor
+- prosemirror-gapcursor
+- prosemirror-history
+- prosemirror-inputrules
+- prosemirror-keymap
+- prosemirror-model
+- prosemirror-schema-list
+- prosemirror-state
+- prosemirror-tables
+- prosemirror-transform
+- prosemirror-view
+
+---
+
+## [MIT License (ProseMirror)](https://code.haverbeke.berlin/prosemirror/prosemirror/src/branch/main/LICENSE)
+
+Copyright (C) 2015-2017 by Marijn Haverbeke <marijn@haverbeke.berlin> and others
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+```
+
 ### bare-path 3.1.1
 
 ```text
@@ -10614,6 +11725,477 @@ following conditions:
 
 The above copyright notice and this permission notice shall be included
 in all copies or substantial portions of the Software.
+```
+
+### brotli 1.3.3
+
+```text
+dec/bit_reader.js
+
+/* Copyright 2013 Google Inc. All Rights Reserved.
+
+   Licensed under the Apache License, Version 2.0 (the "License");
+   you may not use this file except in compliance with the License.
+   You may obtain a copy of the License at
+
+   http://www.apache.org/licenses/LICENSE-2.0
+
+   Unless required by applicable law or agreed to in writing, software
+   distributed under the License is distributed on an "AS IS" BASIS,
+   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+   See the License for the specific language governing permissions and
+   limitations under the License.
+
+   Bit reading helpers
+*/
+
+dec/context.js
+
+/* Copyright 2013 Google Inc. All Rights Reserved.
+
+   Licensed under the Apache License, Version 2.0 (the "License");
+   you may not use this file except in compliance with the License.
+   You may obtain a copy of the License at
+
+   http://www.apache.org/licenses/LICENSE-2.0
+
+   Unless required by applicable law or agreed to in writing, software
+   distributed under the License is distributed on an "AS IS" BASIS,
+   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+   See the License for the specific language governing permissions and
+   limitations under the License.
+
+   Lookup table to map the previous two bytes to a context id.
+
+   There are four different context modeling modes defined here:
+     CONTEXT_LSB6: context id is the least significant 6 bits of the last byte,
+     CONTEXT_MSB6: context id is the most significant 6 bits of the last byte,
+     CONTEXT_UTF8: second-order context model tuned for UTF8-encoded text,
+     CONTEXT_SIGNED: second-order context model tuned for signed integers.
+
+   The context id for the UTF8 context model is calculated as follows. If p1
+   and p2 are the previous two bytes, we calcualte the context as
+
+     context = kContextLookup[p1] | kContextLookup[p2 + 256].
+
+   If the previous two bytes are ASCII characters (i.e. < 128), this will be
+   equivalent to
+
+     context = 4 * context1(p1) + context2(p2),
+
+   where context1 is based on the previous byte in the following way:
+
+     0  : non-ASCII control
+     1  : \t, \n, \r
+     2  : space
+     3  : other punctuation
+     4  : " '
+     5  : %
+     6  : ( < [ {
+     7  : ) > ] }
+     8  : , ; :
+     9  : .
+     10 : =
+     11 : number
+     12 : upper-case vowel
+     13 : upper-case consonant
+     14 : lower-case vowel
+     15 : lower-case consonant
+
+   and context2 is based on the second last byte:
+
+     0 : control, space
+     1 : punctuation
+     2 : upper-case letter, number
+     3 : lower-case letter
+
+   If the last byte is ASCII, and the second last byte is not (in a valid UTF8
+   stream it will be a continuation byte, value between 128 and 191), the
+   context is the same as if the second last byte was an ASCII control or space.
+
+   If the last byte is a UTF8 lead byte (value >= 192), then the next byte will
+   be a continuation byte and the context id is 2 or 3 depending on the LSB of
+   the last byte and to a lesser extent on the second last byte if it is ASCII.
+
+   If the last byte is a UTF8 continuation byte, the second last byte can be:
+     - continuation byte: the next byte is probably ASCII or lead byte (assuming
+       4-byte UTF8 characters are rare) and the context id is 0 or 1.
+     - lead byte (192 - 207): next byte is ASCII or lead byte, context is 0 or 1
+     - lead byte (208 - 255): next byte is continuation byte, context is 2 or 3
+
+   The possible value combinations of the previous two bytes, the range of
+   context ids and the type of the next byte is summarized in the table below:
+
+   |--------\-----------------------------------------------------------------|
+   |         \                         Last byte                              |
+   | Second   \---------------------------------------------------------------|
+   | last byte \    ASCII            |   cont. byte        |   lead byte      |
+   |            \   (0-127)          |   (128-191)         |   (192-)         |
+   |=============|===================|=====================|==================|
+   |  ASCII      | next: ASCII/lead  |  not valid          |  next: cont.     |
+   |  (0-127)    | context: 4 - 63   |                     |  context: 2 - 3  |
+   |-------------|-------------------|---------------------|------------------|
+   |  cont. byte | next: ASCII/lead  |  next: ASCII/lead   |  next: cont.     |
+   |  (128-191)  | context: 4 - 63   |  context: 0 - 1     |  context: 2 - 3  |
+   |-------------|-------------------|---------------------|------------------|
+   |  lead byte  | not valid         |  next: ASCII/lead   |  not valid       |
+   |  (192-207)  |                   |  context: 0 - 1     |                  |
+   |-------------|-------------------|---------------------|------------------|
+   |  lead byte  | not valid         |  next: cont.        |  not valid       |
+   |  (208-)     |                   |  context: 2 - 3     |                  |
+   |-------------|-------------------|---------------------|------------------|
+
+   The context id for the signed context mode is calculated as:
+
+     context = (kContextLookup[512 + p1] << 3) | kContextLookup[512 + p2].
+
+   For any context modeling modes, the context ids can be calculated by |-ing
+   together two lookups from one table using context model dependent offsets:
+
+     context = kContextLookup[offset1 + p1] | kContextLookup[offset2 + p2].
+
+   where offset1 and offset2 are dependent on the context mode.
+*/
+
+dec/decode.js
+
+/* Copyright 2013 Google Inc. All Rights Reserved.
+
+   Licensed under the Apache License, Version 2.0 (the "License");
+   you may not use this file except in compliance with the License.
+   You may obtain a copy of the License at
+
+   http://www.apache.org/licenses/LICENSE-2.0
+
+   Unless required by applicable law or agreed to in writing, software
+   distributed under the License is distributed on an "AS IS" BASIS,
+   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+   See the License for the specific language governing permissions and
+   limitations under the License.
+*/
+
+dec/dictionary-data.js, dec/dictionary.js
+
+/* Copyright 2013 Google Inc. All Rights Reserved.
+
+   Licensed under the Apache License, Version 2.0 (the "License");
+   you may not use this file except in compliance with the License.
+   You may obtain a copy of the License at
+
+   http://www.apache.org/licenses/LICENSE-2.0
+
+   Unless required by applicable law or agreed to in writing, software
+   distributed under the License is distributed on an "AS IS" BASIS,
+   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+   See the License for the specific language governing permissions and
+   limitations under the License.
+
+   Collection of static dictionary words.
+*/
+
+dec/prefix.js
+
+/* Copyright 2013 Google Inc. All Rights Reserved.
+
+   Licensed under the Apache License, Version 2.0 (the "License");
+   you may not use this file except in compliance with the License.
+   You may obtain a copy of the License at
+
+   http://www.apache.org/licenses/LICENSE-2.0
+
+   Unless required by applicable law or agreed to in writing, software
+   distributed under the License is distributed on an "AS IS" BASIS,
+   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+   See the License for the specific language governing permissions and
+   limitations under the License.
+
+   Lookup tables to map prefix codes to value ranges. This is used during
+   decoding of the block lengths, literal insertion lengths and copy lengths.
+*/
+
+dec/transform.js
+
+/* Copyright 2013 Google Inc. All Rights Reserved.
+
+   Licensed under the Apache License, Version 2.0 (the "License");
+   you may not use this file except in compliance with the License.
+   You may obtain a copy of the License at
+
+   http://www.apache.org/licenses/LICENSE-2.0
+
+   Unless required by applicable law or agreed to in writing, software
+   distributed under the License is distributed on an "AS IS" BASIS,
+   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+   See the License for the specific language governing permissions and
+   limitations under the License.
+
+   Transformations on dictionary words.
+*/
+
+Apache-2.0 для указанных файлов dec/
+
+Apache License
+                           Version 2.0, January 2004
+                        http://www.apache.org/licenses/
+
+   TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
+
+   1. Definitions.
+
+      "License" shall mean the terms and conditions for use, reproduction,
+      and distribution as defined by Sections 1 through 9 of this document.
+
+      "Licensor" shall mean the copyright owner or entity authorized by
+      the copyright owner that is granting the License.
+
+      "Legal Entity" shall mean the union of the acting entity and all
+      other entities that control, are controlled by, or are under common
+      control with that entity. For the purposes of this definition,
+      "control" means (i) the power, direct or indirect, to cause the
+      direction or management of such entity, whether by contract or
+      otherwise, or (ii) ownership of fifty percent (50%) or more of the
+      outstanding shares, or (iii) beneficial ownership of such entity.
+
+      "You" (or "Your") shall mean an individual or Legal Entity
+      exercising permissions granted by this License.
+
+      "Source" form shall mean the preferred form for making modifications,
+      including but not limited to software source code, documentation
+      source, and configuration files.
+
+      "Object" form shall mean any form resulting from mechanical
+      transformation or translation of a Source form, including but
+      not limited to compiled object code, generated documentation,
+      and conversions to other media types.
+
+      "Work" shall mean the work of authorship, whether in Source or
+      Object form, made available under the License, as indicated by a
+      copyright notice that is included in or attached to the work
+      (an example is provided in the Appendix below).
+
+      "Derivative Works" shall mean any work, whether in Source or Object
+      form, that is based on (or derived from) the Work and for which the
+      editorial revisions, annotations, elaborations, or other modifications
+      represent, as a whole, an original work of authorship. For the purposes
+      of this License, Derivative Works shall not include works that remain
+      separable from, or merely link (or bind by name) to the interfaces of,
+      the Work and Derivative Works thereof.
+
+      "Contribution" shall mean any work of authorship, including
+      the original version of the Work and any modifications or additions
+      to that Work or Derivative Works thereof, that is intentionally
+      submitted to Licensor for inclusion in the Work by the copyright owner
+      or by an individual or Legal Entity authorized to submit on behalf of
+      the copyright owner. For the purposes of this definition, "submitted"
+      means any form of electronic, verbal, or written communication sent
+      to the Licensor or its representatives, including but not limited to
+      communication on electronic mailing lists, source code control systems,
+      and issue tracking systems that are managed by, or on behalf of, the
+      Licensor for the purpose of discussing and improving the Work, but
+      excluding communication that is conspicuously marked or otherwise
+      designated in writing by the copyright owner as "Not a Contribution."
+
+      "Contributor" shall mean Licensor and any individual or Legal Entity
+      on behalf of whom a Contribution has been received by Licensor and
+      subsequently incorporated within the Work.
+
+   2. Grant of Copyright License. Subject to the terms and conditions of
+      this License, each Contributor hereby grants to You a perpetual,
+      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+      copyright license to reproduce, prepare Derivative Works of,
+      publicly display, publicly perform, sublicense, and distribute the
+      Work and such Derivative Works in Source or Object form.
+
+   3. Grant of Patent License. Subject to the terms and conditions of
+      this License, each Contributor hereby grants to You a perpetual,
+      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+      (except as stated in this section) patent license to make, have made,
+      use, offer to sell, sell, import, and otherwise transfer the Work,
+      where such license applies only to those patent claims licensable
+      by such Contributor that are necessarily infringed by their
+      Contribution(s) alone or by combination of their Contribution(s)
+      with the Work to which such Contribution(s) was submitted. If You
+      institute patent litigation against any entity (including a
+      cross-claim or counterclaim in a lawsuit) alleging that the Work
+      or a Contribution incorporated within the Work constitutes direct
+      or contributory patent infringement, then any patent licenses
+      granted to You under this License for that Work shall terminate
+      as of the date such litigation is filed.
+
+   4. Redistribution. You may reproduce and distribute copies of the
+      Work or Derivative Works thereof in any medium, with or without
+      modifications, and in Source or Object form, provided that You
+      meet the following conditions:
+
+      (a) You must give any other recipients of the Work or
+          Derivative Works a copy of this License; and
+
+      (b) You must cause any modified files to carry prominent notices
+          stating that You changed the files; and
+
+      (c) You must retain, in the Source form of any Derivative Works
+          that You distribute, all copyright, patent, trademark, and
+          attribution notices from the Source form of the Work,
+          excluding those notices that do not pertain to any part of
+          the Derivative Works; and
+
+      (d) If the Work includes a "NOTICE" text file as part of its
+          distribution, then any Derivative Works that You distribute must
+          include a readable copy of the attribution notices contained
+          within such NOTICE file, excluding those notices that do not
+          pertain to any part of the Derivative Works, in at least one
+          of the following places: within a NOTICE text file distributed
+          as part of the Derivative Works; within the Source form or
+          documentation, if provided along with the Derivative Works; or,
+          within a display generated by the Derivative Works, if and
+          wherever such third-party notices normally appear. The contents
+          of the NOTICE file are for informational purposes only and
+          do not modify the License. You may add Your own attribution
+          notices within Derivative Works that You distribute, alongside
+          or as an addendum to the NOTICE text from the Work, provided
+          that such additional attribution notices cannot be construed
+          as modifying the License.
+
+      You may add Your own copyright statement to Your modifications and
+      may provide additional or different license terms and conditions
+      for use, reproduction, or distribution of Your modifications, or
+      for any such Derivative Works as a whole, provided Your use,
+      reproduction, and distribution of the Work otherwise complies with
+      the conditions stated in this License.
+
+   5. Submission of Contributions. Unless You explicitly state otherwise,
+      any Contribution intentionally submitted for inclusion in the Work
+      by You to the Licensor shall be under the terms and conditions of
+      this License, without any additional terms or conditions.
+      Notwithstanding the above, nothing herein shall supersede or modify
+      the terms of any separate license agreement you may have executed
+      with Licensor regarding such Contributions.
+
+   6. Trademarks. This License does not grant permission to use the trade
+      names, trademarks, service marks, or product names of the Licensor,
+      except as required for reasonable and customary use in describing the
+      origin of the Work and reproducing the content of the NOTICE file.
+
+   7. Disclaimer of Warranty. Unless required by applicable law or
+      agreed to in writing, Licensor provides the Work (and each
+      Contributor provides its Contributions) on an "AS IS" BASIS,
+      WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or
+      implied, including, without limitation, any warranties or conditions
+      of TITLE, NON-INFRINGEMENT, MERCHANTABILITY, or FITNESS FOR A
+      PARTICULAR PURPOSE. You are solely responsible for determining the
+      appropriateness of using or redistributing the Work and assume any
+      risks associated with Your exercise of permissions under this License.
+
+   8. Limitation of Liability. In no event and under no legal theory,
+      whether in tort (including negligence), contract, or otherwise,
+      unless required by applicable law (such as deliberate and grossly
+      negligent acts) or agreed to in writing, shall any Contributor be
+      liable to You for damages, including any direct, indirect, special,
+      incidental, or consequential damages of any character arising as a
+      result of this License or out of the use or inability to use the
+      Work (including but not limited to damages for loss of goodwill,
+      work stoppage, computer failure or malfunction, or any and all
+      other commercial damages or losses), even if such Contributor
+      has been advised of the possibility of such damages.
+
+   9. Accepting Warranty or Additional Liability. While redistributing
+      the Work or Derivative Works thereof, You may choose to offer,
+      and charge a fee for, acceptance of support, warranty, indemnity,
+      or other liability obligations and/or rights consistent with this
+      License. However, in accepting such obligations, You may act only
+      on Your own behalf and on Your sole responsibility, not on behalf
+      of any other Contributor, and only if You agree to indemnify,
+      defend, and hold each Contributor harmless for any liability
+      incurred by, or claims asserted against, such Contributor by reason
+      of your accepting any such warranty or additional liability.
+
+   END OF TERMS AND CONDITIONS
+
+   APPENDIX: How to apply the Apache License to your work.
+
+      To apply the Apache License to your work, attach the following
+      boilerplate notice, with the fields enclosed by brackets "[]"
+      replaced with your own identifying information. (Don't include
+      the brackets!)  The text should be enclosed in the appropriate
+      comment syntax for the file format. We also recommend that a
+      file or class name and description of purpose be included on the
+      same "printed page" as the copyright notice for easier
+      identification within third-party archives.
+
+   Copyright [yyyy] [name of copyright owner]
+
+   Licensed under the Apache License, Version 2.0 (the "License");
+   you may not use this file except in compliance with the License.
+   You may obtain a copy of the License at
+
+       http://www.apache.org/licenses/LICENSE-2.0
+
+   Unless required by applicable law or agreed to in writing, software
+   distributed under the License is distributed on an "AS IS" BASIS,
+   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+   See the License for the specific language governing permissions and
+   limitations under the License.
+```
+
+### rolldown 1.2.19
+
+```text
+THIRD-PARTY-LICENSE
+
+The MIT License (MIT)
+
+Copyright (c) 2017 [these people](https://github.com/rollup/rollup/graphs/contributors)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+---
+
+MIT License
+
+Copyright (c) 2020 Evan Wallace
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+### tslib 2.8.1
+
+```text
+CopyrightNotice.txt
+
+/******************************************************************************
+Copyright (c) Microsoft Corporation.
+
+Permission to use, copy, modify, and/or distribute this software for any
+purpose with or without fee is hereby granted.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH
+REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY
+AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT,
+INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM
+LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR
+OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR
+PERFORMANCE OF THIS SOFTWARE.
+***************************************************************************** */
 ```
 
 ### gopkg.in/yaml.v2 v2.4.0
@@ -10654,12 +12236,37 @@ limitations under the License.
 
 ## 9. Компоненты без вложенного текста лицензии
 
-Перечисленные ниже пакеты названия лицензии не сопровождают её текстом. Лицензия указана по объявлению самого пакета; текст берётся из общедоступного описания соответствующей лицензии.
+Проверьте условия и приложите необходимые материалы до передачи.
 
-| Компонент | Версия | Лицензия | Правообладатель |
-|---|---|---|---|
-| `brotli` | 1.3.3 | MIT | Devon Govett |
-| `dfa` | 1.2.0 | MIT | Devon Govett |
-| `fontkit` | 2.0.4 | MIT | Devon Govett |
-| `isarray` | 1.0.0 | MIT | Julian Gruber |
-| `saxes` | 5.0.1 | ISC | Louis-Dominique Dubeau |
+| Компонент | Версия | Лицензия пакета | Выбрано | Правообладатель |
+|---|---|---|---|---|
+| `brotli` | 1.3.3 | MIT |  | Devon Govett |
+| `dfa` | 1.2.0 | MIT |  | Devon Govett |
+| `fontkit` | 2.0.4 | MIT |  | Devon Govett |
+| `@napi-rs/canvas-android-arm64` | 1.1.0 | MIT |  | не указан в поставке пакета |
+| `@napi-rs/canvas-darwin-arm64` | 1.1.0 | MIT |  | не указан в поставке пакета |
+| `@napi-rs/canvas-darwin-x64` | 1.1.0 | MIT |  | не указан в поставке пакета |
+| `@napi-rs/canvas-linux-arm-gnueabihf` | 1.1.0 | MIT |  | не указан в поставке пакета |
+| `@napi-rs/canvas-linux-arm64-gnu` | 1.1.0 | MIT |  | не указан в поставке пакета |
+| `@napi-rs/canvas-linux-arm64-musl` | 1.1.0 | MIT |  | не указан в поставке пакета |
+| `@napi-rs/canvas-linux-riscv64-gnu` | 1.1.0 | MIT |  | не указан в поставке пакета |
+| `@napi-rs/canvas-linux-x64-gnu` | 1.1.0 | MIT |  | не указан в поставке пакета |
+| `@napi-rs/canvas-linux-x64-musl` | 1.1.0 | MIT |  | не указан в поставке пакета |
+| `@napi-rs/canvas-win32-arm64-msvc` | 1.1.0 | MIT |  | не указан в поставке пакета |
+| `@napi-rs/canvas-win32-x64-msvc` | 1.1.0 | MIT |  | не указан в поставке пакета |
+| `@rolldown/binding-android-arm-eabi` | 1.2.19 | MIT |  | не указан в поставке пакета |
+| `@rolldown/binding-android-arm64` | 1.2.19 | MIT |  | не указан в поставке пакета |
+| `@rolldown/binding-darwin-arm64` | 1.2.19 | MIT |  | не указан в поставке пакета |
+| `@rolldown/binding-darwin-x64` | 1.2.19 | MIT |  | не указан в поставке пакета |
+| `@rolldown/binding-freebsd-x64` | 1.2.19 | MIT |  | не указан в поставке пакета |
+| `@rolldown/binding-linux-arm-gnueabihf` | 1.2.19 | MIT |  | не указан в поставке пакета |
+| `@rolldown/binding-linux-arm64-gnu` | 1.2.19 | MIT |  | не указан в поставке пакета |
+| `@rolldown/binding-linux-arm64-musl` | 1.2.19 | MIT |  | не указан в поставке пакета |
+| `@rolldown/binding-linux-ppc64-gnu` | 1.2.19 | MIT |  | не указан в поставке пакета |
+| `@rolldown/binding-linux-s390x-gnu` | 1.2.19 | MIT |  | не указан в поставке пакета |
+| `@rolldown/binding-linux-x64-gnu` | 1.2.19 | MIT |  | не указан в поставке пакета |
+| `@rolldown/binding-linux-x64-musl` | 1.2.19 | MIT |  | не указан в поставке пакета |
+| `@rolldown/binding-openharmony-arm64` | 1.2.19 | MIT |  | не указан в поставке пакета |
+| `@rolldown/binding-wasm32-wasi` | 1.2.19 | MIT |  | не указан в поставке пакета |
+| `@rolldown/binding-win32-arm64-msvc` | 1.2.19 | MIT |  | не указан в поставке пакета |
+| `@rolldown/binding-win32-x64-msvc` | 1.2.19 | MIT |  | не указан в поставке пакета |

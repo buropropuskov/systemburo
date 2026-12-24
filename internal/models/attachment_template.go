@@ -9,6 +9,7 @@ type AttachmentTemplate struct {
 	ID                 int               `json:"id"`
 	UniqueAttachmentID int               `gorm:"index" json:"unique_attachment_id"`
 	IsActive           bool              `gorm:"default:true;index" json:"is_active"`
+	IsDraft            bool              `gorm:"not null;default:false" json:"is_draft"`
 	UniqueAttachment   *UniqueAttachment `gorm:"foreignKey:UniqueAttachmentID" json:"-"`
 	FilePath           string            `gorm:"size:500" json:"file_path"`
 	OriginalFileName   string            `gorm:"size:255" json:"original_file_name"`
@@ -93,6 +94,21 @@ type CreateTemplateRequest struct {
 	ListStartRow int `form:"list_start_row" json:"list_start_row" validate:"min=1"`
 	ListEndRow   int `form:"list_end_row" json:"list_end_row" validate:"min=1"`
 	MaxListRows  int `form:"max_list_rows" json:"max_list_rows" validate:"min=0"`
+}
+
+// TemplateVersionRequest описывает полный снимок настроек новой версии.
+// SourceID задаёт источник файла, а не изменяемую запись. При активации
+// ExpectedActiveID=0 означает, что при открытии редактора активной версии не было.
+type TemplateVersionRequest struct {
+	SourceID         int            `json:"source_id"`
+	Activate         bool           `json:"activate"`
+	ExpectedActiveID *int           `json:"expected_active_id,omitempty"`
+	ListStartRow     int            `json:"list_start_row"`
+	ListEndRow       int            `json:"list_end_row"`
+	MaxListRows      int            `json:"max_list_rows"`
+	ItemsMaxListRows int            `json:"items_max_list_rows"`
+	ConcatSeparator  string         `json:"concat_separator"`
+	Mappings         []MappingInput `json:"mappings"`
 }
 
 // UpdateTemplateParamsRequest - границы строк списка без перезагрузки файла.

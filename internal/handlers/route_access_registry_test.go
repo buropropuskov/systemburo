@@ -146,6 +146,8 @@ var routeAccessRegistry = map[string]routeAccess{
 	"DELETE /api/attachments/:id/template":             perm("page.admin.directories"),
 	"GET /api/attachments/:id/template":                perm("page.admin.directories"),
 	"POST /api/attachments/:id/template":               perm("page.admin.directories"),
+	"POST /api/attachments/:id/template/versions":      perm("page.admin.directories"),
+	"POST /api/attachments/:id/template/preview":       perm("page.admin.directories"),
 	"GET /api/attachments/:id/template-fields":         perm("page.admin.directories"),
 	"DELETE /api/attachments/:id/template/:tid":        perm("page.admin.directories"),
 	"PUT /api/attachments/:id/template/:tid/activate":  perm("page.admin.directories"),

@@ -296,6 +296,10 @@ describe('свой таймаут поверх дефолтных 10 секун�
   });
 });
 
+const access = (seq) => 'ui.' + btoa(JSON.stringify({ user_id: 7, session_user_id: 7, sid: 'a', seq })) + '.test';
+const oldAccess = access(1);
+const newAccess = access(2);
+
 describe('401 auto-refresh', () => {
   let fetchMock;
 
@@ -304,7 +308,7 @@ describe('401 auto-refresh', () => {
     localStorage.clear();
     routerPush.mockReset();
     const { useAuthStore } = await import('@/stores/auth');
-    useAuthStore().setTokens('old-access');
+    useAuthStore().setTokens(oldAccess);
     fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);
   });
@@ -374,7 +378,7 @@ describe('401 auto-refresh', () => {
     expect(routerPush).not.toHaveBeenCalled();
     expect(usePDConsentStore().required).toBe(false);
     expect(usePasswordChangeStore().required).toBe(false);
-    expect(useAuthStore().token).toBe('old-access');
+    expect(useAuthStore().token).toBe(oldAccess);
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
@@ -384,7 +388,7 @@ describe('401 auto-refresh', () => {
   ])('processes the policy response after refresh: %s', async (body, gate) => {
     fetchMock
       .mockResolvedValueOnce(errJson({ success: false }, 401))
-      .mockResolvedValueOnce(okJson({ success: true, data: { token: 'new-access' } }))
+      .mockResolvedValueOnce(okJson({ success: true, data: { token: newAccess } }))
       .mockResolvedValueOnce(errJson(body, 403))
       .mockResolvedValue(okJson({ success: true, data: { required: true } }));
     const response = await apiRequest('/protected-download');
@@ -397,7 +401,7 @@ describe('401 auto-refresh', () => {
   it('on 401 refreshes once and retries with new token', async () => {
     fetchMock
       .mockResolvedValueOnce(errJson({ success: false, error: 'Missing' }, 401))
-      .mockResolvedValueOnce(okJson({ success: true, data: { token: 'new-access', refreshToken: 'new-refresh' } }))
+      .mockResolvedValueOnce(okJson({ success: true, data: { token: newAccess, refreshToken: 'new-refresh' } }))
       .mockResolvedValueOnce(okJson({ success: true, data: { id: 42 } }));
 
     const resp = await apiRequest('/users/me');
@@ -406,11 +410,11 @@ describe('401 auto-refresh', () => {
     expect(fetchMock.mock.calls[0][0]).toBe('/api/users/me');
     expect(fetchMock.mock.calls[1][0]).toBe('/api/refresh-token');
     expect(fetchMock.mock.calls[2][0]).toBe('/api/users/me');
-    expect(fetchMock.mock.calls[2][1].headers.Authorization).toBe('Bearer new-access');
+    expect(fetchMock.mock.calls[2][1].headers.Authorization).toBe('Bearer ' + newAccess);
     expect(await resp.json()).toEqual({ id: 42 });
 
     const { useAuthStore } = await import('@/stores/auth');
-    expect(useAuthStore().token).toBe('new-access');
+    expect(useAuthStore().token).toBe(newAccess);
   });
 
   it('on refresh failure clears tokens and redirects to /', async () => {
@@ -455,7 +459,7 @@ describe('401 auto-refresh', () => {
       if (url === '/api/refresh-token') {
         refreshCalls++;
         await new Promise((r) => setTimeout(r, 10));
-        return ok({ token: 'new-access', refreshToken: 'new-refresh' });
+        return ok({ token: newAccess, refreshToken: 'new-refresh' });
       }
       // First-time protected calls return 401; retries succeed (detected via header).
       const callCount = fetchMock.mock.calls.filter((c) => c[0] === url).length;
@@ -474,7 +478,7 @@ describe('401 auto-refresh', () => {
     expect(r3.status).toBe(200);
 
     const { useAuthStore } = await import('@/stores/auth');
-    expect(useAuthStore().token).toBe('new-access');
+    expect(useAuthStore().token).toBe(newAccess);
   });
 
   it('apiRequestRaw exposes raw envelope without unwrap', async () => {
@@ -498,7 +502,7 @@ describe('500 при обновлении сессии (#2016)', () => {
     localStorage.clear();
     routerPush.mockReset();
     const { useAuthStore } = await import('@/stores/auth');
-    useAuthStore().setTokens('old-access');
+    useAuthStore().setTokens(oldAccess);
     fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);
   });
@@ -529,7 +533,7 @@ describe('500 при обновлении сессии (#2016)', () => {
     expect(resp.status).toBe(401);
 
     const { useAuthStore } = await import('@/stores/auth');
-    expect(useAuthStore().token).toBe('old-access');
+    expect(useAuthStore().token).toBe(oldAccess);
     expect(routerPush).not.toHaveBeenCalled();
   });
 
@@ -538,7 +542,7 @@ describe('500 при обновлении сессии (#2016)', () => {
     fetchMock
       .mockResolvedValueOnce(errJson({ success: false, error: 'Missing' }, 401)) // защищённый запрос
       .mockResolvedValueOnce(errJson({ success: false, error: 'db down' }, 500)) // refresh, попытка 1
-      .mockResolvedValueOnce(okJson({ success: true, data: { token: 'new-access', refreshToken: 'new-refresh' } })) // refresh, попытка 2
+      .mockResolvedValueOnce(okJson({ success: true, data: { token: newAccess, refreshToken: 'new-refresh' } })) // refresh, попытка 2
       .mockResolvedValueOnce(okJson({ success: true, data: { id: 42 } })); // повтор защищённого запроса
 
     const p = apiRequest('/users/me');
@@ -549,7 +553,7 @@ describe('500 при обновлении сессии (#2016)', () => {
     expect(await resp.json()).toEqual({ id: 42 });
 
     const { useAuthStore } = await import('@/stores/auth');
-    expect(useAuthStore().token).toBe('new-access');
+    expect(useAuthStore().token).toBe(newAccess);
     expect(routerPush).not.toHaveBeenCalled();
   });
 

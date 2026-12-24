@@ -2,11 +2,13 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { mount, flushPromises } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 
+import { apiRequest } from '@/api/client';
 import { useAuthStore } from '@/stores/auth';
 import { usePermissionsStore } from '@/stores/permissions';
 import UserAccessModal from '../UserAccessModal.vue';
 import {
   getUserEffectivePermissions,
+  getUserPermissions,
   setUserAdmin,
   setUserRole,
   assignGroupToUser,
@@ -126,6 +128,54 @@ describe('UserAccessModal (#187 Фаза 3, две колонки)', () => {
       banned: false,
       ban_reason: '',
     });
+  });
+
+  it('показывает настройки только после получения прав и не сохраняет начальные значения', async () => {
+    let finish;
+    getUserEffectivePermissions.mockReturnValueOnce(new Promise((resolve) => {
+      finish = resolve;
+    }));
+    const wrapper = await mountModal({ ...USER, is_admin: true });
+    expect(wrapper.find('.access-modal__status').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="admin-toggle"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="save-button"]').exists()).toBe(false);
+    await wrapper.vm.save();
+    expect(setUserAdmin).not.toHaveBeenCalled();
+    expect(updateUserPermissions).not.toHaveBeenCalled();
+
+    finish({ mode: 'admin', permissions: [], denied: [], banned: false, ban_reason: '' });
+    await flushPromises();
+    expect(wrapper.get('[data-testid="admin-toggle"]').attributes('aria-pressed')).toBe('true');
+    expect(wrapper.find('.access-modal__status').exists()).toBe(false);
+  });
+
+  it.each(['groups', 'effective', 'envelope', 'overrides'])('при сбое %s ждёт повтора без сохранения', async (part) => {
+    if (part === 'groups') apiRequest.mockResolvedValueOnce({ ok: false, status: 500 });
+    if (part === 'effective') getUserEffectivePermissions.mockRejectedValueOnce(new Error('offline'));
+    if (part === 'envelope') getUserEffectivePermissions.mockResolvedValueOnce({ message: 'unexpected' });
+    if (part === 'overrides') getUserPermissions.mockResolvedValueOnce(null);
+    const wrapper = await mountModal();
+    expect(wrapper.get('[role="alert"]').text()).toContain('Не удалось загрузить');
+    expect(wrapper.find('[data-testid="admin-toggle"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="save-button"]').exists()).toBe(false);
+    await wrapper.vm.save();
+    expect(setUserAdmin).not.toHaveBeenCalled();
+    expect(updateUserPermissions).not.toHaveBeenCalled();
+
+    await wrapper.get('.access-modal__status button').trigger('click');
+    await flushPromises();
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="admin-toggle"]').exists()).toBe(true);
+  });
+
+  it('при обоих назначениях показывает заблокированный включённый тумблер с пояснением', async () => {
+    getUserEffectivePermissions.mockResolvedValueOnce({ mode: 'super', permissions: [], denied: [], banned: false });
+    const wrapper = await mountModal({ ...USER, is_super_admin: true, is_admin: true });
+    const button = wrapper.get('[data-testid="admin-toggle"]');
+    expect(button.attributes('disabled')).toBeDefined();
+    expect(button.attributes('aria-pressed')).toBe('true');
+    expect(wrapper.get('[data-testid="admin-toggle-lock-reason"]').text()).toContain('все права');
+    expect(wrapper.get('[data-testid="ban-button"]').attributes('disabled')).toBeDefined();
   });
 
   it('рендерит шапку, две колонки и эффективные права с источником', async () => {

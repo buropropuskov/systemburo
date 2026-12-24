@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia'
 import { useAuthStore } from './auth'
+import { sessionIdentity } from '@/utils/sessionSync'
 import { getMyPermissions } from '@/api/permissions'
 
 // Кэш TTL: 30s. Через 30s router-guard и v-permission-scope перезагрузят
@@ -65,6 +66,7 @@ export const usePermissionsStore = defineStore('permissions', {
     loaded: false,
     fetchedAt: 0,
     inflight: null,
+    permissionsSession: null,
     /**
      * Плоская карта { key: value } — сохраняем для обратной совместимости
      * с кодом, который напрямую читает store.permissions[key].
@@ -131,11 +133,17 @@ export const usePermissionsStore = defineStore('permissions', {
      * @param {boolean} force — игнорировать кэш и форсить запрос.
      */
     async fetchPermissions(force = false) {
+      const auth = useAuthStore()
+      const session = sessionIdentity(auth)
+      if (this.permissionsSession !== null && this.permissionsSession !== session) this.clearPermissions()
       if (this.inflight) return this.inflight
-      if (!force && !this.isStale) return Promise.resolve()
-      this.inflight = (async () => {
+      if (!force && !this.isStale) return
+      this.permissionsSession = session
+      const request = (async () => {
         try {
           const data = await getMyPermissions()
+          // После очистки даже повторный вход той же учётки не возвращает старые права.
+          if (this.inflight !== request || sessionIdentity(auth) !== session) return
           const parsed = parsePermissionsResponse(data)
           this.mode = parsed.mode
           this.effective = parsed.effective
@@ -151,11 +159,13 @@ export const usePermissionsStore = defineStore('permissions', {
           this.fetchedAt = Date.now()
         } catch {
           // игнорируем ошибку — permissions остаются как есть
-        } finally {
-          this.inflight = null
         }
       })()
-      return this.inflight
+      this.inflight = request
+      await request
+      if (this.inflight !== request) return
+      this.inflight = null
+      if (sessionIdentity(auth) !== session) this.clearPermissions()
     },
 
     invalidate() {
@@ -163,6 +173,8 @@ export const usePermissionsStore = defineStore('permissions', {
     },
 
     clearPermissions() {
+      this.inflight = null
+      this.permissionsSession = null
       this.effective = {}
       this.permissions = {}
       this.mode = 'normal'

@@ -29,7 +29,32 @@
           </button>
         </header>
 
-        <div class="access-modal__body">
+        <div
+          v-if="loading || loadFailed"
+          class="access-modal__status"
+        >
+          <LoaderSpinner
+            v-if="loading"
+            label="Загрузка прав…"
+          />
+          <template v-else>
+            <p role="alert">
+              Не удалось загрузить права доступа
+            </p>
+            <button
+              type="button"
+              class="lk-button lk-button--secondary"
+              @click="load"
+            >
+              Повторить
+            </button>
+          </template>
+        </div>
+
+        <div
+          v-else
+          class="access-modal__body"
+        >
           <!-- ЛЕВО: источники прав + блокировка -->
           <div class="col-left">
             <div class="admin-toggle">
@@ -122,7 +147,11 @@
 
             <hr class="divider">
 
-            <AccountDocumentRule v-if="canManageDocumentRule" :key="user.id" :user-id="user.id" />
+            <AccountDocumentRule
+              v-if="canManageDocumentRule"
+              :key="user.id"
+              :user-id="user.id"
+            />
 
             <div class="ban-box">
               <div class="ban-box__title">
@@ -205,12 +234,7 @@
               >
             </div>
 
-            <LoaderSpinner
-              v-if="loading"
-              label="Загрузка прав..."
-            />
             <EffectivePermissionsTree
-              v-else
               :catalog="filteredCatalog"
               :state-by-key="stateByKey"
               :expand-all="searchActive"
@@ -219,7 +243,10 @@
           </div>
         </div>
 
-        <footer class="access-modal__foot">
+        <footer
+          v-if="!loading && !loadFailed"
+          class="access-modal__foot"
+        >
           <span class="access-modal__foot-hint">
             Изменения вступят в силу в течение 30 секунд
           </span>
@@ -301,7 +328,8 @@ export default {
   data() {
     return {
       leaving: false,
-      loading: false,
+      loading: true,
+      loadFailed: false,
       saving: false,
       banActionLoading: false,
       catalog: [],
@@ -471,6 +499,7 @@ export default {
     async load() {
       if (!this.user) return;
       this.loading = true;
+      this.loadFailed = false;
       const uid = this.user.id;
       try {
         const [catalog, effective, overrides, roles, groups, userGroups] = await Promise.all([
@@ -482,14 +511,18 @@ export default {
           this.fetchUserGroups(uid),
         ]);
 
-        this.catalog = Array.isArray(catalog) ? catalog : [];
-        this.roles = Array.isArray(roles) ? roles : [];
-        this.groups = Array.isArray(groups) ? groups : [];
-        this.currentGroupIds = new Set((userGroups || []).map((g) => g.id));
+        if (![catalog, overrides, roles, groups, userGroups].every(Array.isArray) ||
+          !['admin', 'normal', 'super', 'banned'].includes(effective?.mode)) {
+          throw new Error('Не удалось загрузить права доступа');
+        }
+        this.catalog = catalog;
+        this.roles = roles;
+        this.groups = groups;
+        this.currentGroupIds = new Set(userGroups.map((g) => g.id));
         this.selectedGroupIds = new Set(this.currentGroupIds);
         this.form.role_id = this.user.role_id ?? null;
 
-        this.effective = effective && typeof effective === 'object' ? effective : {};
+        this.effective = effective;
         this.initialIsAdmin = this.effective.mode === 'admin' || !!this.user.is_admin;
         this.localIsAdmin = this.initialIsAdmin;
 
@@ -497,9 +530,7 @@ export default {
         // снимок из effective тут больше не нужен, иначе он бы "замораживал" дерево.
 
         const ov = {};
-        if (Array.isArray(overrides)) {
-          for (const p of overrides) ov[p.key] = p.value;
-        }
+        for (const p of overrides) ov[p.key] = p.value;
         this.overrideInit = { ...ov };
         this.overrideMap = { ...ov };
 
@@ -508,19 +539,15 @@ export default {
         this.banReasonInput = this.banReasonCurrent;
       } catch (e) {
         console.error('Ошибка загрузки прав:', e);
-        useDeletionsStore().notify({ prefix: 'Не удалось загрузить ', bold: 'права доступа', type: 'error' });
+        this.loadFailed = true;
       } finally {
         this.loading = false;
       }
     },
     async fetchUserGroups(userId) {
-      try {
-        const res = await apiRequest(`/users/${userId}/permission-groups`);
-        if (res.ok) return await res.json();
-      } catch {
-        // endpoint может отсутствовать -- считаем пустым
-      }
-      return [];
+      const res = await apiRequest(`/users/${userId}/permission-groups`);
+      if (!res.ok) throw new Error('Не удалось загрузить группы прав');
+      return res.json();
     },
     computeState(node) {
       const key = node.key;
@@ -589,7 +616,7 @@ export default {
       this.selectedGroupIds = next;
     },
     async save() {
-      if (!this.user) return;
+      if (!this.user || this.loading || this.loadFailed || this.saving) return;
       this.saving = true;
       const uid = this.user.id;
       try {
@@ -721,7 +748,7 @@ export default {
   /* Не голый 92vh: на >1440 корень зумлен, vh считается от НЕзумленной высоты и
      завышает кап в zoom раз (на 2539x1440 кап был 1324px при layout-высоте 900 -
      модалка вылезала на 340px сверху и снизу). --app-vh нормирован на zoom. */
-  max-height: calc(var(--app-vh, 1vh) * 92);
+  height: calc(var(--app-vh, 1vh) * 92);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -776,6 +803,20 @@ export default {
 .close-btn:hover {
   color: var(--color-text);
   background: var(--surface-2);
+}
+
+.access-modal__status {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  min-height: 0;
+  flex: 1;
+  padding: 16px;
+  color: var(--text);
+  text-align: center;
+  font-size: 14px;
 }
 
 .access-modal__body {
