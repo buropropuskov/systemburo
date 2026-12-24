@@ -326,7 +326,7 @@
 
 | Компонент | Версия | Лицензия пакета | Выбрано | Правообладатель |
 |---|---|---|---|---|
-| `filippo.io/age` | v1.3.2 | BSD-3-Clause |  | Copyright 2019 The age Authors; Copyright 2019 Google LLC; Copyright 2022 Filippo Valsorda |
+| `filippo.io/age` | v1.4.0 | BSD-3-Clause |  | Copyright 2019 The age Authors; Copyright 2019 Google LLC; Copyright 2022 Filippo Valsorda |
 | `filippo.io/hpke` | v0.4.0 | BSD-3-Clause |  | Copyright 2009 The Go Authors |
 | `github.com/caarlos0/env/v11` | v11.4.2 | MIT |  | Copyright (c) 2015-2026 Carlos Alexandro Becker |
 | `github.com/gabriel-vasile/mimetype` | v1.4.16 | MIT |  | Copyright (c) 2018 Gabriel Vasile |
@@ -338,17 +338,17 @@
 | `github.com/go-playground/locales` | v0.14.2 | MIT |  | Copyright (c) 2016 Go Playground |
 | `github.com/go-playground/universal-translator` | v0.18.2 | MIT |  | Copyright (c) 2016 Go Playground |
 | `github.com/go-playground/validator/v10` | v10.30.6 | MIT |  | Copyright (c) 2015 Dean Karn |
-| `github.com/golang-jwt/jwt/v5` | v5.3.1 | MIT |  | Copyright (c) 2012 Dave Grijalva; Copyright (c) 2021 golang-jwt maintainers |
+| `github.com/golang-jwt/jwt/v5` | v5.4.0 | MIT |  | Copyright (c) 2012 Dave Grijalva; Copyright (c) 2021 golang-jwt maintainers |
 | `github.com/google/uuid` | v1.6.0 | BSD-3-Clause |  | Copyright (c) 2009,2014 Google Inc. All rights reserved |
 | `github.com/jackc/pgpassfile` | v1.0.0 | MIT |  | Copyright (c) 2019 Jack Christensen |
 | `github.com/jackc/pgservicefile` | v0.0.0-20240606120523-5a60cdf6a761 | MIT |  | Copyright (c) 2020 Jack Christensen |
-| `github.com/jackc/pgx/v5` | v5.12.0 | MIT |  | Copyright (c) 2013-2021 Jack Christensen |
+| `github.com/jackc/pgx/v5` | v5.13.0 | MIT |  | Copyright (c) 2013-2021 Jack Christensen |
 | `github.com/jackc/puddle/v2` | v2.2.3 | MIT |  | Copyright (c) 2018 Jack Christensen |
 | `github.com/jinzhu/inflection` | v1.0.0 | MIT |  | Copyright (c) 2015 - Jinzhu |
 | `github.com/jinzhu/now` | v1.1.5 | MIT |  | Copyright (c) 2013-NOW  Jinzhu <wosmvp@gmail.com> |
 | `github.com/josharian/intern` | v1.0.0 | MIT |  | Copyright (c) 2019 Josh Bleecher Snyder |
 | `github.com/KyleBanks/depth` | v1.2.1 | MIT |  | Copyright (c) 2017 Kyle Banks |
-| `github.com/labstack/echo/v5` | v5.4.5 | MIT |  | Copyright (c) 2022 LabStack |
+| `github.com/labstack/echo/v5` | v5.5.0 | MIT |  | Copyright (c) 2022 LabStack |
 | `github.com/leodido/go-urn` | v1.5.0 | MIT |  | Copyright (c) 2018 Leonardo Di Donato |
 | `github.com/mailru/easyjson` | v0.7.7 | MIT |  | Copyright (c) 2016 Mail.Ru Group |
 | `github.com/pkg/errors` | v0.9.1 | BSD-2-Clause |  | Copyright (c) 2015, Dave Cheney <dave@cheney.net> |
@@ -361,19 +361,19 @@
 | `github.com/swaggo/swag` | v1.16.6 | MIT |  | Copyright (c) 2017 Eason Lin |
 | `github.com/swaggo/swag/v2` | v2.0.0-rc4 | MIT |  | Copyright (c) 2017 Eason Lin |
 | `github.com/tiendc/go-deepcopy` | v1.7.2 | MIT |  | Copyright (c) 2023 tiendc |
-| `github.com/wneessen/go-mail` | v0.8.1 | MIT |  | Copyright (c) 2022-2025 The go-mail Authors |
+| `github.com/wneessen/go-mail` | v0.8.2 | MIT |  | Copyright (c) 2022-2025 The go-mail Authors |
 | `github.com/xuri/efp` | v0.0.3-0.20260924042702-217b81952dec | BSD-3-Clause |  | Copyright (c) 2017 - 2026 Ri Xu All rights reserved |
 | `github.com/xuri/excelize/v2` | v2.11.1 | BSD-3-Clause |  | Copyright (c) 2016-2026 The excelize Authors; Copyright (c) 2011-2017 Geoffrey J. Teale |
 | `github.com/xuri/nfp` | v0.0.2-0.20250530014748-2ddeb826f9a9 | BSD-3-Clause |  | Copyright (c) 2022-2025 Ri Xu All rights reserved |
-| `golang.org/x/crypto` | v0.60.0 | BSD-3-Clause |  | Copyright 2009 The Go Authors |
-| `golang.org/x/image` | v0.47.0 | BSD-3-Clause |  | Copyright 2009 The Go Authors |
-| `golang.org/x/mod` | v0.42.0 | BSD-3-Clause |  | Copyright 2009 The Go Authors |
-| `golang.org/x/net` | v0.64.0 | BSD-3-Clause |  | Copyright 2009 The Go Authors |
+| `golang.org/x/crypto` | v0.62.0 | BSD-3-Clause |  | Copyright 2009 The Go Authors |
+| `golang.org/x/image` | v0.49.0 | BSD-3-Clause |  | Copyright 2009 The Go Authors |
+| `golang.org/x/mod` | v0.43.0 | BSD-3-Clause |  | Copyright 2009 The Go Authors |
+| `golang.org/x/net` | v0.65.0 | BSD-3-Clause |  | Copyright 2009 The Go Authors |
 | `golang.org/x/sync` | v0.25.0 | BSD-3-Clause |  | Copyright 2009 The Go Authors |
-| `golang.org/x/sys` | v0.50.0 | BSD-3-Clause |  | Copyright 2009 The Go Authors |
-| `golang.org/x/text` | v0.44.0 | BSD-3-Clause |  | Copyright 2009 The Go Authors |
+| `golang.org/x/sys` | v0.51.0 | BSD-3-Clause |  | Copyright 2009 The Go Authors |
+| `golang.org/x/text` | v0.45.0 | BSD-3-Clause |  | Copyright 2009 The Go Authors |
 | `golang.org/x/time` | v0.15.0 | BSD-3-Clause |  | Copyright 2009 The Go Authors |
-| `golang.org/x/tools` | v0.52.0 | BSD-3-Clause |  | Copyright 2009 The Go Authors |
+| `golang.org/x/tools` | v0.53.0 | BSD-3-Clause |  | Copyright 2009 The Go Authors |
 | `gopkg.in/natefinch/lumberjack.v2` | v2.2.1 | MIT |  | Copyright (c) 2014 Nate Finch |
 | `gopkg.in/yaml.v2` | v2.4.0 | Apache-2.0 |  | Copyright {yyyy} {name of copyright owner}; Copyright (c) 2006 Kirill Simonov |
 | `gopkg.in/yaml.v3` | v3.0.1 | Apache-2.0 |  | Copyright (c) 2006-2010 Kirill Simonov; Copyright (c) 2006-2011 Kirill Simonov; Copyright (c) 2011-2019 Canonical Ltd |
@@ -673,22 +673,22 @@
 | node_modules/xmldoc | 2.0.3 | интерфейс, косвенная | Экспорт PDF | pdfmake → xmldoc | MIT |  | Copyright 2012 Nick Farina |
 | node_modules/zip-stream | 7.0.5 | интерфейс, косвенная | Таблицы Excel | exceljs → archiver → zip-stream | MIT |  | Copyright (c) 2014 Chris Talkington, contributors |
 | node_modules/zip-stream/node_modules/readable-stream | 4.7.0 | интерфейс, косвенная | Таблицы Excel | exceljs → archiver → zip-stream → readable-stream | MIT |  | Copyright Node.js contributors. All rights reserved; Copyright Joyent, Inc. and other Node contributors. All rights reserved |
-| go/filippo.io/age | v1.3.2 | Go, прямая | Серверные команды | go.mod → filippo.io/age | BSD-3-Clause |  | Copyright 2019 The age Authors; Copyright 2019 Google LLC; Copyright 2022 Filippo Valsorda |
+| go/filippo.io/age | v1.4.0 | Go, прямая | Серверные команды | go.mod → filippo.io/age | BSD-3-Clause |  | Copyright 2019 The age Authors; Copyright 2019 Google LLC; Copyright 2022 Filippo Valsorda |
 | go/github.com/SherClockHolmes/webpush-go | v1.4.0 | Go, прямая | Серверные команды | go.mod → github.com/SherClockHolmes/webpush-go | MIT |  | Copyright (c) 2016 Ethan Holmes |
 | go/github.com/caarlos0/env/v11 | v11.4.2 | Go, прямая | Серверные команды | go.mod → github.com/caarlos0/env/v11 | MIT |  | Copyright (c) 2015-2026 Carlos Alexandro Becker |
 | go/github.com/go-pdf/fpdf | v0.9.0 | Go, прямая | Серверные команды | go.mod → github.com/go-pdf/fpdf | MIT |  | Copyright (c) 2021 The Go-PDF authors; Copyright (c) 2020 David Barnes; Copyright (c) 2017 Kurt Jung and contributors acknowledged in the documentation |
 | go/github.com/go-playground/validator/v10 | v10.30.6 | Go, прямая | Серверные команды | go.mod → github.com/go-playground/validator/v10 | MIT |  | Copyright (c) 2015 Dean Karn |
-| go/github.com/golang-jwt/jwt/v5 | v5.3.1 | Go, прямая | Серверные команды | go.mod → github.com/golang-jwt/jwt/v5 | MIT |  | Copyright (c) 2012 Dave Grijalva; Copyright (c) 2021 golang-jwt maintainers |
+| go/github.com/golang-jwt/jwt/v5 | v5.4.0 | Go, прямая | Серверные команды | go.mod → github.com/golang-jwt/jwt/v5 | MIT |  | Copyright (c) 2012 Dave Grijalva; Copyright (c) 2021 golang-jwt maintainers |
 | go/github.com/google/uuid | v1.6.0 | Go, прямая | Серверные команды | go.mod → github.com/google/uuid | BSD-3-Clause |  | Copyright (c) 2009,2014 Google Inc. All rights reserved |
-| go/github.com/jackc/pgx/v5 | v5.12.0 | Go, прямая | Серверные команды | go.mod → github.com/jackc/pgx/v5 | MIT |  | Copyright (c) 2013-2021 Jack Christensen |
-| go/github.com/labstack/echo/v5 | v5.4.5 | Go, прямая | Серверные команды | go.mod → github.com/labstack/echo/v5 | MIT |  | Copyright (c) 2022 LabStack |
+| go/github.com/jackc/pgx/v5 | v5.13.0 | Go, прямая | Серверные команды | go.mod → github.com/jackc/pgx/v5 | MIT |  | Copyright (c) 2013-2021 Jack Christensen |
+| go/github.com/labstack/echo/v5 | v5.5.0 | Go, прямая | Серверные команды | go.mod → github.com/labstack/echo/v5 | MIT |  | Copyright (c) 2022 LabStack |
 | go/github.com/swaggo/echo-swagger/v2 | v2.0.1 | Go, прямая | Серверные команды | go.mod → github.com/swaggo/echo-swagger/v2 | MIT |  | Copyright (c) 2018 Swaggo |
 | go/github.com/swaggo/swag | v1.16.6 | Go, прямая | Серверные команды | go.mod → github.com/swaggo/swag | MIT |  | Copyright (c) 2017 Eason Lin |
-| go/github.com/wneessen/go-mail | v0.8.1 | Go, прямая | Серверные команды | go.mod → github.com/wneessen/go-mail | MIT |  | Copyright (c) 2022-2025 The go-mail Authors |
+| go/github.com/wneessen/go-mail | v0.8.2 | Go, прямая | Серверные команды | go.mod → github.com/wneessen/go-mail | MIT |  | Copyright (c) 2022-2025 The go-mail Authors |
 | go/github.com/xuri/excelize/v2 | v2.11.1 | Go, прямая | Серверные команды | go.mod → github.com/xuri/excelize/v2 | BSD-3-Clause |  | Copyright (c) 2016-2026 The excelize Authors; Copyright (c) 2011-2017 Geoffrey J. Teale |
-| go/golang.org/x/crypto | v0.60.0 | Go, прямая | Серверные команды | go.mod → golang.org/x/crypto | BSD-3-Clause |  | Copyright 2009 The Go Authors |
-| go/golang.org/x/image | v0.47.0 | Go, прямая | Серверные команды | go.mod → golang.org/x/image | BSD-3-Clause |  | Copyright 2009 The Go Authors |
-| go/golang.org/x/text | v0.44.0 | Go, прямая | Серверные команды | go.mod → golang.org/x/text | BSD-3-Clause |  | Copyright 2009 The Go Authors |
+| go/golang.org/x/crypto | v0.62.0 | Go, прямая | Серверные команды | go.mod → golang.org/x/crypto | BSD-3-Clause |  | Copyright 2009 The Go Authors |
+| go/golang.org/x/image | v0.49.0 | Go, прямая | Серверные команды | go.mod → golang.org/x/image | BSD-3-Clause |  | Copyright 2009 The Go Authors |
+| go/golang.org/x/text | v0.45.0 | Go, прямая | Серверные команды | go.mod → golang.org/x/text | BSD-3-Clause |  | Copyright 2009 The Go Authors |
 | go/gopkg.in/natefinch/lumberjack.v2 | v2.2.1 | Go, прямая | Серверные команды | go.mod → gopkg.in/natefinch/lumberjack.v2 | MIT |  | Copyright (c) 2014 Nate Finch |
 | go/gorm.io/driver/postgres | v1.6.3 | Go, прямая | Серверные команды | go.mod → gorm.io/driver/postgres | MIT |  | Copyright (c) 2013-NOW  Jinzhu <wosmvp@gmail.com> |
 | go/gorm.io/gorm | v1.31.2 | Go, прямая | Серверные команды | go.mod → gorm.io/gorm | MIT |  | Copyright (c) 2013-present  Jinzhu <wosmvp@gmail.com> |
@@ -718,12 +718,12 @@
 | go/github.com/tiendc/go-deepcopy | v1.7.2 | Go, косвенная | Серверные команды | go.mod → github.com/tiendc/go-deepcopy | MIT |  | Copyright (c) 2023 tiendc |
 | go/github.com/xuri/efp | v0.0.3-0.20260924042702-217b81952dec | Go, косвенная | Серверные команды | go.mod → github.com/xuri/efp | BSD-3-Clause |  | Copyright (c) 2017 - 2026 Ri Xu All rights reserved |
 | go/github.com/xuri/nfp | v0.0.2-0.20250530014748-2ddeb826f9a9 | Go, косвенная | Серверные команды | go.mod → github.com/xuri/nfp | BSD-3-Clause |  | Copyright (c) 2022-2025 Ri Xu All rights reserved |
-| go/golang.org/x/mod | v0.42.0 | Go, косвенная | Серверные команды | go.mod → golang.org/x/mod | BSD-3-Clause |  | Copyright 2009 The Go Authors |
-| go/golang.org/x/net | v0.64.0 | Go, косвенная | Серверные команды | go.mod → golang.org/x/net | BSD-3-Clause |  | Copyright 2009 The Go Authors |
+| go/golang.org/x/mod | v0.43.0 | Go, косвенная | Серверные команды | go.mod → golang.org/x/mod | BSD-3-Clause |  | Copyright 2009 The Go Authors |
+| go/golang.org/x/net | v0.65.0 | Go, косвенная | Серверные команды | go.mod → golang.org/x/net | BSD-3-Clause |  | Copyright 2009 The Go Authors |
 | go/golang.org/x/sync | v0.25.0 | Go, косвенная | Серверные команды | go.mod → golang.org/x/sync | BSD-3-Clause |  | Copyright 2009 The Go Authors |
-| go/golang.org/x/sys | v0.50.0 | Go, косвенная | Серверные команды | go.mod → golang.org/x/sys | BSD-3-Clause |  | Copyright 2009 The Go Authors |
+| go/golang.org/x/sys | v0.51.0 | Go, косвенная | Серверные команды | go.mod → golang.org/x/sys | BSD-3-Clause |  | Copyright 2009 The Go Authors |
 | go/golang.org/x/time | v0.15.0 | Go, косвенная | Серверные команды | go.mod → golang.org/x/time | BSD-3-Clause |  | Copyright 2009 The Go Authors |
-| go/golang.org/x/tools | v0.52.0 | Go, косвенная | Серверные команды | go.mod → golang.org/x/tools | BSD-3-Clause |  | Copyright 2009 The Go Authors |
+| go/golang.org/x/tools | v0.53.0 | Go, косвенная | Серверные команды | go.mod → golang.org/x/tools | BSD-3-Clause |  | Copyright 2009 The Go Authors |
 | go/gopkg.in/yaml.v2 | v2.4.0 | Go, косвенная | Серверные команды | go.mod → gopkg.in/yaml.v2 | Apache-2.0 |  | Copyright {yyyy} {name of copyright owner}; Copyright (c) 2006 Kirill Simonov |
 | go/gopkg.in/yaml.v3 | v3.0.1 | Go, косвенная | Серверные команды | go.mod → gopkg.in/yaml.v3 | Apache-2.0 |  | Copyright (c) 2006-2010 Kirill Simonov; Copyright (c) 2006-2011 Kirill Simonov; Copyright (c) 2011-2019 Canonical Ltd |
 | go/sigs.k8s.io/yaml | v1.3.0 | Go, косвенная | Серверные команды | go.mod → sigs.k8s.io/yaml | BSD-3-Clause |  | Copyright (c) 2014 Sam Ghods; Copyright (c) 2012 The Go Authors. All rights reserved |
@@ -1857,7 +1857,7 @@ THE SOFTWARE.
 
 ### 7.6. BSD-3-Clause
 
-Компоненты: `filippo.io/hpke` v0.4.0, `golang.org/x/crypto` v0.60.0, `golang.org/x/image` v0.47.0, `golang.org/x/mod` v0.42.0, `golang.org/x/net` v0.64.0, `golang.org/x/sync` v0.25.0, `golang.org/x/sys` v0.50.0, `golang.org/x/text` v0.44.0, `golang.org/x/time` v0.15.0, `golang.org/x/tools` v0.52.0
+Компоненты: `filippo.io/hpke` v0.4.0, `golang.org/x/crypto` v0.62.0, `golang.org/x/image` v0.49.0, `golang.org/x/mod` v0.43.0, `golang.org/x/net` v0.65.0, `golang.org/x/sync` v0.25.0, `golang.org/x/sys` v0.51.0, `golang.org/x/text` v0.45.0, `golang.org/x/time` v0.15.0, `golang.org/x/tools` v0.53.0
 
 ```text
 Copyright 2009 The Go Authors.
@@ -5259,7 +5259,7 @@ SOFTWARE.
 
 ### 7.79. BSD-3-Clause
 
-Компоненты: `filippo.io/age` v1.3.2
+Компоненты: `filippo.io/age` v1.4.0
 
 ```text
 Copyright 2019 The age Authors
@@ -5777,7 +5777,7 @@ SOFTWARE.
 
 ### 7.87. MIT
 
-Компоненты: `github.com/golang-jwt/jwt/v5` v5.3.1
+Компоненты: `github.com/golang-jwt/jwt/v5` v5.4.0
 
 ```text
 Copyright (c) 2012 Dave Grijalva
@@ -5884,7 +5884,7 @@ WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ### 7.91. MIT
 
-Компоненты: `github.com/jackc/pgx/v5` v5.12.0
+Компоненты: `github.com/jackc/pgx/v5` v5.13.0
 
 ```text
 Copyright (c) 2013-2021 Jack Christensen
@@ -6026,7 +6026,7 @@ SOFTWARE.
 
 ### 7.96. MIT
 
-Компоненты: `github.com/labstack/echo/v5` v5.4.5
+Компоненты: `github.com/labstack/echo/v5` v5.5.0
 
 ```text
 The MIT License (MIT)
@@ -6266,7 +6266,7 @@ SOFTWARE.
 
 ### 7.105. MIT
 
-Компоненты: `github.com/wneessen/go-mail` v0.8.1
+Компоненты: `github.com/wneessen/go-mail` v0.8.2
 
 ```text
 MIT License
