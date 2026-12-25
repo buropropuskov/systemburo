@@ -134,7 +134,8 @@ func (s *PasswordRotationService) MarkExpired(ctx context.Context) (*RotationRes
 	policy := s.settings.GetPasswordPolicy()
 	result := &RotationResult{StartedAt: time.Now()}
 
-	targets, err := s.expiredTargets(ctx, policy)
+	deadline := result.StartedAt.AddDate(0, 0, -policy.RotationDays)
+	targets, err := s.expiredTargets(ctx, deadline)
 	if err != nil {
 		return nil, err
 	}
@@ -145,13 +146,16 @@ func (s *PasswordRotationService) MarkExpired(ctx context.Context) (*RotationRes
 			// помеченными, остальных возьмёт следующий прогон.
 			break
 		}
-		if err := s.markOne(ctx, u, policy); err != nil {
+		marked, err := s.markOne(ctx, u.ID, deadline, policy.RotationDays)
+		if err != nil {
 			result.Failed++
 			slog.Error("плановая проверка сроков: пароль не помечен истёкшим",
 				"user_id", u.ID, "username", u.Username, "error", err)
 			continue
 		}
-		result.Marked++
+		if marked {
+			result.Marked++
+		}
 	}
 
 	result.FinishedAt = time.Now()
@@ -289,26 +293,23 @@ func subjectToPasswordExpiry(db *gorm.DB) *gorm.DB {
 	return db.Where("NOT EXISTS (SELECT 1 FROM user_types WHERE user_types.id = users.type_id AND user_types.code = ?)", securityUserTypeCode)
 }
 
-// expiredTargets отбирает тех, у кого срок действия пароля вышел. Адрес почты в
-// условии не участвует: плановый прогон писем не шлёт. Архивных и заблокированных
-// не берём - им и входить некуда.
-//
-// Уже помеченные исключены, и на этом держится идемпотентность: пометка даты
-// смены пароля не двигает, поэтому без этого условия прогон следующих суток
-// перечислял бы тех же людей заново и врал бы в отчёте.
-//
-// Пустая дата смены сюда не попадает намеренно: она означает учётную запись,
-// заведённую до появления столбца, и такие получили дату при миграции.
-func (s *PasswordRotationService) expiredTargets(ctx context.Context, policy models.PasswordPolicy) ([]models.User, error) {
-	deadline := time.Now().AddDate(0, 0, -policy.RotationDays)
+// pendingPasswordExpiry применяется и при отборе, и в самом UPDATE.
+// До записи работник может сменить пароль, а администратор — изменить
+// состояние учётной записи. Порог срока один для всего прогона.
+func pendingPasswordExpiry(deadline time.Time) func(*gorm.DB) *gorm.DB {
+	return func(db *gorm.DB) *gorm.DB {
+		return db.Scopes(subjectToPasswordExpiry).
+			Where("users.is_active = ? AND users.is_banned = ?", true, false).
+			Where("users.must_change_password = ?", false).
+			Where("users.password_changed_at IS NOT NULL AND users.password_changed_at < ?", deadline)
+	}
+}
+
+// expiredTargets отбирает просроченные пароли независимо от наличия почты.
+// Уже помеченные записи пропускаем, поскольку дата смены остаётся прежней.
+func (s *PasswordRotationService) expiredTargets(ctx context.Context, deadline time.Time) ([]models.User, error) {
 	var users []models.User
-	// Работники поста в плановую смену не попадают (#2280): их пароль ведёт бюро
-	// пропусков, а поднятый флаг запер бы пост в форме смены посреди смены.
-	err := s.db.WithContext(ctx).
-		Scopes(subjectToPasswordExpiry).
-		Where("users.is_active = ? AND users.is_banned = ?", true, false).
-		Where("users.must_change_password = ?", false).
-		Where("users.password_changed_at IS NOT NULL AND users.password_changed_at < ?", deadline).
+	err := s.db.WithContext(ctx).Scopes(pendingPasswordExpiry(deadline)).
 		Order("users.id").Find(&users).Error
 	if err != nil {
 		return nil, fmt.Errorf("отбор работников с истёкшим паролем: %w", err)
@@ -320,16 +321,24 @@ func (s *PasswordRotationService) expiredTargets(ctx context.Context, policy mod
 // в отличие от смены пароля: гейт висит на каждом защищённом запросе, поэтому уже
 // открытая вкладка упирается в форму смены на первом же обращении к серверу, а
 // маркер продления после смены пароля отзовётся сам.
-func (s *PasswordRotationService) markOne(ctx context.Context, u models.User, policy models.PasswordPolicy) error {
-	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := tx.Model(&models.User{}).Where("id = ?", u.ID).
-			Update("must_change_password", true).Error; err != nil {
-			return fmt.Errorf("отметка истёкшего пароля: %w", err)
+func (s *PasswordRotationService) markOne(ctx context.Context, userID int, deadline time.Time, rotationDays int) (bool, error) {
+	marked := false
+	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		result := tx.Model(&models.User{}).Where("users.id = ?", userID).
+			Scopes(pendingPasswordExpiry(deadline)).
+			Update("must_change_password", true)
+		if result.Error != nil {
+			return fmt.Errorf("отметка истёкшего пароля: %w", result.Error)
 		}
-		s.recorder.Log(ctx, tx, models.AuditEntityUser, &u.ID, models.UserActionPasswordExpired, nil,
-			map[string]any{"rotation_days": policy.RotationDays})
+		if result.RowsAffected == 0 {
+			return nil
+		}
+		s.recorder.Log(ctx, tx, models.AuditEntityUser, &userID, models.UserActionPasswordExpired, nil,
+			map[string]any{"rotation_days": rotationDays})
+		marked = true
 		return nil
 	})
+	return marked && err == nil, err
 }
 
 // loginsWithoutEmail собирает логины действующих работников без адреса почты.
