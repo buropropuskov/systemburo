@@ -282,6 +282,13 @@ func (s *PasswordRotationService) selectTargets(ctx context.Context) ([]models.U
 	return users, nil
 }
 
+// subjectToPasswordExpiry исключает посты охраны из плановой проверки,
+// предупреждений и обоих счётчиков срока. Паролями постов управляет
+// Бюро пропусков вручную. Сотрудники без типа остаются в выборке.
+func subjectToPasswordExpiry(db *gorm.DB) *gorm.DB {
+	return db.Where("NOT EXISTS (SELECT 1 FROM user_types WHERE user_types.id = users.type_id AND user_types.code = ?)", securityUserTypeCode)
+}
+
 // expiredTargets отбирает тех, у кого срок действия пароля вышел. Адрес почты в
 // условии не участвует: плановый прогон писем не шлёт. Архивных и заблокированных
 // не берём - им и входить некуда.
@@ -298,10 +305,9 @@ func (s *PasswordRotationService) expiredTargets(ctx context.Context, policy mod
 	// Работники поста в плановую смену не попадают (#2280): их пароль ведёт бюро
 	// пропусков, а поднятый флаг запер бы пост в форме смены посреди смены.
 	err := s.db.WithContext(ctx).
-		Joins("LEFT JOIN user_types ON user_types.id = users.type_id").
+		Scopes(subjectToPasswordExpiry).
 		Where("users.is_active = ? AND users.is_banned = ?", true, false).
 		Where("users.must_change_password = ?", false).
-		Where("user_types.code IS NULL OR user_types.code <> ?", securityUserTypeCode).
 		Where("users.password_changed_at IS NOT NULL AND users.password_changed_at < ?", deadline).
 		Order("users.id").Find(&users).Error
 	if err != nil {
@@ -688,7 +694,7 @@ func (s *PasswordRotationService) NotifyExpiring(ctx context.Context) {
 	var users []models.User
 	if err := s.db.WithContext(ctx).
 		Where("is_active = ? AND is_banned = ?", true, false).
-		Scopes(rotationEmail(true)).
+		Scopes(subjectToPasswordExpiry, rotationEmail(true)).
 		Where("password_changed_at IS NOT NULL AND password_changed_at >= ? AND password_changed_at < ?", from, to).
 		Order("id").Find(&users).Error; err != nil {
 		slog.Error("предупреждение об истечении пароля: отбор не удался", "error", err)

@@ -24,8 +24,8 @@ type PasswordRotationStatus struct {
 	// Eligible - активные незаблокированные работники с адресом почты, то есть те,
 	// кому ручное обновление может выслать новый пароль.
 	Eligible int `json:"eligible"`
-	// WithoutEmail - активные незаблокированные без адреса. Плановая проверка их
-	// берёт наравне со всеми, а вот предупреждение и новый пароль слать им некуда.
+	// WithoutEmail - активные незаблокированные без адреса, включая посты.
+	// Отправить им предупреждение или новый пароль по почте нельзя.
 	WithoutEmail int `json:"without_email"`
 	// Expired - у скольких срок уже вышел. Часть из них прогон мог пометить в
 	// прошлые сутки, поэтому это ответ на вопрос «сколько людей упрётся в форму
@@ -104,7 +104,7 @@ func (s *PasswordRotationStatusService) Get(ctx context.Context) (PasswordRotati
 	// экране это ответ на вопрос «у скольких работников срок вышел», а не «сколько
 	// строк тронет ближайший прогон».
 	deadline := time.Now().AddDate(0, 0, -policy.RotationDays)
-	if err := base.Session(&gorm.Session{}).
+	if err := base.Session(&gorm.Session{}).Scopes(subjectToPasswordExpiry).
 		Where("password_changed_at IS NOT NULL AND password_changed_at < ?", deadline).
 		Count(&expired).Error; err != nil {
 		return status, fmt.Errorf("count expired passwords: %w", err)
@@ -113,7 +113,7 @@ func (s *PasswordRotationStatusService) Get(ctx context.Context) (PasswordRotati
 	if policy.RotationNotifyDaysBefore > 0 {
 		soonFrom := deadline
 		soonTo := time.Now().AddDate(0, 0, -(policy.RotationDays - policy.RotationNotifyDaysBefore))
-		if err := base.Session(&gorm.Session{}).Scopes(rotationEmail(true)).
+		if err := base.Session(&gorm.Session{}).Scopes(subjectToPasswordExpiry, rotationEmail(true)).
 			Where("password_changed_at IS NOT NULL AND password_changed_at >= ? AND password_changed_at < ?", soonFrom, soonTo).
 			Count(&expiringSoon).Error; err != nil {
 			return status, fmt.Errorf("count expiring passwords: %w", err)
