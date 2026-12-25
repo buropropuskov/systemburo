@@ -69,6 +69,27 @@ describe('UserControl: режим «Без почты»', () => {
     expect(shown).not.toContain('archived_no_mail')
   })
 
+  it('отличает скрытые контакты от пустых и пересчитывает список при смене режима', async () => {
+    const wrapper = mountUserControl()
+    await wrapper.setProps({ allUsers: [
+      ...users,
+      { username: 'hidden_null', is_active: true, pd_hidden: true, email: null },
+      { username: 'hidden_empty', is_active: true, pd_hidden: true, email: '' },
+      { username: 'spaces', is_active: true, pd_hidden: false, email: '   ' },
+    ] })
+    await flushPromises()
+    wrapper.vm.onArchiveModeChange('no_email')
+    await flushPromises()
+
+    expect(wrapper.vm.filteredUsers.map(u => u.username)).toEqual(['without_mail', 'null_mail', 'spaces'])
+    expect(wrapper.get('.items-count').text()).toBe('Без почты: 3')
+
+    wrapper.vm.onArchiveModeChange('active')
+    await flushPromises()
+    expect(wrapper.vm.filteredUsers.map(u => u.username)).toContain('hidden_null')
+    expect(wrapper.vm.filteredUsers.map(u => u.username)).toContain('hidden_empty')
+  })
+
   it('обычный режим показывает всех активных', async () => {
     const wrapper = mountUserControl()
     await flushPromises()
