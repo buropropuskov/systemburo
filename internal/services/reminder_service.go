@@ -2,7 +2,6 @@ package services
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"log/slog"
 	"time"
@@ -10,6 +9,7 @@ import (
 	"systemburo/internal/models"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 // ReminderService отбирает зависших согласующих и шлёт им напоминания (#1315).
@@ -36,14 +36,11 @@ func NewReminderService(db *gorm.DB, notificationService NotificationService, se
 	return &reminderService{db: db, notificationService: notificationService, settingsService: settingsService}
 }
 
-// reminderCandidate -- строка application_responsible_users, которой пора напомнить,
-// вместе с данными заявки для текста уведомления.
+// reminderCandidate содержит только идентификаторы для повторной проверки перед записью.
 type reminderCandidate struct {
-	ID                int
-	UserID            int
-	ApplicationID     int
-	ApplicationNumber *string
-	CreatedAt         time.Time
+	ID            int
+	UserID        int
+	ApplicationID int
 }
 
 // SendPendingReminders отбирает зависших согласующих и шлёт напоминания.
@@ -53,13 +50,17 @@ func (s *reminderService) SendPendingReminders(ctx context.Context) error {
 		return nil
 	}
 
-	candidates, err := s.selectCandidates(ctx, firstDays, repeatDays)
-	if err != nil {
+	now := time.Now()
+	firstBefore := now.Add(-time.Duration(firstDays) * 24 * time.Hour)
+	repeatBefore := now.Add(-time.Duration(repeatDays) * 24 * time.Hour)
+	var candidates []reminderCandidate
+	if err := s.selectCandidates(s.db.WithContext(ctx), firstBefore, repeatBefore).
+		Select("aru.id, aru.user_id, aru.application_id").Scan(&candidates).Error; err != nil {
 		return fmt.Errorf("failed to select reminder candidates: %w", err)
 	}
 
 	for _, c := range candidates {
-		if err := s.remind(ctx, c); err != nil {
+		if err := s.remind(ctx, c, firstBefore, repeatBefore); err != nil {
 			slog.Error("напоминание согласующему", "responsible_id", c.ID, "user_id", c.UserID,
 				"application_id", c.ApplicationID, "error", err)
 		}
@@ -81,20 +82,10 @@ func (s *reminderService) SendPendingReminders(ctx context.Context) error {
 // поэтому статус закрытия исключается отдельно (ArchivableStatuses), а не только
 // через confirmation. archivedApplicationCond/activeApplicationCond добавляют то же
 // самое исключение для архивных заявок вне месячной отсрочки.
-func (s *reminderService) selectCandidates(ctx context.Context, firstDays, repeatDays int) ([]reminderCandidate, error) {
-	firstBefore := time.Now().Add(-time.Duration(firstDays) * 24 * time.Hour)
-	repeatBefore := time.Now().Add(-time.Duration(repeatDays) * 24 * time.Hour)
-
-	var rows []reminderCandidate
-	err := s.pendingApproverBaseQuery(ctx).
-		Select("aru.id, aru.user_id, aru.application_id, aru.created_at, a.application_number").
+func (s *reminderService) selectCandidates(db *gorm.DB, firstBefore, repeatBefore time.Time) *gorm.DB {
+	return s.pendingApproverBaseQuery(db).
 		Where("aru.created_at <= ?", firstBefore).
-		Where("aru.last_reminder_at IS NULL OR aru.last_reminder_at <= ?", repeatBefore).
-		Scan(&rows).Error
-	if err != nil {
-		return nil, err
-	}
-	return rows, nil
+		Where("aru.last_reminder_at IS NULL OR aru.last_reminder_at <= ?", repeatBefore)
 }
 
 // pendingApproverBaseQuery строит запрос по строкам application_responsible_users,
@@ -103,8 +94,8 @@ func (s *reminderService) selectCandidates(ctx context.Context, firstDays, repea
 // (ListStuckApprovals). Держим его в одном месте, иначе две модели «кому ещё ждать
 // решения» разъедутся (см. selectCandidates про зеркало updateConfirmationBasedOnApprovals).
 // Без Select и без временных фильтров - их добавляет вызывающий под свою задачу.
-func (s *reminderService) pendingApproverBaseQuery(ctx context.Context) *gorm.DB {
-	q := s.db.WithContext(ctx).
+func (s *reminderService) pendingApproverBaseQuery(db *gorm.DB) *gorm.DB {
+	q := db.
 		Table("application_responsible_users aru").
 		Joins("JOIN applications a ON a.id = aru.application_id").
 		Where("a.confirmation = ?", models.ConfirmationPending).
@@ -143,7 +134,7 @@ func (s *reminderService) ListStuckApprovals(ctx context.Context) ([]models.Stuc
 	stuckBefore := time.Now().Add(-time.Duration(firstDays) * 24 * time.Hour)
 
 	var rows []stuckApprovalRow
-	err := s.pendingApproverBaseQuery(ctx).
+	err := s.pendingApproverBaseQuery(s.db.WithContext(ctx)).
 		// LEFT JOIN и фолбэк на username - как в разрезе by_approver рейтинга
 		// согласующих (approverNameExpr), чтобы имя на вкладке считалось одинаково.
 		Joins("LEFT JOIN users u ON u.id = aru.user_id").
@@ -177,46 +168,45 @@ func (s *reminderService) ListStuckApprovals(ctx context.Context) ([]models.Stuc
 	return out, nil
 }
 
-// remind шлёт одно напоминание и отмечает его на строке ответственного. Условие
-// approval_status='pending' стоит прямо в UPDATE (не проверяется заранее отдельным
-// SELECT) - защита от гонки с ручным согласованием, случившимся между отбором и
-// записью отметки: если согласующий успел проголосовать, отметка не пишется (лишнее
-// уведомление уже не страшно, а reminder_count не должен расти на решённой заявке).
-func (s *reminderService) remind(ctx context.Context, c reminderCandidate) error {
-	appNumber := "б/н"
-	if c.ApplicationNumber != nil && *c.ApplicationNumber != "" {
-		appNumber = *c.ApplicationNumber
+// Повторно проверяем срок и кворум под блокировкой заявки и назначения.
+// Запись уведомления и отметка о нём должны пережить сбой только вместе.
+func (s *reminderService) remind(ctx context.Context, c reminderCandidate, firstBefore, repeatBefore time.Time) error {
+	notifications, ok := s.notificationService.(*notificationService)
+	if !ok || notifications == nil {
+		return fmt.Errorf("transactional notifications unavailable")
 	}
-	waitingDays := int(time.Since(c.CreatedAt).Hours() / 24)
-	if waitingDays < 1 {
-		waitingDays = 1
+	var effects []NotificationDispatch
+	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var row struct{ CreatedAt time.Time }
+		locked := s.selectCandidates(tx, firstBefore, repeatBefore).
+			Select("aru.created_at").
+			Where("aru.id = ? AND aru.application_id = ? AND aru.user_id = ?", c.ID, c.ApplicationID, c.UserID).
+			Clauses(clause.Locking{Strength: "UPDATE", Options: "SKIP LOCKED"}).Find(&row)
+		if locked.Error != nil || locked.RowsAffected == 0 {
+			return locked.Error
+		}
+		days := max(1, int(time.Since(row.CreatedAt).Hours()/24))
+		ref := &notificationReference{Version: 1, Type: NotificationTypeApprovalReminder, ApplicationID: c.ApplicationID, Facts: notificationEventFacts{WaitingDays: days}}
+		var err error
+		effects, err = notifications.PersistNotificationBatchTx(ctx, tx, []NotificationDraft{{
+			UserID: c.UserID, Type: ref.Type, Title: "Напоминание о согласовании", reference: ref,
+		}})
+		if err != nil || len(effects) == 0 {
+			return err
+		}
+		result := tx.Table("application_responsible_users").Where("id = ?", c.ID).
+			UpdateColumns(map[string]any{"last_reminder_at": gorm.Expr("NOW()"), "reminder_count": gorm.Expr("reminder_count + 1")})
+		if result.Error != nil {
+			return result.Error
+		}
+		if result.RowsAffected != 1 {
+			return fmt.Errorf("reminder marker not updated")
+		}
+		return nil
+	})
+	if err != nil {
+		return err
 	}
-
-	data := map[string]any{
-		"application_id":     c.ApplicationID,
-		"application_number": appNumber,
-		"waiting_days":       waitingDays,
-	}
-	payload, _ := json.Marshal(data)
-	payloadStr := string(payload)
-
-	message := fmt.Sprintf("Заявка %s ждёт вашего решения уже %d дн. Пожалуйста, рассмотрите её.", appNumber, waitingDays)
-	if err := s.notificationService.CreateForUser(withNotificationReference(ctx, notificationReference{Type: NotificationTypeApprovalReminder, ApplicationID: c.ApplicationID, Facts: notificationEventFacts{WaitingDays: waitingDays}}), c.UserID, NotificationTypeApprovalReminder,
-		"Напоминание о согласовании", message, &payloadStr); err != nil {
-		return fmt.Errorf("failed to create reminder notification: %w", err)
-	}
-
-	result := s.db.WithContext(ctx).Exec(`
-		UPDATE application_responsible_users
-		SET last_reminder_at = NOW(), reminder_count = reminder_count + 1
-		WHERE id = ? AND approval_status = 'pending'
-	`, c.ID)
-	if result.Error != nil {
-		return fmt.Errorf("failed to mark reminder sent: %w", result.Error)
-	}
-	if result.RowsAffected == 0 {
-		slog.Info("напоминание отправлено, но согласующий уже проголосовал",
-			"responsible_id", c.ID, "user_id", c.UserID, "application_id", c.ApplicationID)
-	}
+	notifications.DispatchCommitted(ctx, effects)
 	return nil
 }

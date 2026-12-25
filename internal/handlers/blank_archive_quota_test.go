@@ -172,19 +172,26 @@ func (r *flakyRecorder) Log(ctx context.Context, exec *gorm.DB, entityType strin
 	_ = r.Record(ctx, exec, entityType, entityID, action, actorID, details)
 }
 
-// flakyNotifier роняет отправку уведомлений, пока включён fail.
+// flakyNotifier имитирует сбой у всех или одного из получателей.
 type flakyNotifier struct {
 	services.NotificationService
-	fail bool
+	fail          bool
+	failUserID    int
+	unavailableID int
+	attempts      int
 }
 
 var errQuotaNotifierDown = errors.New("notifier down")
 
-func (n *flakyNotifier) CreateForUser(ctx context.Context, userID int, notifType, title, message string, data *string) error {
-	if n.fail {
-		return errQuotaNotifierDown
+func (n *flakyNotifier) CreateForUserWithResult(ctx context.Context, userID int, notifType, title, message string, data *string) (services.NotificationWriteResult, error) {
+	n.attempts++
+	if n.fail || n.failUserID == userID {
+		return services.NotificationSkipped, errQuotaNotifierDown
 	}
-	return n.NotificationService.CreateForUser(ctx, userID, notifType, title, message, data)
+	if n.unavailableID == userID {
+		return services.NotificationUnavailable, nil
+	}
+	return n.NotificationService.CreateForUserWithResult(ctx, userID, notifType, title, message, data)
 }
 
 func TestFileArchiveQuota(t *testing.T) {
@@ -195,6 +202,90 @@ func TestFileArchiveQuota(t *testing.T) {
 	t.Run("предупреждение уходит носителям права", func(t *testing.T) { quotaWarnsAdminsSection(t, w) })
 	t.Run("провал уведомления повторяется следующим тиком", func(t *testing.T) { quotaRetriesWarnSection(t, w) })
 	t.Run("выключенный архив не сторожится", func(t *testing.T) { quotaDisabledSection(t, w) })
+	t.Run("сбой проверки прав не равен пустой аудитории", func(t *testing.T) { quotaAudienceErrorSection(t, w) })
+	t.Run("смешанные результаты предупреждения", func(t *testing.T) { quotaMixedWarningSection(t, w) })
+}
+
+func quotaAudienceErrorSection(t *testing.T, w quotaWorld) {
+	w.reset(t)
+	w.setSettings(t, models.UpdateArchiveSettingsRequest{WarnPercent: testutil.Ptr(1)})
+	quota := w.newQuota(services.NewNotificationService(w.db), services.NewAuditRecorder(w.db))
+	// Пропускаем получение списка активных ID, срываем чтение прав по пользователям.
+	type failResolveKey struct{}
+	const cb = "test:quota_resolve_failure"
+	require.NoError(t, w.db.Callback().Query().Before("gorm:query").Register(cb, func(tx *gorm.DB) {
+		if _, ok := tx.Statement.Model.(*models.User); ok && tx.Statement.Context.Value(failResolveKey{}) == true {
+			_ = tx.AddError(errors.New("user state unavailable"))
+		}
+	}))
+	defer w.db.Callback().Query().Remove(cb)
+	ctx := context.Background()
+	result, err := quota.EnforceThresholds(context.WithValue(ctx, failResolveKey{}, true))
+	require.NoError(t, err)
+	require.True(t, result.SoftTripped)
+	require.NotEqual(t, "true", w.flagValue(t, archiveWarnFlagSettingKey))
+	require.Empty(t, w.notificationsOfType(t, services.NotificationTypeArchiveQuotaWarning))
+	_, err = quota.EnforceThresholds(ctx)
+	require.NoError(t, err)
+	require.Len(t, w.notificationsOfType(t, services.NotificationTypeArchiveQuotaWarning), 1)
+}
+
+func quotaMixedWarningSection(t *testing.T, w quotaWorld) {
+	ctx := context.Background()
+	testutil.GrantPermission(t, w.regularID, services.KeyActionManageFileArchive)
+	ns := services.NewNotificationService(w.db)
+	setAdmin := func(enabled bool) {
+		t.Helper()
+		require.NoError(t, ns.UpdatePreferences(ctx, w.adminID, []models.NotificationPreferenceItemUpdate{
+			{TypeCode: services.NotificationTypeArchiveQuotaWarning, Enabled: enabled},
+		}))
+	}
+	notifier := &flakyNotifier{NotificationService: ns}
+	start := func() *services.BlankExportQuotaService {
+		t.Helper()
+		w.reset(t)
+		w.setSettings(t, models.UpdateArchiveSettingsRequest{WarnPercent: testutil.Ptr(1)})
+		return w.newQuota(notifier, services.NewAuditRecorder(w.db))
+	}
+	tick := func(quota *services.BlankExportQuotaService) {
+		t.Helper()
+		result, err := quota.EnforceThresholds(ctx)
+		require.NoError(t, err)
+		require.True(t, result.SoftTripped)
+	}
+
+	setAdmin(false)
+	notifier.failUserID = w.regularID
+	quota := start()
+	tick(quota)
+	require.Empty(t, w.notificationsOfType(t, services.NotificationTypeArchiveQuotaWarning))
+	require.NotEqual(t, "true", w.flagValue(t, archiveWarnFlagSettingKey))
+	notifier.failUserID = 0
+	tick(quota)
+	rows := w.notificationsOfType(t, services.NotificationTypeArchiveQuotaWarning)
+	require.Len(t, rows, 1)
+	require.Equal(t, w.regularID, rows[0].UserID)
+
+	setAdmin(true)
+	notifier.failUserID = w.regularID
+	quota = start()
+	tick(quota)
+	require.Equal(t, "true", w.flagValue(t, archiveWarnFlagSettingKey))
+	notifier.failUserID = 0
+	tick(w.newQuota(notifier, services.NewAuditRecorder(w.db)))
+	rows = w.notificationsOfType(t, services.NotificationTypeArchiveQuotaWarning)
+	require.Len(t, rows, 1)
+	require.Equal(t, w.adminID, rows[0].UserID)
+
+	setAdmin(false)
+	notifier.unavailableID = w.regularID
+	quota = start()
+	before := notifier.attempts
+	tick(quota)
+	tick(quota)
+	require.Equal(t, before+2, notifier.attempts)
+	require.Empty(t, w.notificationsOfType(t, services.NotificationTypeArchiveQuotaWarning))
+	require.Equal(t, "true", w.flagValue(t, archiveWarnFlagSettingKey))
 }
 
 // Свободного места меньше минимума - очередь встаёт, журнал получает запись, а
