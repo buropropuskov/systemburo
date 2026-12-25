@@ -12,6 +12,7 @@ const { notifyMock, uploadMock, deleteMock } = vi.hoisted(() => ({
     deleteMock: vi.fn(),
 }));
 
+vi.mock('@/api/settings', () => ({ getUploadSettings: async () => ({}) }));
 vi.mock('@/api/applicationFiles', () => ({
     uploadApplicationFiles: uploadMock,
     deleteApplicationDraftFile: deleteMock,

@@ -72,7 +72,7 @@ export async function uploadDocument(file, meta = {}) {
   if (meta.published_at != null) form.append('published_at', meta.published_at);
   if (meta.sort_order != null) form.append('sort_order', String(meta.sort_order));
   const res = await apiRequest('/documents', { method: 'POST', body: form });
-  return res.json();
+  return readUploadedDocument(res);
 }
 
 /**
@@ -97,7 +97,7 @@ export async function replaceDocumentFile(id, file) {
   const form = new FormData();
   form.append('file', file);
   const res = await apiRequest(`/documents/${id}/file`, { method: 'PUT', body: form });
-  return res.json();
+  return readUploadedDocument(res);
 }
 
 export async function deleteDocument(id) {
@@ -151,4 +151,11 @@ export async function downloadDocument(id, fileName) {
   a.click();
   a.remove();
   URL.revokeObjectURL(url);
+}
+
+async function readUploadedDocument(res) {
+  if (res.status === 413) throw new Error('Файл слишком большой. Выберите файл меньшего размера');
+  const data = await res.json().catch(() => null);
+  if (!res.ok || !data) throw new Error(data?.message || 'Не удалось подтвердить загрузку документа');
+  return data;
 }

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/mail"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -14,6 +15,7 @@ import (
 
 	"systemburo/internal/config"
 	"systemburo/internal/models"
+	"systemburo/internal/upload"
 
 	"github.com/labstack/echo/v5"
 	"gorm.io/gorm"
@@ -85,6 +87,33 @@ type settingsService struct {
 	consentWriteMu sync.Mutex // сохраняет порядок commit и обновления локального кеша
 	cache          map[string]models.SystemSetting
 	defaults       map[string]models.SystemSetting
+	fileLimits     applicationFileLimits
+}
+
+type applicationFileLimits struct {
+	MaxCount          int      `json:"max_count"`
+	MaxTotalBytes     int64    `json:"max_total_bytes"`
+	MaxFileBytes      int64    `json:"max_file_bytes"`
+	AcceptedMIMETypes []string `json:"accepted_mime_types"`
+}
+
+// Как у обработчика файлов заявки, приоритет имеют точные MIME-типы из
+// конфигурации запуска. Показываем только распознаваемые загрузчиком форматы.
+func newApplicationFileLimits(cfg *config.Config) applicationFileLimits {
+	types := make([]string, 0, len(cfg.UploadAllowedImageTypes)+len(cfg.UploadAllowedDocTypes))
+	for _, list := range [][]string{cfg.UploadAllowedImageTypes, cfg.UploadAllowedDocTypes} {
+		for _, mime := range list {
+			if upload.MimeToExt(mime, "") != ".bin" && !slices.Contains(types, mime) {
+				types = append(types, mime)
+			}
+		}
+	}
+	return applicationFileLimits{
+		MaxCount:          cfg.ApplicationFileMaxCount,
+		MaxTotalBytes:     cfg.ApplicationFileMaxTotal,
+		MaxFileBytes:      cfg.UploadMaxFileSize,
+		AcceptedMIMETypes: types,
+	}
 }
 
 // NewSettingsService создаёт сервис для управления системными настройками.
@@ -112,7 +141,10 @@ func NewSettingsService(db *gorm.DB, cfg *config.Config) SettingsService {
 		"approval.reminder_repeat_days": {Key: "approval.reminder_repeat_days", Value: "3", Type: "int"},
 	}
 
-	s := &settingsService{db: db, defaults: defaults, cache: make(map[string]models.SystemSetting)}
+	s := &settingsService{
+		db: db, defaults: defaults, cache: make(map[string]models.SystemSetting),
+		fileLimits: newApplicationFileLimits(cfg),
+	}
 	s.loadCache()
 	return s
 }
@@ -184,13 +216,14 @@ func (s *settingsService) GetUploadSettings(ctx context.Context) (map[string]int
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
-	// Только предельный размер: перечни типов задавались настройкой, но ни на что не
-	// влияли - формат проверяется по сигнатуре файла в upload/pipeline.go, и это
-	// надёжнее списка расширений, который можно обойти переименованием (#2000).
+	// Редактируемый лимит раздела документов не меняет лимиты файлов заявки.
 	maxSize, _ := strconv.ParseInt(s.cache["upload.max_file_size"].Value, 10, 64)
+	limits := s.fileLimits
+	limits.AcceptedMIMETypes = slices.Clone(limits.AcceptedMIMETypes)
 
 	return map[string]interface{}{
-		"max_file_size": maxSize,
+		"max_file_size":     maxSize,
+		"application_files": limits,
 	}, nil
 }
 

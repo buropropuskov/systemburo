@@ -6,7 +6,7 @@
         type="file"
         multiple
         class="app-files__input"
-        :accept="accept"
+        :accept="fileAccept"
         :disabled="busy"
         @change="onSelect"
       >
@@ -15,7 +15,7 @@
         class="app-files__add"
         :disabled="busy || files.length >= maxCount"
         data-testid="app-files-add"
-        :title="`Прикрепить файл (${files.length} из ${maxCount})`"
+        :title="limitsHint"
         @click="$refs.fileInput.click()"
       >
         <svg
@@ -43,6 +43,7 @@
       <span
         v-if="deferUpload"
         class="app-files__quota"
+        :title="limitsHint"
         data-testid="app-files-count"
       >К заявке {{ files.length }} из {{ maxCount }}<template v-if="pending.length"> · Локально {{ pending.length }} ({{ formatBytes(pendingSize) }})</template></span>
       <span
@@ -101,6 +102,7 @@ const bufferOwners = new WeakMap();
 <script setup>
 import { ref, shallowRef, toRaw, computed, watch, onMounted, onBeforeUnmount, defineAsyncComponent } from 'vue';
 import { uploadApplicationFiles, deleteApplicationDraftFile, fetchApplicationDraftFiles } from '@/api/applicationFiles';
+import { getUploadSettings } from '@/api/settings';
 import { formatBytes } from '@/utils/download';
 import { useDeletionsStore } from '@/stores/deletions';
 import { useAuthStore } from '@/stores/auth';
@@ -108,8 +110,8 @@ import { useAuthStore } from '@/stores/auth';
 const ApplicationDraftFilesModal = defineAsyncComponent(() => import('./ApplicationDraftFilesModal.vue'));
 
 const props = defineProps({
-  maxCount: { type: Number, default: 10 },
-  accept: { type: String, default: 'image/jpeg,image/png,image/webp,application/pdf,.docx,.xlsx' },
+  maxCount: { type: Number, default: null },
+  accept: { type: String, default: '' },
   deferUpload: Boolean,
   deferBuffer: { type: Object, default: null },
   disabled: Boolean,
@@ -122,6 +124,59 @@ const emit = defineEmits(['pending-change']);
 const files = shallowRef([]);
 const pending = computed(() => files.value.filter(file => file.local));
 const pendingSize = computed(() => pending.value.reduce((sum, file) => sum + file.file_size, 0));
+const limits = shallowRef(null);
+const maxCount = computed(() => Math.min(props.maxCount ?? Infinity, limits.value?.max_count ?? props.maxCount ?? 10));
+const extensions = {
+  'image/jpeg': ['jpg', 'jpeg'], 'image/png': ['png'], 'image/webp': ['webp'], 'image/gif': ['gif'],
+  'application/pdf': ['pdf'],
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document': ['docx'],
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': ['xlsx'],
+  'application/vnd.openxmlformats-officedocument.presentationml.presentation': ['pptx'],
+};
+const formats = computed(() => limits.value?.accepted_mime_types.flatMap(type => extensions[type] || []) ?? []);
+const fileAccept = computed(() => props.accept || (limits.value
+  ? [...limits.value.accepted_mime_types, ...formats.value.map(ext => '.' + ext)].join(',')
+  : 'image/jpeg,image/png,image/webp,application/pdf,.docx,.xlsx'));
+const limitsHint = computed(() => {
+  const count = `Прикрепить файл (${files.value.length} из ${maxCount.value})`;
+  if (!limits.value) return count;
+  const { max_file_bytes, max_total_bytes } = limits.value;
+  return `${count}. До ${formatBytes(max_file_bytes)} на файл, всего до ${formatBytes(max_total_bytes)}. ${formats.value.join(', ').toUpperCase()}`;
+});
+
+let loadingLimits;
+async function loadLimits() {
+  try {
+    const data = (await getUploadSettings())?.application_files;
+    if (active && Array.isArray(data?.accepted_mime_types) &&
+      [data.max_count, data.max_file_bytes, data.max_total_bytes].every(n => Number.isSafeInteger(n) && n > 0)) {
+      limits.value = data;
+    }
+  } catch { /* При недоступности настроек окончательную проверку выполняет сервер. */ }
+}
+
+function selectionError(rows) {
+  if (rows.length > maxCount.value) return `Превышено допустимое количество файлов (${maxCount.value})`;
+  const config = limits.value;
+  if (!config) return '';
+  let minimum = 0;
+  for (const row of rows) {
+    if (!row.local) {
+      minimum += row.file_size || 0;
+      continue;
+    }
+    const mime = row.mime_type.toLowerCase();
+    const suffix = ext(row);
+    if (!config.accepted_mime_types.includes(mime) && !formats.value.includes(suffix)) {
+      return formats.value.length ? 'Допустимые форматы файлов: ' + formats.value.join(', ').toUpperCase() : 'Нет разрешённых форматов файлов';
+    }
+    if (row.file_size > config.max_file_bytes) return 'Размер одного файла не должен превышать ' + formatBytes(config.max_file_bytes);
+    // Фотографии сервер пересчитывает после обработки.
+    if (!mime.startsWith('image/') && !['jpg', 'jpeg', 'png', 'webp', 'gif'].includes(suffix)) minimum += row.file_size;
+  }
+  return minimum > config.max_total_bytes ? 'Общий размер файлов заявки не должен превышать ' + formatBytes(config.max_total_bytes) : '';
+}
+
 const uploading = ref(false);
 const removing = ref(false);
 const busy = computed(() => props.disabled || uploading.value || removing.value);
@@ -182,6 +237,7 @@ function onFocus() { if (!uploading.value) refreshUsage(); }
 function onDraftDeleted(id) { ++usageSequence; files.value = files.value.filter(file => file.id !== id); syncModel(); }
 function onUsage(data) { ++usageSequence; quota.value = data; }
 onMounted(() => {
+  loadingLimits = loadLimits().finally(() => { loadingLimits = null; });
   if (buffer) publishPending();
   refreshUsage();
   window.addEventListener('focus', onFocus);
@@ -197,20 +253,18 @@ function onSelect(event) {
   const picked = Array.from(event.target.files || []);
   event.target.value = '';
   if (busy.value || !picked.length) return;
-  if (picked.length + files.value.length > props.maxCount) {
-    notifications.notify({
-      prefix: 'К заявке можно приложить не больше ',
-      bold: `${props.maxCount} файлов`,
-      type: 'error',
-    });
-    return;
-  }
   if (props.deferUpload && !session.value) {
     notifications.notify({ bold: 'Для прикрепления файлов войдите в систему', type: 'error' });
     return;
   }
   const added = picked.map(localFile);
-  files.value = [...files.value, ...added];
+  const rows = [...files.value, ...added];
+  const error = selectionError(rows);
+  if (error) {
+    notifications.notify({ bold: error, type: 'error' });
+    return;
+  }
+  files.value = rows;
   if (props.deferUpload) {
     publishPending();
     return;
@@ -227,7 +281,11 @@ function hasPendingFiles() { return pending.value.length > 0; }
 function uploadedIDs() { return files.value.filter(file => !file.local).map(file => file.id); }
 
 async function sendPending(current) {
+  if (loadingLimits) await loadingLimits;
+  if (current !== generation) throw new Error('Сеанс или форма изменились. Проверьте вложения');
   while (hasPendingFiles()) {
+    const error = selectionError(files.value);
+    if (error) throw new Error(error);
     // Оставляем запас под multipart в общем лимите API 50 МиБ.
     const batch = [];
     let bytes = 0;

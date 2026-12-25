@@ -146,7 +146,9 @@
             Перетащите файлы сюда или <strong>выберите на устройстве</strong>
           </div>
           <div class="dropzone-hint">
-            doc, docx, pdf, xlsx, pptx &middot; до {{ maxFileSizeMb }} МБ &middot; можно несколько
+            doc, docx, pdf, xlsx, pptx
+            <template v-if="maxFileSize"> &middot; до {{ formatBytes(maxFileSize) }} на файл</template>
+            &middot; можно несколько
           </div>
           <input
             ref="uploadInput"
@@ -241,10 +243,10 @@
         </div>
 
         <div
-          v-if="uploadError"
+          v-if="uploadSizeError || uploadError"
           class="form-error"
         >
-          {{ uploadError }}
+          {{ uploadSizeError || uploadError }}
         </div>
       <template #actions>
           <button
@@ -255,7 +257,7 @@
           </button>
           <button
             class="lk-button lk-button--primary"
-            :disabled="!uploadQueue.length || isUploading"
+            :disabled="!canUpload"
             @click="submitUpload"
           >
             {{ isUploading ? 'Загрузка...' : `Загрузить ${uploadQueue.length > 0 ? uploadQueue.length + ' ' + fileWord(uploadQueue.length) : ''}` }}
@@ -397,6 +399,7 @@ import FileTypeIcon from './ui/FileTypeIcon.vue';
 import DocumentEditPanel from './admin/DocumentEditPanel.vue';
 import { useDeletionsStore } from '@/stores/deletions';
 import { formatBytes } from '@/utils/download';
+import { getUploadSettings } from '@/api/settings';
 import {
   listDocumentGroups,
   createDocumentGroup,
@@ -422,6 +425,20 @@ function makeKey() {
   return Math.random().toString(36).slice(2);
 }
 
+async function loadFileLimit() {
+  try {
+    const bytes = (await getUploadSettings())?.max_file_size;
+    return Number.isSafeInteger(bytes) && bytes > 0 ? bytes : null;
+  } catch {
+    // При недоступности настроек окончательную проверку выполнит сервер.
+    return null;
+  }
+}
+
+function fileSizeError(file, limit) {
+  return limit && file.size > limit ? `Файл «${file.name}» превышает лимит ${formatBytes(limit)}` : '';
+}
+
 export default {
   name: 'DocumentsManagement',
   components: { BaseModal, RefreshButton, ConfirmationModal, BaseDropdown, LoaderSpinner, FileTypeIcon, DocumentEditPanel },
@@ -433,6 +450,7 @@ export default {
       isSaving: false,
       isDeleting: false,
       isUploading: false,
+      isReplacing: false,
       isCreatingGroup: false,
 
       filterGroupId: '__all__',
@@ -453,7 +471,8 @@ export default {
       uploadQueue: [],
       uploadCommonGroupId: '__each__',
       uploadError: null,
-      maxFileSizeMb: 10,
+      maxFileSize: null,
+      loadingFileLimit: false,
 
       showGroupsModal: false,
       editableGroups: [],
@@ -470,6 +489,16 @@ export default {
     };
   },
   computed: {
+    uploadSizeError() {
+      for (const { file } of this.uploadQueue) {
+        const error = fileSizeError(file, this.maxFileSize);
+        if (error) return error;
+      }
+      return '';
+    },
+    canUpload() {
+      return this.uploadQueue.length > 0 && !this.isUploading && !this.loadingFileLimit && !this.uploadSizeError;
+    },
     groupFilterOptions() {
       const opts = [{ label: 'Все группы', value: '__all__' }];
       this.groups.forEach((g) => opts.push({ label: g.name, value: g.id }));
@@ -576,20 +605,31 @@ export default {
     // --- Замена файла ---
     async onReplaceFile(e) {
       const file = e.target.files[0];
-      if (!file || !this.selectedDoc) return;
+      e.target.value = '';
+      const doc = this.selectedDoc;
+      if (!file || !doc || this.isReplacing) return;
+      this.isReplacing = true;
       try {
-        const result = await replaceDocumentFile(this.selectedDoc.id, file);
-        const idx = this.documents.findIndex((d) => d.id === this.selectedDoc.id);
+        const limit = await loadFileLimit();
+        if (this.selectedDoc?.id !== doc.id) return;
+        const error = fileSizeError(file, limit);
+        if (error) {
+          useDeletionsStore().notify({ prefix: error, type: 'error' });
+          return;
+        }
+        const result = await replaceDocumentFile(doc.id, file);
+        const idx = this.documents.findIndex((d) => d.id === doc.id);
         if (idx !== -1) {
           const merged = { ...this.documents[idx], ...result };
           this.documents.splice(idx, 1, merged);
-          this.selectedDoc = merged;
+          if (this.selectedDoc?.id === doc.id) this.selectedDoc = merged;
         }
-        useDeletionsStore().notify({ prefix: 'Файл документа ', bold: this.selectedDoc.title, suffix: ' заменён' });
+        useDeletionsStore().notify({ prefix: 'Файл документа ', bold: doc.title, suffix: ' заменён' });
       } catch (e) {
         useDeletionsStore().notify({ prefix: 'Ошибка замены файла: ', bold: e?.message || 'сбой', type: 'error' });
+      } finally {
+        this.isReplacing = false;
       }
-      e.target.value = '';
     },
 
     // --- Удаление ---
@@ -644,11 +684,18 @@ export default {
     },
 
     // --- Модалка загрузки ---
-    openUploadModal() {
+    async openUploadModal() {
       this.uploadQueue = [];
+      const queue = this.uploadQueue;
       this.uploadCommonGroupId = '__each__';
       this.uploadError = null;
+      this.maxFileSize = null;
+      this.loadingFileLimit = true;
       this.showUploadModal = true;
+      const limit = await loadFileLimit();
+      if (this.uploadQueue !== queue) return;
+      this.maxFileSize = limit;
+      this.loadingFileLimit = false;
     },
     closeUploadModal() {
       if (this.isUploading) return;
@@ -683,7 +730,7 @@ export default {
       this.uploadQueue.splice(idx, 1);
     },
     async submitUpload() {
-      if (!this.uploadQueue.length) return;
+      if (!this.canUpload) return;
       this.isUploading = true;
       this.uploadError = null;
       let uploaded = 0;
@@ -708,6 +755,7 @@ export default {
         this.showUploadModal = false;
         await this.loadAll();
       } catch (e) {
+        if (uploaded) this.uploadQueue.splice(0, uploaded);
         this.uploadError = e?.message || 'Ошибка при загрузке';
       } finally {
         this.isUploading = false;

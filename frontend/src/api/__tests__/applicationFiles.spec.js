@@ -1,3 +1,4 @@
+import { uploadDocument, replaceDocumentFile } from '@/api/documents';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import {
   uploadApplicationFiles,
@@ -72,4 +73,12 @@ describe('api/applicationFiles', () => {
 
         await expect(deleteApplicationDraftFile(7)).rejects.toThrow('Файл не найден');
     });
+});
+
+it.each(['', '<html>413</html>'])('показывает понятную ошибку размера при 413 без JSON (%s)', async body => {
+  const file = new File(['x'], 'a.pdf');
+  for (const send of [() => uploadApplicationFiles([file]), () => uploadDocument(file), () => replaceDocumentFile(1, file)]) {
+    apiRequestMock.mockResolvedValueOnce(new Response(body, { status: 413 }));
+    await expect(send()).rejects.toThrow(/слишком большой/i);
+  }
 });
