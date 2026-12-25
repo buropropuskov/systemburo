@@ -3,9 +3,10 @@ import { reactive } from 'vue';
 import { flushPromises, mount } from '@vue/test-utils';
 import ApplicationFilesUpload from '../ApplicationFilesUpload.vue';
 
-const { upload, remove, notify } = vi.hoisted(() => ({
-  upload: vi.fn(), remove: vi.fn(), notify: vi.fn(),
+const { upload, remove, notify, settings } = vi.hoisted(() => ({
+  settings: vi.fn(), upload: vi.fn(), remove: vi.fn(), notify: vi.fn(),
 }));
+vi.mock('@/api/settings', () => ({ getUploadSettings: settings }));
 vi.mock('@/api/applicationFiles', () => ({
   uploadApplicationFiles: upload,
   deleteApplicationDraftFile: remove,
@@ -192,5 +193,54 @@ describe('ApplicationFilesUpload: отправка вместе с заявко�
     expect(wrapper.vm.hasPendingFiles()).toBe(false);
     if (mode === 'logout') await expect(wrapper.vm.uploadPending()).rejects.toThrow('Сеанс недоступен');
     else await expect(wrapper.vm.uploadPending()).resolves.toEqual([]);
+  });
+
+  it('учитывает лимит заявки отдельно от документов и квоты черновиков', async () => {
+    settings.mockResolvedValue({ max_file_size: 1, application_files: {
+      max_count: 30, max_file_bytes: 10, max_total_bytes: 300, accepted_mime_types: ['application/pdf'],
+    } });
+    open();
+    await flushPromises();
+    expect(wrapper.get('input').attributes('accept')).toBe('application/pdf,.pdf');
+    await pick(...Array.from({ length: 11 }, () => local('a.pdf', 10)));
+    expect(wrapper.text()).toContain('11 из 30');
+    await pick(...Array.from({ length: 19 }, () => local('b.pdf', 10)));
+    expect(wrapper.text()).toContain('30 из 30');
+    await pick(local('c.pdf'));
+    expect(notify).toHaveBeenCalledWith(expect.objectContaining({ bold: expect.stringContaining('(30)') }));
+    expect(upload).not.toHaveBeenCalled();
+  });
+
+  it('проверяет формат, размер файла и сумму до запроса, допускает Office без MIME', async () => {
+    settings.mockResolvedValue({ application_files: {
+      max_count: 4, max_file_bytes: 10, max_total_bytes: 13,
+      accepted_mime_types: ['application/pdf', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],
+    } });
+    open();
+    await flushPromises();
+    await pick(new File(['123'], 'a.XLSX'), local('b.pdf', 10));
+    expect(wrapper.text()).toContain('2 из 4');
+    await pick(new File(['a'], 'c.txt'));
+    await pick(local('big.pdf', 11));
+    await pick(local('next.pdf', 1));
+    expect(notify.mock.calls.map(([v]) => v.bold)).toEqual([
+      expect.stringContaining('форматы'), expect.stringContaining('одного файла'), expect.stringContaining('Общий размер'),
+    ]);
+    expect(upload).not.toHaveBeenCalled();
+  });
+
+  it('перед отправкой ждёт запоздалый лимит и оставляет выбор для исправления', async () => {
+    let finish;
+    settings.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+    open();
+    await pick(local('a.pdf', 11));
+    const attempt = wrapper.vm.uploadPending();
+    expect(upload).not.toHaveBeenCalled();
+    finish({ application_files: {
+      max_count: 30, max_file_bytes: 10, max_total_bytes: 300, accepted_mime_types: ['application/pdf'],
+    } });
+    await expect(attempt).rejects.toThrow('Размер одного файла');
+    expect(wrapper.vm.hasPendingFiles()).toBe(true);
+    expect(upload).not.toHaveBeenCalled();
   });
 });

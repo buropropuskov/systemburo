@@ -24,6 +24,7 @@ export async function uploadApplicationFiles(files) {
     headers: {},
     signal: createExtendedTimeoutSignal(120000),
   });
+  if (response.status === 413) throw new Error('Слишком большой объём загрузки. Уменьшите размер файлов');
   // client.js разворачивает конверт {success, data}: json() отдаёт уже сами
   // данные, а при отказе - {message}. Читать payload.data поверх этого нельзя.
   const payload = await response.json();
