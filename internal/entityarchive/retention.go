@@ -42,24 +42,22 @@ const applicationAnchor = "COALESCE(completed_at, withdrawn_at, sending_datetime
 // действующего пропуска нельзя. Отбираем только те, чья жизнь закончилась.
 const applicationFinishedStatuses = `('Завершено', 'Отозвана', 'Отказано')`
 
-// applicationLivePeople - признак того, что заявка ещё НЕ обезличена: у неё остались
-// участники с именем или документом. Идентификатор заявки подставляется вместо %s -
-// у отбора по сроку это ссылка на внешний запрос (a.id), у повторного применения
-// после восстановления (#2357) именованный параметр. Предикат один на оба: разойдись
-// они, повторное применение считало бы обезличенной заявку, которую суточный прогон
-// обезличивать ещё собирается.
-const applicationLivePeople = `EXISTS (
-	SELECT 1 FROM employees e
-	JOIN attachments att ON att.id = e.attachment_id
-	WHERE att.application_id = %s
-	  AND (e.last_name IS NOT NULL OR e.passport_series_number IS NOT NULL)
+// Признак для отбора по сроку и повторного применения после восстановления.
+// У заявки без сотрудников могут быть контакты инициатора. Оба поля уже
+// обнуляются при обезличивании, поэтому повторная обработка их не подберёт.
+const applicationPersonalData = `(
+	btrim(a.initiator_name, E' \t\r\n') <> ''
+	OR btrim(a.contact_phone, E' \t\r\n') <> ''
+	OR EXISTS (
+		SELECT 1 FROM employees e
+		JOIN attachments att ON att.id = e.attachment_id
+		WHERE att.application_id = a.id
+		  AND (e.last_name IS NOT NULL OR e.passport_series_number IS NOT NULL)
+	)
 )`
 
-// FindApplicationsForRetention возвращает заявки, чей срок хранения истёк.
-//
-// Уже обезличенные в выборку не попадают: признак - отсутствие живых участников с
-// именем. Без этого условия каждый прогон переобезличивал бы одни и те же заявки,
-// плодя записи в истории.
+// FindApplicationsForRetention возвращает завершённые заявки с истёкшим
+// сроком хранения, у которых остались контакты или данные участников.
 func FindApplicationsForRetention(ctx context.Context, db *gorm.DB, cutoff time.Time, limit int) ([]ApplicationRetentionCandidate, error) {
 	q := fmt.Sprintf(`
 		SELECT id, application_number AS number, status, %[1]s AS anchor_at
@@ -69,8 +67,7 @@ func FindApplicationsForRetention(ctx context.Context, db *gorm.DB, cutoff time.
 		  AND %[1]s < ?
 		  AND %[3]s
 		ORDER BY %[1]s
-		LIMIT ?`, applicationAnchor, applicationFinishedStatuses,
-		fmt.Sprintf(applicationLivePeople, "a.id"))
+		LIMIT ?`, applicationAnchor, applicationFinishedStatuses, applicationPersonalData)
 
 	var out []ApplicationRetentionCandidate
 	if err := db.WithContext(ctx).Raw(q, cutoff, limit).Scan(&out).Error; err != nil {
