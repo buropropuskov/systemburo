@@ -113,15 +113,32 @@ func (s *errorSpikeNotifyService) CheckAndNotify(ctx context.Context) error {
 	})
 	payloadStr := string(payload)
 
+	var created, grouped, disabled, unavailable, skipped, failed int
 	for _, userID := range audience {
 		// best-effort: сбой доставки одному не должен отменять остальных.
-		if err := s.notificationService.CreateForUser(withNotificationReference(ctx, notificationReference{Type: NotificationTypeErrorSpike, Facts: notificationEventFacts{WindowMinutes: int(errorSpikeWindow.Minutes()), Errors: int64(counts.Errors), Requests: int64(counts.Total)}}), userID,
-			NotificationTypeErrorSpike, title, message, &payloadStr); err != nil {
+		result, err := s.notificationService.CreateForUserWithResult(withNotificationReference(ctx, notificationReference{Type: NotificationTypeErrorSpike, Facts: notificationEventFacts{WindowMinutes: int(errorSpikeWindow.Minutes()), Errors: int64(counts.Errors), Requests: int64(counts.Total)}}), userID,
+			NotificationTypeErrorSpike, title, message, &payloadStr)
+		if err != nil {
+			failed++
 			slog.Error("уведомление о всплеске ошибок не создано", "user_id", userID, "error", err)
+			continue
+		}
+		switch result {
+		case NotificationCreated:
+			created++
+		case NotificationGrouped:
+			grouped++
+		case NotificationDisabled:
+			disabled++
+		case NotificationUnavailable:
+			unavailable++
+		default:
+			skipped++
 		}
 	}
 	slog.Warn("всплеск серверных ошибок", "error_rate", rate, "errors", counts.Errors,
-		"requests", counts.Total, "notified", len(audience))
+		"requests", counts.Total, "recipients", len(audience), "created", created, "grouped", grouped,
+		"disabled", disabled, "unavailable", unavailable, "skipped", skipped, "failed", failed)
 	return nil
 }
 

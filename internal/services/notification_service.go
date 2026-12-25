@@ -24,8 +24,20 @@ import (
 // last_event_at существующей.
 const notificationAggregationWindow = 30 * time.Minute
 
+// NotificationWriteResult describes the committed in-app change only.
+type NotificationWriteResult int
+
+const (
+	NotificationSkipped NotificationWriteResult = iota
+	NotificationDisabled
+	NotificationUnavailable
+	NotificationCreated
+	NotificationGrouped
+)
+
 // NotificationService -- интерфейс бизнес-логики уведомлений.
 type NotificationService interface {
+	CreateForUserWithResult(ctx context.Context, userID int, notifType, title, message string, data *string) (NotificationWriteResult, error)
 	GetApplicationChanges(ctx context.Context, userID, applicationID int) ([]models.Notification, error)
 	GetByUserID(ctx context.Context, userID int) ([]models.Notification, error)
 	// GetByUserIDPaginated -- страница ленты (limit/offset, filter=all|unread) плюс
@@ -286,23 +298,37 @@ func (s *notificationService) CreateForUser(ctx context.Context, userID int, not
 // -> обычное создание, если схлопнуть не удалось (группы ещё нет, окно истекло, либо
 // прежняя запись успела стать прочитанной).
 func (s *notificationService) CreateForUserGrouped(ctx context.Context, userID int, notifType, title, message string, data *string, groupKey string) error {
+	_, err := s.createGroupedWithResult(ctx, userID, notifType, title, message, data, groupKey)
+	return err
+}
+
+func (s *notificationService) CreateForUserWithResult(ctx context.Context, userID int, notifType, title, message string, data *string) (NotificationWriteResult, error) {
+	return s.createGroupedWithResult(ctx, userID, notifType, title, message, data, autoNotificationGroupKey(notifType, data))
+}
+
+func (s *notificationService) createGroupedWithResult(ctx context.Context, userID int, notifType, title, message string, data *string, groupKey string) (NotificationWriteResult, error) {
 	if userID <= 0 || title == "" {
-		return nil
+		return NotificationSkipped, nil
 	}
-	var dispatches []NotificationDispatch
+	var n *models.Notification
+	var result NotificationWriteResult
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		scoped := *s
+		scoped.db = tx
 		var err error
-		dispatches, err = s.PersistNotificationBatchTx(ctx, tx, []NotificationDraft{{
+		n, result, err = scoped.persistNotification(ctx, NotificationDraft{
 			UserID: userID, Type: notifType, Title: title, Message: message, Data: data, GroupKey: groupKey,
 			reference: notificationReferenceFromContext(ctx, notifType),
-		}})
+		}, time.Now())
 		return err
 	})
 	if err != nil {
-		return err
+		return NotificationSkipped, err
 	}
-	s.DispatchCommitted(ctx, dispatches)
-	return nil
+	if n != nil {
+		s.DispatchCommitted(ctx, []NotificationDispatch{{notification: *n}})
+	}
+	return result, nil
 }
 
 // NotificationDraft is transient materialization input, never an outbox payload.
@@ -340,7 +366,7 @@ func (s *notificationService) PersistNotificationBatchTx(ctx context.Context, tx
 	now := time.Now()
 	effects := make([]NotificationDispatch, 0, len(ordered))
 	for _, draft := range ordered {
-		n, err := scoped.persistNotification(ctx, draft, now)
+		n, _, err := scoped.persistNotification(ctx, draft, now)
 		if err != nil {
 			return nil, err
 		}
@@ -351,17 +377,17 @@ func (s *notificationService) PersistNotificationBatchTx(ctx context.Context, tx
 	return effects, nil
 }
 
-func (s *notificationService) persistNotification(ctx context.Context, draft NotificationDraft, now time.Time) (*models.Notification, error) {
+func (s *notificationService) persistNotification(ctx context.Context, draft NotificationDraft, now time.Time) (*models.Notification, NotificationWriteResult, error) {
 	if draft.UserID <= 0 || draft.Title == "" {
-		return nil, nil
+		return nil, NotificationSkipped, nil
 	}
 	deliverable, err := s.recipientAcceptsNotifications(ctx, draft.UserID, draft.Type)
 	if err != nil || !deliverable {
-		return nil, err
+		return nil, NotificationUnavailable, err
 	}
 	allowed, err := s.notificationAllowed(ctx, draft.UserID, draft.Type)
 	if err != nil || !allowed {
-		return nil, err
+		return nil, NotificationDisabled, err
 	}
 	// Persist no personal preview, including when policy changed after a producer
 	// formatted its draft. References and whitelisted technical facts are enough
@@ -373,19 +399,19 @@ func (s *notificationService) persistNotification(ctx context.Context, draft Not
 	if draft.GroupKey != "" {
 		id, collapsed, err := s.collapseNotificationAt(ctx, draft.UserID, draft.Type, draft.GroupKey, genericNotificationText, n.Data, now, n.ProjectionRef)
 		if err != nil {
-			return nil, err
+			return nil, NotificationSkipped, err
 		}
 		if collapsed {
 			n.ID = id
-			return n, nil
+			return n, NotificationGrouped, nil
 		}
 		key := draft.GroupKey
 		n.GroupKey = &key
 	}
 	if err := s.db.WithContext(ctx).Create(n).Error; err != nil {
-		return nil, err
+		return nil, NotificationSkipped, err
 	}
-	return n, nil
+	return n, NotificationCreated, nil
 }
 
 // DispatchCommitted is best-effort; it never creates notification rows. A crash
