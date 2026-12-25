@@ -117,12 +117,11 @@ type Organization struct {
 // (+7, 8 и скобки пишут как придётся, а человек один и тот же).
 func (u *User) BeforeSave(tx *gorm.DB) error {
 	if u.Email != nil {
-		u.EmailHMAC = crypto.HMACOptional(normalizedEmailPtr(u.Email))
-		enc, err := crypto.EncryptOptional(u.Email)
+		enc, digest, err := UserEmailColumns(*u.Email)
 		if err != nil {
 			return err
 		}
-		u.Email = enc
+		u.Email, u.EmailHMAC = enc, digest
 	}
 	if u.Phone != nil {
 		u.PhoneHMAC = crypto.HMACOptional(normalizedPhonePtr(u.Phone))
@@ -165,12 +164,20 @@ func NormalizePhoneForHMAC(v string) string {
 	return s
 }
 
-func normalizedEmailPtr(v *string) *string {
-	if v == nil {
-		return nil
+// UserEmailColumns готовит обе колонки для сохранения моделью и через Updates.
+// Явная очистка сохраняет пустую строку, как ожидает карточка пользователя.
+// У пустого адреса нет поисковой свёртки.
+func UserEmailColumns(value string) (*string, *string, error) {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return &value, nil, nil
 	}
-	n := NormalizeEmailForHMAC(*v)
-	return &n
+	enc, err := crypto.EncryptOptional(&value)
+	if err != nil {
+		return nil, nil, err
+	}
+	normalized := NormalizeEmailForHMAC(value)
+	return enc, crypto.HMACOptional(&normalized), nil
 }
 
 func normalizedPhonePtr(v *string) *string {

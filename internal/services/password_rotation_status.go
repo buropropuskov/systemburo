@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"time"
 
+	"systemburo/internal/crypto"
 	"systemburo/internal/models"
 
 	"gorm.io/gorm"
@@ -59,6 +60,20 @@ func NewPasswordRotationStatusService(db *gorm.DB, settings SettingsService, mai
 // поэтому 04:00.
 const RotationRunHour = 4
 
+// rotationEmail различает отсутствие адреса и старую запись зашифрованной
+// пустой строки. Свёртку сравниваем тем же способом, что при поиске почты.
+// IS DISTINCT FROM сохраняет в выборке адреса без поисковой свёртки.
+func rotationEmail(present bool) func(*gorm.DB) *gorm.DB {
+	return func(db *gorm.DB) *gorm.DB {
+		key := crypto.GetGlobalKey()
+		if key == nil {
+			return db.Where("(COALESCE(email, '') ~ '[^[:space:]]') = ?", present)
+		}
+		return db.Where("(COALESCE(email, '') ~ '[^[:space:]]' AND email_hmac IS DISTINCT FROM ?) = ?",
+			crypto.ComputeHMAC("", key), present)
+	}
+}
+
 // Get собирает состояние. Считает по тем же условиям, по которым будет отбирать
 // работников сам прогон, - иначе число на экране разойдётся с тем, что произойдёт.
 func (s *PasswordRotationStatusService) Get(ctx context.Context) (PasswordRotationStatus, error) {
@@ -77,12 +92,11 @@ func (s *PasswordRotationStatusService) Get(ctx context.Context) (PasswordRotati
 		Where("is_banned = ?", false)
 
 	var eligible, withoutEmail, expired, expiringSoon int64
-	hasEmail := "email IS NOT NULL AND email <> ''"
 
-	if err := base.Session(&gorm.Session{}).Where(hasEmail).Count(&eligible).Error; err != nil {
+	if err := base.Session(&gorm.Session{}).Scopes(rotationEmail(true)).Count(&eligible).Error; err != nil {
 		return status, fmt.Errorf("count eligible users: %w", err)
 	}
-	if err := base.Session(&gorm.Session{}).Where("email IS NULL OR email = ''").Count(&withoutEmail).Error; err != nil {
+	if err := base.Session(&gorm.Session{}).Scopes(rotationEmail(false)).Count(&withoutEmail).Error; err != nil {
 		return status, fmt.Errorf("count users without email: %w", err)
 	}
 
@@ -99,7 +113,7 @@ func (s *PasswordRotationStatusService) Get(ctx context.Context) (PasswordRotati
 	if policy.RotationNotifyDaysBefore > 0 {
 		soonFrom := deadline
 		soonTo := time.Now().AddDate(0, 0, -(policy.RotationDays - policy.RotationNotifyDaysBefore))
-		if err := base.Session(&gorm.Session{}).Where(hasEmail).
+		if err := base.Session(&gorm.Session{}).Scopes(rotationEmail(true)).
 			Where("password_changed_at IS NOT NULL AND password_changed_at >= ? AND password_changed_at < ?", soonFrom, soonTo).
 			Count(&expiringSoon).Error; err != nil {
 			return status, fmt.Errorf("count expiring passwords: %w", err)

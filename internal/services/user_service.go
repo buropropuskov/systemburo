@@ -865,12 +865,12 @@ func (s *userService) UpdateInfo(ctx context.Context, callerUserID int, username
 			// Правка идёт колонками, мимо модели, поэтому хук шифрования не сработает -
 			// шифруем здесь же (#2351). Свёртка считается от нормализованного значения:
 			// по ней проверяется занятость адреса и работает точный поиск.
-			enc, encErr := crypto.Encrypt(normalized, crypto.GetGlobalKey())
+			enc, digest, encErr := models.UserEmailColumns(normalized)
 			if encErr != nil {
 				return apperr.New(http.StatusInternalServerError, "Не удалось сохранить адрес почты")
 			}
 			updates["email"] = enc
-			updates["email_hmac"] = crypto.ComputeHMAC(models.NormalizeEmailForHMAC(normalized), crypto.GetGlobalKey())
+			updates["email_hmac"] = digest
 		}
 		if req.Phone != nil {
 			enc, encErr := crypto.Encrypt(*req.Phone, crypto.GetGlobalKey())

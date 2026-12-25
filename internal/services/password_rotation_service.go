@@ -333,7 +333,7 @@ func (s *PasswordRotationService) loginsWithoutEmail(ctx context.Context) ([]str
 	var logins []string
 	err := s.db.WithContext(ctx).Model(&models.User{}).
 		Where("is_active = ? AND is_banned = ?", true, false).
-		Where("email IS NULL OR email = ''").
+		Scopes(rotationEmail(false)).
 		Order("username").
 		Pluck("username", &logins).Error
 	if err != nil {
@@ -366,7 +366,7 @@ func (s *PasswordRotationService) rotateOne(ctx context.Context, u models.User, 
 		if !target.IsActive || target.IsBanned {
 			return apperr.Validation("Учётная запись в архиве или заблокирована, пароль не меняется")
 		}
-		if target.Email == nil || *target.Email == "" {
+		if target.Email == nil || normalizeUserEmail(*target.Email) == "" {
 			return errRotationNoMail
 		}
 		if s.mail == nil || !s.mail.Enabled() {
@@ -512,7 +512,7 @@ func (s *PasswordRotationService) reportMarkedToAdmins(ctx context.Context, r *R
 		return
 	}
 	for _, admin := range s.adminUsers(ctx) {
-		if admin.Email == nil || *admin.Email == "" {
+		if admin.Email == nil || normalizeUserEmail(*admin.Email) == "" {
 			continue
 		}
 		letter := MailMessage{
@@ -555,7 +555,7 @@ func (s *PasswordRotationService) reportToAdmins(ctx context.Context, r *Rotatio
 
 	// Письмо администраторам - со списком тех, кому нужно проставить адрес.
 	for _, admin := range s.adminUsers(ctx) {
-		if admin.Email == nil || *admin.Email == "" {
+		if admin.Email == nil || normalizeUserEmail(*admin.Email) == "" {
 			continue
 		}
 		letter := MailMessage{
@@ -688,7 +688,7 @@ func (s *PasswordRotationService) NotifyExpiring(ctx context.Context) {
 	var users []models.User
 	if err := s.db.WithContext(ctx).
 		Where("is_active = ? AND is_banned = ?", true, false).
-		Where("email IS NOT NULL AND email <> ''").
+		Scopes(rotationEmail(true)).
 		Where("password_changed_at IS NOT NULL AND password_changed_at >= ? AND password_changed_at < ?", from, to).
 		Order("id").Find(&users).Error; err != nil {
 		slog.Error("предупреждение об истечении пароля: отбор не удался", "error", err)
@@ -696,7 +696,7 @@ func (s *PasswordRotationService) NotifyExpiring(ctx context.Context) {
 	}
 
 	for _, u := range users {
-		if s.alreadyWarned(ctx, u.ID) {
+		if u.Email == nil || normalizeUserEmail(*u.Email) == "" || s.alreadyWarned(ctx, u.ID) {
 			continue
 		}
 		expiresAt := u.PasswordChangedAt.AddDate(0, 0, policy.RotationDays)
