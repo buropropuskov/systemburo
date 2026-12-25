@@ -19,7 +19,7 @@ const ConsentTypePDProcessing = "pd_processing"
 type ConsentService interface {
 	AcceptProcessing(ctx context.Context, userID int, shown models.PDConsentRevision, ip, ua string, onlyIfRequired bool) (PDConsentRequirement, *models.PDConsent, error)
 	Grant(ctx context.Context, userID int, req models.GrantConsentRequest, ip, ua string, version int, hash string) (*models.PDConsent, error)
-	Revoke(ctx context.Context, userID int, consentType string, actorID int) error
+	Revoke(ctx context.Context, userID int, consentType string, actorID int, invalidate ...func(int)) error
 	List(ctx context.Context, userID int) ([]models.PDConsent, error)
 	HasActive(ctx context.Context, userID int, consentType string) (bool, error)
 	ActiveVersion(ctx context.Context, userID int, consentType string) (int, error)
@@ -28,20 +28,17 @@ type ConsentService interface {
 
 type consentService struct {
 	db *gorm.DB
-	// recorder пишет выдачу и отзыв согласия в историю учётной записи. Через Log,
-	// а не Record: провал записи в журнал не должен отменять само согласие -
-	// иначе человек останется заперт в окне из-за сбоя аудита.
-	recorder AuditRecorder
 }
 
 // NewConsentService создаёт сервис для управления согласиями на обработку ПД.
 func NewConsentService(db *gorm.DB) ConsentService {
-	return &consentService{db: db, recorder: NewAuditRecorder(db)}
+	return &consentService{db: db}
 }
 
 // Grant выдаёт согласие на обработку персональных данных указанного типа. Учебный генератор передаёт серверный
 // снимок напрямую; запросы пользователей на обработку идут через AcceptProcessing.
 func (s *consentService) Grant(ctx context.Context, userID int, req models.GrantConsentRequest, ip, ua string, version int, hash string) (*models.PDConsent, error) {
+	var eventID int
 	var consent *models.PDConsent
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := lockConsentSubject(tx, userID); err != nil {
@@ -49,10 +46,14 @@ func (s *consentService) Grant(ctx context.Context, userID int, req models.Grant
 		}
 		var err error
 		consent, err = insertConsent(tx, userID, req.ConsentType, ip, ua, version, hash, nil)
+		if err != nil {
+			return err
+		}
+		eventID, err = queueConsentHistory(tx, consent, userID, models.UserActionConsentGranted, consent.GrantedAt)
 		return err
 	})
 	if err == nil {
-		s.logGrant(ctx, consent)
+		tryConsentHistory(ctx, s.db, eventID)
 	}
 	return consent, err
 }
@@ -61,6 +62,7 @@ func (s *consentService) Grant(ctx context.Context, userID int, req models.Grant
 // как издатель сможет изменить документ, в том числе на другой реплике.
 func (s *consentService) AcceptProcessing(ctx context.Context, userID int, shown models.PDConsentRevision, ip, ua string, onlyIfRequired bool) (PDConsentRequirement, *models.PDConsent, error) {
 	var req PDConsentRequirement
+	var eventID int
 	var consent *models.PDConsent
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := tx.Exec("SELECT pg_advisory_xact_lock_shared(?)", pdConsentRevisionLock).Error; err != nil {
@@ -91,13 +93,17 @@ func (s *consentService) AcceptProcessing(ctx context.Context, userID int, shown
 			return echo.NewHTTPError(http.StatusInternalServerError, "Error granting consent").Wrap(err)
 		}
 		consent, err = insertConsent(tx, userID, ConsentTypePDProcessing, ip, ua, req.Version, req.Hash, req.PublicationID)
+		if err != nil {
+			return err
+		}
+		eventID, err = queueConsentHistory(tx, consent, userID, models.UserActionConsentGranted, consent.GrantedAt)
 		return err
 	})
 	if err != nil {
 		return PDConsentRequirement{}, nil, err
 	}
 	if consent != nil {
-		s.logGrant(ctx, consent)
+		tryConsentHistory(ctx, s.db, eventID)
 	}
 	return req, consent, nil
 }
@@ -132,44 +138,47 @@ func insertConsent(db *gorm.DB, userID int, consentType, ip, ua string, version 
 	return &consent, nil
 }
 
-func (s *consentService) logGrant(ctx context.Context, consent *models.PDConsent) {
-	userID := consent.UserID
-	// Актор - сам работник: согласие даёт он, а не администратор.
-	s.recorder.Log(ctx, nil, models.AuditEntityUser, &userID, models.UserActionConsentGranted, &userID, map[string]any{
-		"consent_type": consent.ConsentType,
-		"version":      consent.DocumentVersion,
-	})
-}
-
 // Revoke отзывает активное согласие на обработку персональных данных. actorID -
 // кто отзывает: сам работник или администратор по его обращению; в историю
 // учётной записи попадает именно он.
-func (s *consentService) Revoke(ctx context.Context, userID int, consentType string, actorID int) error {
+func (s *consentService) Revoke(ctx context.Context, userID int, consentType string, actorID int, invalidate ...func(int)) error {
+	var eventID int
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := lockConsentSubject(tx, userID); err != nil {
 			return echo.NewHTTPError(http.StatusInternalServerError, "Error revoking consent").Wrap(err)
 		}
+		// One revocation can cover multiple prior grants. Attribute the history
+		// entry to the most recent active decision, retaining one event per action.
+		var latest models.PDConsent
+		lookup := tx.Select("id", "user_id", "consent_type", "document_version").Where("user_id = ? AND consent_type = ? AND revoked_at IS NULL", userID, consentType).Order("granted_at DESC, id DESC").Limit(1).Find(&latest)
+		if lookup.Error != nil {
+			return lookup.Error
+		}
+		if lookup.RowsAffected == 0 {
+			return echo.NewHTTPError(http.StatusNotFound, "Active consent not found")
+		}
+		at := time.Now().UTC()
 		result := tx.Model(&models.PDConsent{}).
 			Where("user_id = ? AND consent_type = ? AND revoked_at IS NULL", userID, consentType).
-			Updates(map[string]interface{}{"granted": false, "revoked_at": time.Now().UTC()})
+			Updates(map[string]interface{}{"granted": false, "revoked_at": at})
 		if result.Error != nil {
 			return echo.NewHTTPError(http.StatusInternalServerError, "Error revoking consent").Wrap(result.Error)
 		}
 		if result.RowsAffected == 0 {
 			return echo.NewHTTPError(http.StatusNotFound, "Active consent not found")
 		}
-		return nil
+		var err error
+		eventID, err = queueConsentHistory(tx, &latest, actorID, models.UserActionConsentRevoked, at)
+		return err
 	})
 	if err != nil {
 		return err
 	}
-	details := map[string]any{"consent_type": consentType}
-	if actorID != userID {
-		// Отзыв «за работника» - отдельный случай: в истории должно быть видно, что
-		// это сделал администратор, а не сам человек передумал.
-		details["by_admin"] = true
+	// Close cached access immediately after commit, before any journal I/O.
+	for _, reset := range invalidate {
+		reset(userID)
 	}
-	s.recorder.Log(ctx, nil, models.AuditEntityUser, &userID, models.UserActionConsentRevoked, &actorID, details)
+	tryConsentHistory(ctx, s.db, eventID)
 	return nil
 }
 

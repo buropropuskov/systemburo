@@ -50,6 +50,7 @@ var tables = []string{
 	"application_file_reservations",
 	"application_operations",
 	"notification_intents",
+	"consent_history_events",
 	"audit_log",
 	"account_owner_verifications", "account_owner_confirmations",
 	// blank_exports живёт без внешних ключей, поэтому чистка заявок её строк не

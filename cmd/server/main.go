@@ -821,6 +821,7 @@ func main() {
 	// Уборка файлов, загруженных к заявке, которую так и не отправили (#1721).
 	go startApplicationFileSweeper(ctxSig, applicationFileService, cfg.ApplicationFileDraftTTL, time.Hour)
 	go startApplicationOperationCleanup(ctxSig, db)
+	go services.RunConsentHistoryWorker(ctxSig, db)
 	notificationIntentsDone := make(chan struct{})
 	go func() {
 		defer close(notificationIntentsDone)

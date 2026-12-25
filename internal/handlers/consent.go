@@ -67,11 +67,9 @@ func (h *ConsentHandler) Revoke(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
-	if err := h.service.Revoke(c.Request().Context(), userID, consentType, userID); err != nil {
+	if err := h.service.Revoke(c.Request().Context(), userID, consentType, userID, h.gate.Invalidate); err != nil {
 		return err
 	}
-	// Отзыв обязан закрыть доступ сразу, а не по истечении TTL кэша.
-	h.gate.Invalidate(userID)
 	return RespondMessage(c, "Consent revoked")
 }
 
@@ -95,11 +93,9 @@ func (h *ConsentHandler) RevokeForUser(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
-	if err := h.service.Revoke(c.Request().Context(), target.ID, services.ConsentTypePDProcessing, actorID); err != nil {
+	if err := h.service.Revoke(c.Request().Context(), target.ID, services.ConsentTypePDProcessing, actorID, h.gate.Invalidate); err != nil {
 		return err
 	}
-	// Без сброса кэша доступ закрылся бы только по истечении TTL.
-	h.gate.Invalidate(target.ID)
 	return RespondMessage(c, "Consent revoked")
 }
 
