@@ -556,37 +556,37 @@ func (q *BlankExportQuotaService) saveFlag(ctx context.Context, key string, acti
 // архивом (KeyActionManageFileArchive) - тем же, кто видит настройки и решает,
 // что с этим делать.
 //
-// Ошибка возвращается только когда предупреждение не дошло НИ ДО КОГО: отметка
-// "уже предупредили" ставится по успеху (см. crossEdge), и провал на одном
-// администраторе из пяти заставил бы следующий тик прислать остальным четверым
-// второе уведомление о том же событии. Некому предупреждать (право никому не
-// выдано) - не сбой: повторять такое каждый тик бессмысленно.
+// Повторяем переход только при сбое без единой записи в ленте. Иначе повтор
+// продублирует уже созданные уведомления. Отсутствие получателей, отключённые
+// подписки и недоступные учётные записи сами по себе повтора не требуют.
 func (q *BlankExportQuotaService) notifyAdmins(ctx context.Context, usage diskspace.Usage, settings *models.ArchiveSettings) error {
 	if q.notifier == nil || q.resolver == nil {
 		return nil
 	}
-	audience, err := q.archiveAdmins(ctx)
-	if err != nil {
-		return fmt.Errorf("failed to collect archive quota audience: %w", err)
-	}
+	audience, lastErr := q.archiveAdmins(ctx)
 	if len(audience) == 0 {
+		if lastErr != nil {
+			return fmt.Errorf("failed to collect archive quota audience: %w", lastErr)
+		}
 		slog.Warn("archive quota: архив заполняется, но право управления им никому не выдано")
 		return nil
 	}
 	title := "Файловый архив заполняется"
 	body := fmt.Sprintf("Раздел архива заполнен на %.0f%% (порог %d%%), свободно %s.",
 		usage.UsedPercent(), settings.WarnPercent, formatBytesRu(usage.FreeBytes))
-	var delivered int
-	var lastErr error
+	recorded := false
 	for _, userID := range audience {
-		if err := q.notifier.CreateForUser(withNotificationReference(ctx, notificationReference{Type: NotificationTypeArchiveQuotaWarning, Facts: notificationEventFacts{UsedPercent: usage.UsedPercent(), WarnPercent: settings.WarnPercent, FreeBytes: usage.FreeBytes}}), userID, NotificationTypeArchiveQuotaWarning, title, body, nil); err != nil {
+		result, err := q.notifier.CreateForUserWithResult(withNotificationReference(ctx, notificationReference{Type: NotificationTypeArchiveQuotaWarning, Facts: notificationEventFacts{UsedPercent: usage.UsedPercent(), WarnPercent: settings.WarnPercent, FreeBytes: usage.FreeBytes}}), userID, NotificationTypeArchiveQuotaWarning, title, body, nil)
+		if err != nil {
 			slog.Warn("archive quota: не удалось уведомить о заполнении архива", "user_id", userID, "error", err)
 			lastErr = err
 			continue
 		}
-		delivered++
+		if result == NotificationCreated || result == NotificationGrouped {
+			recorded = true
+		}
 	}
-	if delivered == 0 {
+	if !recorded && lastErr != nil {
 		return fmt.Errorf("failed to notify archive admins (%d recipients): %w", len(audience), lastErr)
 	}
 	return nil
@@ -595,23 +595,26 @@ func (q *BlankExportQuotaService) notifyAdmins(ctx context.Context, usage disksp
 // archiveAdmins - активные пользователи с правом управления файловым архивом.
 // Кандидаты - все активные аккаунты (тот же источник, что и в table_audience.go),
 // резолвер - единственный источник истины про право (super/admin/грант учтены).
+// При частичном сбое возвращаем и проверенных получателей, и последнюю ошибку.
 func (q *BlankExportQuotaService) archiveAdmins(ctx context.Context) ([]int, error) {
 	ids, err := activeUserIDs(ctx, q.db)
 	if err != nil {
 		return nil, err
 	}
 	audience := make([]int, 0, len(ids))
+	var lastErr error
 	for _, uid := range ids {
 		set, err := q.resolver.Resolve(ctx, uid)
 		if err != nil {
 			slog.Warn("archive quota: резолв прав не удался", "user_id", uid, "error", err)
+			lastErr = err
 			continue
 		}
 		if set.Has(KeyActionManageFileArchive) {
 			audience = append(audience, uid)
 		}
 	}
-	return audience, nil
+	return audience, lastErr
 }
 
 // softThresholdTripped - доля заполнения раздела архива достигла WarnPercent.
