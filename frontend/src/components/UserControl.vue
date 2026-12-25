@@ -1257,7 +1257,7 @@ export default {
       return this.allUsers
         .filter(user => (this.showArchive ? user.is_active === false : user.is_active !== false))
         .filter(user => !this.onlineOnly || isOnline(user, this.presenceNow))
-        .filter(user => !this.noEmailOnly || !user.email)
+        .filter(user => !this.noEmailOnly || (!user.pd_hidden && !(user.email ?? '').trim()))
         .filter(user => matchesSearch(
           `${user.username} ${user.organization || ''} ${user.company || ''} `
           + `${user.user_type || ''} ${user.position || ''} ${this.formatUserName(user)}`,
