@@ -478,12 +478,35 @@ jobs:
             export PGADMIN_IMAGE="ghcr.io/${REPO_LOWER}-pgadmin:${{ github.sha }}"
             echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
             trap 'docker logout ghcr.io >/dev/null 2>&1 || true' EXIT
-            echo "Pulling pre-built images: $FRONTEND_IMAGE, $BACKEND_IMAGE, $NGINX_IMAGE, $POSTGRES_IMAGE, $PGADMIN_IMAGE"
-            docker pull "$FRONTEND_IMAGE"
-            docker pull "$BACKEND_IMAGE"
-            docker pull "$NGINX_IMAGE"
-            docker pull "$POSTGRES_IMAGE"
-            docker pull "$PGADMIN_IMAGE"
+            # Keep the SSH step observable even when the registry sends no progress.
+            pull_image() (
+              name=$1
+              started=$(date +%s)
+              echo "$(date -u +%FT%TZ) pull $name started"
+              docker pull "$2" &
+              pull_pid=$!
+              trap 'kill "$pull_pid" 2>/dev/null || true' EXIT
+              trap 'exit 1' HUP INT TERM
+              next=$((started + 30))
+              while kill -0 "$pull_pid" 2>/dev/null; do
+                sleep 1
+                now=$(date +%s)
+                if [ "$now" -ge "$next" ] && kill -0 "$pull_pid" 2>/dev/null; then
+                  echo "$(date -u +%FT%TZ) pull $name waiting elapsed=$((now - started))s"
+                  next=$((now + 30))
+                fi
+              done
+              result=0
+              wait "$pull_pid" || result=$?
+              trap - EXIT
+              echo "$(date -u +%FT%TZ) pull $name finished elapsed=$(($(date +%s) - started))s status=$result"
+              exit "$result"
+            )
+            pull_image frontend "$FRONTEND_IMAGE"
+            pull_image backend "$BACKEND_IMAGE"
+            pull_image nginx "$NGINX_IMAGE"
+            pull_image postgres "$POSTGRES_IMAGE"
+            pull_image pgadmin "$PGADMIN_IMAGE"
             docker logout ghcr.io
             # Compose без BACKEND_IMAGE берёт метку dev, а её здесь никто не тянул: ручной
             # docker compose up поднимал образ многонедельной давности, и его миграция
