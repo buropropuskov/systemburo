@@ -90,6 +90,9 @@ type Manifest struct {
 	FieldEncryption string      `json:"field_encryption"`
 	Tables          []TableFile `json:"tables"`
 	Files           []DataFile  `json:"files"`
+	// Группы остаются локальным справочником. В пакет входят только отпечатки
+	// групп, чьё членство переносится. У пакетов без таких связей формат прежний.
+	PermissionGroupFingerprints map[int]string `json:"permission_group_fingerprints,omitempty"`
 }
 
 // TableFile - выгруженная таблица графа.
@@ -366,6 +369,12 @@ func exportInSnapshot(ctx context.Context, db *gorm.DB, entityType string, id in
 			return ExportResult{}, err
 		}
 		if entry != nil {
+			if node.Table == userGroupsTable {
+				res.Manifest.PermissionGroupFingerprints, err = organizationGroupFingerprints(ctx, db, id, false)
+				if err != nil {
+					return ExportResult{}, err
+				}
+			}
 			res.Manifest.Tables = append(res.Manifest.Tables, *entry)
 		}
 	}
@@ -400,7 +409,9 @@ func exportInSnapshot(ctx context.Context, db *gorm.DB, entityType string, id in
 // потерялись», а не «данных нет».
 func writeTable(ctx context.Context, db *gorm.DB, node Node, id int, dir string, enc Encryptor, ordered bool) (*TableFile, error) {
 	q := "SELECT * FROM " + node.Table + " WHERE " + node.Where
-	if ordered {
+	if col := userPairColumn(node.Table); col != "" {
+		q += " ORDER BY user_id, " + quoteIdent(col)
+	} else if ordered {
 		// Порядок строк должен быть воспроизводимым: два снимка одних и тех же данных
 		// обязаны дать одинаковый sha256, иначе сверка пакета превращается в гадание.
 		q += " ORDER BY id"

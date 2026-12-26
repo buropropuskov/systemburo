@@ -43,6 +43,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"sort"
@@ -50,6 +51,7 @@ import (
 	"systemburo/internal/upload"
 
 	"systemburo/internal/models"
+	"systemburo/internal/services"
 
 	"gorm.io/gorm"
 )
@@ -188,6 +190,13 @@ func Purge(ctx context.Context, db *gorm.DB, entityType string, id int, dir stri
 	if diff := comparePackageCoverage(v.Manifest.Tables, graph.Tables); diff != "" {
 		return res, coverageMismatchError(diff)
 	}
+	pairs, err := readPurgePairs(dir, v.Manifest, opt.Decrypt)
+	if err != nil {
+		return res, err
+	}
+	if err := checkPurgePairs(ctx, db, v.Manifest, pairs, false); err != nil {
+		return res, err
+	}
 
 	files, err := applicationFileRows(ctx, db, id)
 	if err != nil {
@@ -239,6 +248,9 @@ func Purge(ctx context.Context, db *gorm.DB, entityType string, id int, dir stri
 		}
 		if diff := comparePackageCoverage(v.Manifest.Tables, curGraph.Tables); diff != "" {
 			return coverageMismatchError(diff)
+		}
+		if err := checkPurgePairs(ctx, tx, v.Manifest, pairs, true); err != nil {
+			return err
 		}
 		journal, err = beginDestructionJournal(ctx, destruction, intent)
 		if err != nil {
@@ -361,6 +373,101 @@ func comparePackageCoverage(pkgTables []TableFile, nowTables []TableCount) strin
 		}
 	}
 	return strings.Join(diffs, "; ")
+}
+
+// Сравниваем назначения независимо от порядка строк, автора и даты выдачи.
+// Число повторов сохраняем, чтобы дубликат не скрыл пропавшее назначение.
+type purgePair struct {
+	UserID int
+	Member string
+	State  string
+}
+
+type purgePairs map[string]map[purgePair]int
+
+func (pairs purgePairs) add(table string, p purgePair) {
+	// Как в excludeDeviceGrants, пропускаем только локальную выдачу, не запрет.
+	if table == "user_permission_overrides" && p.Member == services.KeyDevicesRevoke && p.State == "allow" {
+		return
+	}
+	if pairs[table] == nil {
+		pairs[table] = make(map[purgePair]int)
+	}
+	pairs[table][p]++
+}
+
+func readPurgePairs(dir string, m Manifest, dec Decryptor) (purgePairs, error) {
+	var files []TableFile
+	for _, file := range m.Tables {
+		if userPairColumn(file.Table) != "" {
+			files = append(files, file)
+		}
+	}
+	tables, err := loadPackageTables(dir, files, dec)
+	if err != nil {
+		return nil, err
+	}
+	pairs := make(purgePairs)
+	for _, t := range tables {
+		col := userPairColumn(t.name)
+		for i, row := range t.rows {
+			p := purgePair{UserID: t.ids[i], Member: fmt.Sprint(row[col])}
+			switch t.name {
+			case "user_permission_overrides":
+				p.State = fmt.Sprint(row["value"])
+			case "user_notification_preferences":
+				p.State = fmt.Sprint(row["enabled"])
+			}
+			pairs.add(t.name, p)
+		}
+	}
+	return pairs, nil
+}
+
+func checkPurgePairs(ctx context.Context, db *gorm.DB, m Manifest, expected purgePairs, lock bool) error {
+	db = db.WithContext(ctx)
+	org := sql.Named("org", m.ID)
+	if lock {
+		// Блокировки родителей не дают добавить новые связи по FK между
+		// сверкой и удалением. Сами назначения блокируем от правок ниже.
+		for _, q := range []string{"SELECT id FROM organizations WHERE id = @org", orgUsers} {
+			var ids []int
+			if err := db.Raw(q+" ORDER BY id FOR UPDATE", org).Scan(&ids).Error; err != nil {
+				return fmt.Errorf("блокировка владельцев назначений: %w", err)
+			}
+		}
+	}
+	for _, spec := range []struct{ table, state string }{
+		{userGroupsTable, "''"},
+		{"user_permission_overrides", "value"},
+		{"user_notification_preferences", "enabled::text"},
+	} {
+		q := "SELECT user_id, " + quoteIdent(userPairColumn(spec.table)) + "::text AS member, " +
+			spec.state + " AS state FROM " + quoteIdent(spec.table) +
+			" WHERE user_id IN (" + orgUsers + ") ORDER BY user_id, member"
+		if lock {
+			q += " FOR UPDATE"
+		}
+		var rows []purgePair
+		if err := db.Raw(q, org).Scan(&rows).Error; err != nil {
+			return fmt.Errorf("сверка назначений %s: %w", spec.table, err)
+		}
+		if err := expected.compare(spec.table, rows); err != nil {
+			return err
+		}
+	}
+	return checkPurgeGroups(ctx, db, m, lock)
+}
+
+func (expected purgePairs) compare(table string, rows []purgePair) error {
+	actual := make(purgePairs)
+	for _, p := range rows {
+		actual.add(table, p)
+	}
+	if !maps.Equal(expected[table], actual[table]) {
+		return coverageMismatchError(table + ": изменились назначения пользователей")
+	}
+	return nil
 }
 
 // manifestFingerprint читает исходное (открытое) содержимое манифеста пакета и хэширует его -

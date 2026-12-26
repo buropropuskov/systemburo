@@ -339,6 +339,23 @@ func verifyTableFile(t TableFile, dir string, dec Decryptor, res *VerifyResult) 
 			res.fail("таблица %s: строка %d не разбирается как JSON-объект", t.Table, i+1)
 			ok = false
 		}
+		if t.Table == userGroupsTable {
+			// Старый пакет без идентификации групп непригоден и для импорта,
+			// и как основание удаления оригинала. Отказ до обращения к справочнику.
+			var link struct {
+				GroupID int `json:"group_id"`
+			}
+			if err := json.Unmarshal(line, &link); err != nil || link.GroupID <= 0 {
+				res.fail("user_groups: строка %d, неверный group_id", i+1)
+				ok = false
+				continue
+			}
+			digest, err := hex.DecodeString(res.Manifest.PermissionGroupFingerprints[link.GroupID])
+			if err != nil || len(digest) != sha256.Size {
+				res.fail("user_groups: group_id=%d, нет корректного отпечатка группы. Повторите выгрузку организации", link.GroupID)
+				ok = false
+			}
+		}
 		if t.Table == applicationFilesTable {
 			name, _ := obj["stored_name"].(string)
 			if _, err := upload.ContainedPath(dir, name, true); err != nil {
