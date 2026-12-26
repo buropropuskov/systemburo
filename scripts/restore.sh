@@ -8,6 +8,7 @@
 # прикладном сервере, под режимом технических работ - чтобы пользователи видели
 # объяснение, а не ошибки.
 #
+# Переданные файловые архивы заменяют весь соответствующий набор (нужен python3).
 # Порядок обратный снятию: сначала база, потом файлы. Проверка счётчиков идёт до
 # запуска приложения: пустая база обнаруживается до того, как в неё начнут писать.
 #
@@ -75,6 +76,10 @@ if [[ "${RESTORE_STATE_DIR:-}" != /* || ! -d "$RESTORE_STATE_DIR" || -L "$RESTOR
 fi
 exec 9>"$RESTORE_STATE_DIR/restore.lock"
 flock -n 9 || { echo 'В этом контуре уже выполняется восстановление.' >&2; exit 1; }
+if [[ -e "$RESTORE_STATE_DIR/files.pending" || -L "$RESTORE_STATE_DIR/files.pending" ]]; then
+  echo 'Предыдущее переключение файлов не завершено. Проверьте оба каталога и отметку files.pending до повторного запуска.' >&2
+  exit 1
+fi
 JOURNAL_DIR="$RESTORE_STATE_DIR/pending"
 JOURNAL_FILE="$JOURNAL_DIR/destruction-log.csv"
 
@@ -85,6 +90,14 @@ echo "Архив файлов:  ${UPLOADS_ARCHIVE:-не указан, файлы
 echo "Архив бланков: ${BLANKS_ARCHIVE:-не указан}"
 echo
 echo "Текущее содержимое базы будет заменено. Отменить это нельзя."
+if [[ -n "$UPLOADS_ARCHIVE$BLANKS_ARCHIVE" ]]; then
+  if ! python3 -I -c 'import sys; sys.exit(sys.version_info < (3, 8))' 2>/dev/null; then
+    echo 'Для проверки файловых архивов требуется Python 3.8 или новее на сервере восстановления.' >&2
+    exit 1
+  fi
+  . ./scripts/restore-files.sh
+  echo "Переданные архивы заменят соответствующие каталоги целиком. Более поздние файлы в них не останутся."
+fi
 
 if [ "${CONFIRM:-}" != "yes" ]; then
   printf 'Введите ВОССТАНОВИТЬ для продолжения: '
@@ -116,6 +129,9 @@ step() {
 WORK_DIR="$(mktemp -d)"
 JOURNAL_STAGING=""
 cleanup() {
+  if declare -F finish_restore_files >/dev/null; then
+    finish_restore_files rollback || echo 'Не удалось вернуть файлы. Не запускайте службы до ручной проверки каталогов.' >&2
+  fi
   rm -rf "$WORK_DIR"
   if [ -n "$JOURNAL_STAGING" ]; then rm -rf "$JOURNAL_STAGING"; fi
   if [[ "$RESTORE_SOURCE" == current && -f "$JOURNAL_FILE" ]]; then
@@ -157,6 +173,7 @@ decrypt_if_needed() {
   esac
 }
 
+original_files=("$DB_ARCHIVE" "$UPLOADS_ARCHIVE" "$BLANKS_ARCHIVE")
 if [[ "$RESTORE_SOURCE" == independent ]]; then
   CHECKPOINT="${DB_ARCHIVE%/*}/checkpoint-${DB_ARCHIVE##*/}"
   if [[ "$DB_ARCHIVE" != */* ]]; then CHECKPOINT="checkpoint-$DB_ARCHIVE"; fi
@@ -175,31 +192,12 @@ fi
 decrypt_if_needed "$DB_ARCHIVE" "${WORK_DIR}/db.dump"
 if [ -n "$UPLOADS_ARCHIVE" ]; then
   decrypt_if_needed "$UPLOADS_ARCHIVE" "${WORK_DIR}/uploads.tar.gz"
-  tar -tzf "${WORK_DIR}/uploads.tar.gz" >/dev/null
-  if [ "$ENVIRONMENT" = local ]; then
-    UPLOADS_TARGET="${UPLOAD_HOST_PATH:-./uploads}"
-    if [ ! -d "$UPLOADS_TARGET" ] || [ ! -w "$UPLOADS_TARGET" ]; then
-      echo "Каталог вложений недоступен для записи: $UPLOADS_TARGET" >&2
-      exit 1
-    fi
-  else
-    backend_id="$("${COMPOSE[@]}" ps --all --quiet backend)"
-    UPLOADS_VOL="$(docker inspect --format '{{range .Mounts}}{{if and (eq .Destination "/app/uploads") (eq .Type "volume")}}{{.Name}}{{end}}{{end}}' "$backend_id")"
-    if [ -z "$UPLOADS_VOL" ]; then
-      echo 'Не найден том вложений выбранного контура.' >&2
-      exit 1
-    fi
-  fi
+  prepare_restore_files uploads
 fi
 
 if [ -n "$BLANKS_ARCHIVE" ]; then
   decrypt_if_needed "$BLANKS_ARCHIVE" "${WORK_DIR}/blanks.tar.gz"
-  tar -tzf "${WORK_DIR}/blanks.tar.gz" >/dev/null
-  BLANKS_TARGET="${ARCHIVE_HOST_PATH:-./archive}"
-  if [ ! -d "$BLANKS_TARGET" ] || [ ! -w "$BLANKS_TARGET" ]; then
-    echo "Каталог архива бланков недоступен для записи: $BLANKS_TARGET" >&2
-    exit 1
-  fi
+  prepare_restore_files blanks
 fi
 
 if [[ "$RESTORE_SOURCE" == independent ]]; then
@@ -283,16 +281,11 @@ fi
 
 if [ -n "$UPLOADS_ARCHIVE" ]; then
   step "Восстанавливаю загруженные файлы"
-  if [ "$ENVIRONMENT" = local ]; then
-    tar -xzf "${WORK_DIR}/uploads.tar.gz" -C "$UPLOADS_TARGET" --no-same-owner
-  else
-    docker run --rm -v "$UPLOADS_VOL":/data -v "$WORK_DIR":/in:ro alpine:3.20 \
-      tar xzf /in/uploads.tar.gz -C /data
-  fi
+  switch_restore_files uploads
 fi
 if [ -n "$BLANKS_ARCHIVE" ]; then
   step "Восстанавливаю архив бланков"
-  tar -xzf "${WORK_DIR}/blanks.tar.gz" -C "$BLANKS_TARGET" --no-same-owner
+  switch_restore_files blanks
 fi
 
 step "Проверяю восстановленное до запуска приложения"
@@ -331,6 +324,11 @@ echo "== Объединяю восстановленный и актуальны
       GREATEST((SELECT max(id) FROM public.destruction_log),
                nextval(pg_get_serial_sequence('public.destruction_log', 'id'))))" \
   -c 'COMMIT' < "$JOURNAL_FILE" >/dev/null
+if [[ -n "$UPLOADS_ARCHIVE$BLANKS_ARCHIVE" ]]; then
+  # До повтора уничтожений убираем временные данные. После него нельзя
+  # возвращать старый набор и тем самым отменять выполненные решения.
+  finish_restore_files commit
+fi
 # Копия, снятая до уничтожения, возвращает и то, что оператор обязан был уничтожить.
 # Закон допускает держать копии ограниченный срок при условии, что после
 # восстановления удаления применяются заново, - здесь это условие и исполняется.
