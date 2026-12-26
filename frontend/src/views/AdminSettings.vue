@@ -454,12 +454,7 @@
             </button>
           </div>
 
-          <SessionPolicySettings
-            v-else-if="activeSection === 'sessions'"
-            class="settings-section"
-          />
-
-          <!-- Напоминания согласующим -->
+          <SessionPolicySettings v-else-if="activeSection === 'sessions'" />
           <div
             v-else-if="activeSection === 'approvals'"
             class="settings-section"

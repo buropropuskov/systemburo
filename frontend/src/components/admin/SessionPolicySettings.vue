@@ -1,6 +1,6 @@
 <template>
   <section
-    class="session-policy"
+    class="settings-section session-policy"
     :aria-busy="loading || saving"
   >
     <h3>Настройки сеанса</h3>

@@ -37,6 +37,39 @@ const progress = computed(() => ({
     content-testid="session-expired-modal"
     :content-class="idle ? 'session-countdown presence' : 'session-countdown'"
   >
+    <div class="session-body">
+      <div
+        v-if="idle"
+        class="exit-time"
+      >
+        Автоматический выход через <strong role="timer">{{ label }}</strong>
+      </div>
+      <template v-else>
+        <div
+          class="dial"
+          :class="{ 'dial-long': label.length > 6, 'dial-extra': label.length > 8 }"
+          role="timer"
+        >
+          {{ label }}
+        </div>
+        <div
+          class="line-timer"
+          role="progressbar"
+          :aria-valuenow="Math.min(left, full)"
+          :aria-valuemax="full"
+          aria-label="Оставшееся время"
+        >
+          <i :style="progress" />
+        </div>
+        <p>Чтобы продолжить работу, продлите сеанс.</p>
+      </template>
+      <p
+        v-if="error"
+        role="alert"
+      >
+        {{ error }}
+      </p>
+    </div>
     <template
       v-if="idle"
       #header
@@ -90,37 +123,6 @@ const progress = computed(() => ({
         </h3>
       </div>
     </template>
-    <div
-      v-if="idle"
-      class="exit-time"
-    >
-      Автоматический выход через <strong role="timer">{{ label }}</strong>
-    </div>
-    <template v-else>
-      <div
-        class="dial"
-        :class="{ 'dial-long': label.length > 6, 'dial-extra': label.length > 8 }"
-        role="timer"
-      >
-        {{ label }}
-      </div>
-      <div
-        class="line-timer"
-        role="progressbar"
-        :aria-valuenow="Math.min(left, full)"
-        :aria-valuemax="full"
-        aria-label="Оставшееся время"
-      >
-        <i :style="progress" />
-      </div>
-      <p>Чтобы продолжить работу, продлите сеанс.</p>
-    </template>
-    <p
-      v-if="error"
-      role="alert"
-    >
-      {{ error }}
-    </p>
     <template #actions>
       <button
         type="button"
@@ -169,7 +171,7 @@ body .base-modal-overlay .session-countdown.base-modal {
   line-height: 1.35;
 }
 
-.base-modal.session-countdown .base-modal__body {
+.base-modal.session-countdown .session-body {
   text-align: center;
   padding: 19px 0 23px;
 }
@@ -257,7 +259,7 @@ body .base-modal-overlay .session-countdown.base-modal {
   line-height: 1.28;
 }
 
-.base-modal.session-countdown.presence .base-modal__body { padding: 9px 0 24px; }
+.base-modal.session-countdown.presence .session-body { padding: 9px 0 24px; }
 
 .session-countdown .exit-time {
   color: var(--text-muted);
