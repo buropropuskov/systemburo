@@ -397,10 +397,20 @@ BEGIN
     SELECT user_id, false, bool_or(is_personal), bool_or(push_enabled)
     FROM public.user_devices WHERE revoked_at IS NULL AND (is_personal OR push_enabled)
     GROUP BY user_id;
-  ELSIF to_regclass('public.push_subscriptions') IS NOT NULL THEN
-    INSERT INTO restore_access
-    SELECT DISTINCT user_id, false, false, true FROM public.push_subscriptions
-    WHERE user_id IS NOT NULL;
+  END IF;
+  IF to_regclass('public.push_subscriptions') IS NOT NULL THEN
+    IF EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = 'public.push_subscriptions'::regclass
+               AND attname = 'device_id' AND attnum > 0 AND NOT attisdropped) THEN
+      -- Между миграцией и первым входом устройство ещё не привязано.
+      -- Подписки после явного отключения или прежнего сброса сюда не входят.
+      INSERT INTO restore_access
+      SELECT DISTINCT user_id, false, false, true FROM public.push_subscriptions
+      WHERE user_id IS NOT NULL AND device_id IS NULL AND coalesce(binding_version, '') = '';
+    ELSE
+      INSERT INTO restore_access
+      SELECT DISTINCT user_id, false, false, true FROM public.push_subscriptions
+      WHERE user_id IS NOT NULL;
+    END IF;
   END IF;
 
   -- Одно событие на владельца только в ленту. Нет рассылки по адресам
@@ -434,8 +444,12 @@ BEGIN
   -- В старых схемах паузу установит InitializeDeviceBindings до доставки.
   IF EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('public.push_subscriptions')
              AND attname = 'paused' AND attnum > 0 AND NOT attisdropped) THEN
+    -- У старой подписки оставляем возможность первой привязки при совпадении
+    -- владельца и ключей после входа. У остальных сохраняем явный признак сброса.
     UPDATE public.push_subscriptions SET paused = true, device_id = NULL,
-      binding_version = 'restore', family_id = NULL;
+      binding_version = CASE WHEN device_id IS NULL AND coalesce(binding_version, '') = ''
+                             THEN '' ELSE 'restore' END,
+      family_id = NULL;
   ELSIF EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('public.push_subscriptions')
                 AND attname = 'device_id' AND attnum > 0 AND NOT attisdropped) THEN
     -- Частичная миграция: InitializeDeviceBindings ставит на паузу только
