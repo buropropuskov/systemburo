@@ -26,7 +26,9 @@ func searchTableRows[T any](ctx context.Context, db *gorm.DB, rows []T, raw, fie
 	}
 	var cond string
 	var args []interface{}
-	if key := fullPlateKey(raw); plate != "" && key != "" {
+	if number := fullApplicationNumber(raw); number != "" {
+		cond, args = exactApplicationNumber("(r->>'application_number')", number)
+	} else if key := fullPlateKey(raw); plate != "" && key != "" {
 		cond, args = fullPlateCondition(plate), []interface{}{key}
 	} else {
 		cols := strings.Split(fields, "|")
