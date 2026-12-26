@@ -34,6 +34,10 @@ var PDConsentWhitelist = map[string]bool{
 	"POST /api/events/ticket":   true,
 
 	"GET /api/permissions/my":                         true,
+	"GET /api/auth/session":                           true,
+	"POST /api/auth/session/activity":                 true,
+	"POST /api/auth/session/confirm":                  true,
+	"POST /api/auth/session/extend":                   true,
 	"GET /api/users/me":                               true,
 	"GET /api/users/me/theme":                         true,
 	"GET /api/settings/notifications":                 true,

@@ -7,7 +7,8 @@ import { usePasswordChangeStore } from '@/stores/passwordChange'
 import router from '@/router'
 import { buildBugContext, saveBugContext } from '@/composables/useBugReport'
 import { interceptRead } from './readInterceptor'
-import { sessionBlocked, sessionStamp } from '@/utils/sessionSync'
+import { invalidateObservedTab, sessionBlocked, sessionStamp } from '@/utils/sessionSync'
+import { resolveDirtyConfirm } from '@/utils/dirtyTracker'
 import { ensureRefreshed, requestIdentity } from './refreshIdentity'
 
 import { doFetch } from './transport'
@@ -280,6 +281,10 @@ async function baseRequest(path, options = {}) {
   // экране продолжала бы называть чужое имя. Честный исход - закрыть режим и
   // сказать об этом; неудавшийся запрос не повторяем, его делал другой человек.
   if (response.status === 401 && !isAuthEndpoint(path) && authStore.isImpersonating) {
+    if (path === '/auth/session' && invalidateObservedTab()) {
+      resolveDirtyConfirm(false)
+      return response
+    }
     await authStore.endImpersonation({ recordExit: false })
     useDeletionsStore().notify({
       prefix: 'Сеанс работы от имени другого пользователя истёк',
@@ -298,12 +303,17 @@ async function baseRequest(path, options = {}) {
     if (sessionBlocked() || identity !== requestIdentity(authStore)) return response
     return baseRequest(path, { ...options, _retried: true })
   } catch (err) {
-    options.signal?.throwIfAborted()
+    if (!err?.sessionInvalid) options.signal?.throwIfAborted()
     if (sessionBlocked() || identity !== requestIdentity(authStore)) return response
     // Сессию рвём только когда токен ДЕЙСТВИТЕЛЬНО недействителен (401 от
     // /refresh-token, после ретраев). Сбой сервера/сети (#2016) сессию не трогает -
     // человек остаётся на своём экране, а исходный 401 уходит вызывающему коду.
     if (!err?.sessionInvalid) {
+      return response
+    }
+    // Сначала снять форму и Teleport. Иначе уход может отменить dirty-guard.
+    if (authStore.token && invalidateObservedTab()) {
+      resolveDirtyConfirm(false)
       return response
     }
     authStore.clearTokens()

@@ -56,6 +56,16 @@ func sessionFamilyFromRefresh(ctx context.Context, tx *gorm.DB, userID int, rawC
 	if err != nil {
 		return "", sessionUnavailable(err)
 	}
+	if token.FamilyID == "" {
+		return "", nil
+	}
+	if err := requireAuthSession(ctx, tx, userID, token.FamilyID, now); err != nil {
+		var domain *apperr.Error
+		if errors.As(err, &domain) && domain.Code == http.StatusUnauthorized {
+			return "", nil
+		}
+		return "", err
+	}
 	return token.FamilyID, nil
 }
 

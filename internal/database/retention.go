@@ -557,6 +557,12 @@ func SweepRoutine(ctx context.Context, db *gorm.DB, tokenDays, notificationDays,
 			cutoff time.Time
 		}{TargetAudit, now.AddDate(0, -auditMonths, 0)})
 	}
+	// Only drop clocks once their last refresh-token record has been purged.
+	if err := db.WithContext(ctx).Exec(`DELETE FROM auth_sessions AS a
+        WHERE a.expires_at < ? AND NOT EXISTS (SELECT 1 FROM refresh_tokens AS t
+            WHERE t.user_id = a.user_id AND t.family_id = a.family_id)`, now).Error; err != nil {
+		slog.Error("не удалось очистить истёкшие сеансы", "error", err)
+	}
 	for _, p := range plan {
 		res, err := SweepRetention(ctx, db, p.target, SweepOptions{Cutoff: p.cutoff, Apply: true})
 		if err != nil {

@@ -543,6 +543,10 @@ func (s *authService) Login(ctx context.Context, req models.LoginRequest, meta *
 			if err := tx.Create(&rt).Error; err != nil {
 				return err
 			}
+			loginStage = "session store"
+			if err := createAuthSession(ctx, tx, current.ID, familyID, now); err != nil {
+				return err
+			}
 			user = *current
 			return nil
 		})
@@ -634,7 +638,6 @@ func (s *authService) RefreshToken(ctx context.Context, req models.RefreshTokenR
 		if !user.IsActive {
 			return apperr.Forbidden("Учётная запись отключена")
 		}
-		now := time.Now().UTC()
 		var stored models.RefreshToken
 		stage = "token lookup"
 		err = tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("user_id = ? AND token_hash = ?", user.ID, hashRefreshToken(raw)).First(&stored).Error
@@ -644,6 +647,7 @@ func (s *authService) RefreshToken(ctx context.Context, req models.RefreshTokenR
 		if err != nil {
 			return err
 		}
+		now := time.Now().UTC()
 		if stored.FamilyID == "" || !stored.ExpiresAt.After(now) {
 			return apperr.Unauthorized("Invalid refresh token, please log in again")
 		}
@@ -664,6 +668,11 @@ func (s *authService) RefreshToken(ctx context.Context, req models.RefreshTokenR
 		if err := checkSessionMaintenance(ctx, tx, current, now); err != nil {
 			return err
 		}
+		stage = "session deadline"
+		if err := requireAuthSession(ctx, tx, user.ID, stored.FamilyID, time.Now().UTC()); err != nil {
+			return err
+		}
+		stage = "token issuance"
 		response.Token, err = s.createAccessToken(user.Username, user.ID, user.TypeID, user.IsSuperAdmin, stored.FamilyID)
 		if err != nil {
 			return err

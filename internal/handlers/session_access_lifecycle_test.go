@@ -141,6 +141,8 @@ func TestSessionAccess_FixedExpiryAndSourceError(t *testing.T) {
 	require.NoError(t, db.Where("user_id = ?", owner).First(&row).Error)
 	now := time.Date(2032, 12, 31, 23, 59, 59, 0, time.UTC)
 	require.NoError(t, db.Model(&row).Update("expires_at", now.Add(time.Hour)).Error)
+	require.NoError(t, db.Model(&models.AuthSession{}).Where("user_id = ? AND family_id = ?", owner, row.FamilyID).
+		Updates(map[string]any{"expires_at": now.Add(time.Hour), "last_activity_at": now}).Error)
 	claims := &services.Claims{TokenVersion: services.AccessTokenVersion, SessionID: row.FamilyID, SessionUserID: owner, UserID: owner,
 		RegisteredClaims: jwt.RegisteredClaims{Subject: "access_clock", ExpiresAt: jwt.NewNumericDate(now.Add(time.Second))}}
 	resolver := services.NewSessionAccessService(db, testutil.TestJWTRefreshSecret, services.WithSessionAccessClock(func() time.Time { return now }))

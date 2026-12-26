@@ -696,6 +696,8 @@ func main() {
 		UserBan:             userBanHandler,
 		Consent:             consentHandler,
 		Settings:            settingsHandler,
+		SessionClock:        services.NewSessionClock(db),
+		SessionPolicy:       handlers.NewSessionPolicyHandler(db),
 		News:                newsHandler,
 		Notifications:       notificationHandler,
 		Push:                pushHandler,

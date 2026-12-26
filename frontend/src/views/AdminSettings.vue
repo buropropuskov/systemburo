@@ -454,7 +454,7 @@
             </button>
           </div>
 
-          <!-- Напоминания согласующим -->
+          <SessionPolicySettings v-else-if="activeSection === 'sessions'" />
           <div
             v-else-if="activeSection === 'approvals'"
             class="settings-section"
@@ -547,6 +547,7 @@ import { useContactsStore } from '@/stores/contacts';
 import { apiRequest } from '@/api/client';
 import WorkScheduleTab from '@/components/WorkScheduleTab.vue';
 import RotationConfirmModal from '@/components/admin/RotationConfirmModal.vue';
+import SessionPolicySettings from '@/components/admin/SessionPolicySettings.vue';
 
 export default {
   name: 'AdminSettings',
@@ -557,6 +558,7 @@ export default {
     WorkScheduleTab,
     BaseDropdown,
     RotationConfirmModal,
+    SessionPolicySettings,
   },
   data() {
     return {
@@ -565,6 +567,7 @@ export default {
         { value: 'upload', label: 'Загрузка файлов' },
         { value: 'notifications', label: 'Уведомления' },
         { value: 'security', label: 'Безопасность' },
+        { value: 'sessions', label: 'Сеансы' },
         { value: 'contacts', label: 'Информация Бюро' },
         { value: 'approvals', label: 'Напоминания' },
       ],

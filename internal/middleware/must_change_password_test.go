@@ -27,6 +27,7 @@ import (
 // письма. Расширение должно быть осознанным, а не побочным эффектом правки рядом.
 func TestMustChangePassword_WhitelistIsGolden(t *testing.T) {
 	want := []string{
+		"GET /api/auth/session",
 		"GET /api/consents/gate",
 		"GET /api/permissions/my",
 		"GET /api/settings/data-processing/document",
@@ -35,6 +36,9 @@ func TestMustChangePassword_WhitelistIsGolden(t *testing.T) {
 		"GET /api/settings/password-policy",
 		"GET /api/users/me",
 		"GET /api/users/me/theme",
+		"POST /api/auth/session/activity",
+		"POST /api/auth/session/confirm",
+		"POST /api/auth/session/extend",
 		"POST /api/consents/accept",
 		"POST /api/logout",
 		"POST /api/logout-all",
