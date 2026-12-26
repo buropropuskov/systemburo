@@ -50,8 +50,13 @@ func scoreMatch(value, raw string) float64 {
 // заданный SQL (свежие записи первыми), иначе выдача дёргалась бы между одинаковыми
 // совпадениями.
 func rankItems(items []SearchItem, raw string) {
+	plate := fullPlateKey(raw)
 	for i := range items {
 		items[i].Score = scoreMatch(items[i].Title, raw)
+		if plate != "" && (items[i].Type == SearchTypeCars || items[i].Target.Entity == "vehicle_blacklist") &&
+			fullPlateKey(items[i].Title) == plate {
+			items[i].Score = scoreExact
+		}
 		items[i].MatchedField = matchedFieldTitle
 		// Совпало не в заголовке -- значит строка пришла из подзаголовка (организация,
 		// марка, должность). Фронту это нужно, чтобы подсветить ту строку, где реально

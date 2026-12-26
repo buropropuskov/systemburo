@@ -24,17 +24,23 @@ func searchTableRows[T any](ctx context.Context, db *gorm.DB, rows []T, raw, fie
 	if err != nil {
 		return nil, err
 	}
-	cols := strings.Split(fields, "|")
-	cond, args := wordSearchCondition(cols, cols, raw, false)
+	var cond string
+	var args []interface{}
+	if key := fullPlateKey(raw); plate != "" && key != "" {
+		cond, args = fullPlateCondition(plate), []interface{}{key}
+	} else {
+		cols := strings.Split(fields, "|")
+		cond, args = wordSearchCondition(cols, cols, raw, false)
+	}
 	near, nearArgs := "FALSE", []interface{}{}
 	if plate != "" {
 		near, nearArgs = nearPlateCondition(plate, raw)
 	}
 	var hits []struct {
-		Pos int
+		Pos     int
 		Similar bool
 	}
-	query := "SELECT pos, NOT COALESCE(matches, FALSE) AS similar FROM (SELECT pos, ("+cond+") AS matches, ("+near+") AS near_match FROM jsonb_array_elements(?::jsonb) WITH ORDINALITY AS src(r,pos)) found WHERE matches OR near_match ORDER BY matches DESC NULLS LAST, pos"
+	query := "SELECT pos, NOT COALESCE(matches, FALSE) AS similar FROM (SELECT pos, (" + cond + ") AS matches, (" + near + ") AS near_match FROM jsonb_array_elements(?::jsonb) WITH ORDINALITY AS src(r,pos)) found WHERE matches OR near_match ORDER BY matches DESC NULLS LAST, pos"
 	args = append(args, nearArgs...)
 	args = append(args, string(payload))
 	if err := db.WithContext(ctx).Raw(query, args...).Scan(&hits).Error; err != nil {
@@ -54,11 +60,11 @@ func searchTableRows[T any](ctx context.Context, db *gorm.DB, rows []T, raw, fie
 const tableSearchFields = "r->>'organization'|r->>'company'|r->>'application_number'|r->>'entry_date_to'|to_char(NULLIF(r->>'entry_date_to','')::date,'DD.MM.YYYY')|'В работе'::text"
 
 func SearchTableCarRows(ctx context.Context, db *gorm.DB, rows []TableCarResponse, raw string) ([]TableCarResponse, error) {
-	const fields = tableSearchFields+"|r->>'car_number'|replace(r->>'car_number',' ','')|r->>'car_brand'|r->>'unload_place'|r->>'unload_places'|r->>'entry_time_from'|r->>'entry_time_to'"
+	const fields = tableSearchFields + "|r->>'car_number'|replace(r->>'car_number',' ','')|r->>'car_brand'|r->>'unload_place'|r->>'unload_places'|r->>'entry_time_from'|r->>'entry_time_to'"
 	return searchTableRows(ctx, db, rows, raw, fields, "r->>'car_number'", func(row *TableCarResponse) { row.SimilarPlate = true })
 }
 
 func SearchTableEmployeeRows(ctx context.Context, db *gorm.DB, rows []TableEmployeeResponse, raw string) ([]TableEmployeeResponse, error) {
-	const fields = tableSearchFields+"|r->>'last_name'|r->>'first_name'|r->>'middle_name'|r->>'pass_time'"
+	const fields = tableSearchFields + "|r->>'last_name'|r->>'first_name'|r->>'middle_name'|r->>'pass_time'"
 	return searchTableRows(ctx, db, rows, raw, fields, "", nil)
 }

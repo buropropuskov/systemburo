@@ -417,6 +417,9 @@ func (s *uniqueCarService) buildCarsQuery(ctx context.Context, ownerInfo *CarOwn
 
 	query = ownerInfo.readScope.apply(query, "uc", filterType)
 
+	if key := fullPlateKey(searchQuery); key != "" {
+		return query.Where(fullPlateCondition("uc.number"), key)
+	}
 	if raw := strings.TrimSpace(searchQuery); raw != "" {
 		// Поиск по номеру/марке/формату/организации/компании (реальные колонки uc.number,
 		// uc.mark, lpf.name, o.name, c.name). Переиспользуем buildSearchVariants/

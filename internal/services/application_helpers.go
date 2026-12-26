@@ -719,6 +719,9 @@ func applyOwnApplicationFilters(query *gorm.DB, filter ApplicationFilter, userID
 }
 
 func centerSearchCondition(raw string, includeUserSearch bool, viewerID int) (string, []interface{}) {
+	if key := fullPlateKey(raw); key != "" {
+		return visibleFullPlate(key, viewerID)
+	}
 	match := func(cols ...string) (string, []interface{}) { return wordSearchCondition(cols, cols, raw, false) }
 	// --- поля заявки и организаций ---
 	baseCols := []string{
@@ -843,7 +846,7 @@ func visibleNearPlate(raw string, viewerID int) (string, []interface{}) {
 	if len(args) == 0 {
 		return "", nil
 	}
-	return "EXISTS (SELECT 1 FROM attachments ap JOIN cars cp ON cp.attachment_id = ap.id WHERE ap.application_id = a.id AND ? AND "+near+")", append([]interface{}{attachmentVisibility(viewerID, "ap.id")}, args...)
+	return "EXISTS (SELECT 1 FROM attachments ap JOIN cars cp ON cp.attachment_id = ap.id WHERE ap.application_id = a.id AND ? AND " + near + ")", append([]interface{}{attachmentVisibility(viewerID, "ap.id")}, args...)
 }
 
 func applyApplicationFilters(query *gorm.DB, filter ApplicationFilter, includeUserSearch bool, userID, viewerID int) *gorm.DB {
@@ -857,7 +860,7 @@ func applyApplicationFilters(query *gorm.DB, filter ApplicationFilter, includeUs
 		query = query.Joins("CROSS JOIN (SELECT ?::jsonb AS names) actor_masks", masks.encoded)
 		fullCond, allArgs := centerSearchCondition(raw, includeUserSearch, viewerID)
 		if near, nearArgs := visibleNearPlate(raw, viewerID); near != "" {
-			fullCond += " OR "+near
+			fullCond += " OR " + near
 			allArgs = append(allArgs, nearArgs...)
 		}
 		query = query.Where(fullCond, allArgs...)

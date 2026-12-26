@@ -35,22 +35,21 @@ func (applicationSearchProvider) Title() string          { return "Заявки"
 // решает applyApplicationAccessFilter внутри Search.
 func (applicationSearchProvider) PermissionKey() string { return KeyPagePersonal }
 
-func (applicationSearchProvider) Search(ctx context.Context, db *gorm.DB, req searchRequest) ([]SearchItem, error) {
+func applicationSearchCondition(raw string, viewerID int) (string, []interface{}) {
+	if key := fullPlateKey(raw); key != "" {
+		return visibleFullPlate(key, viewerID)
+	}
 	// Тело письма ищется только точным вхождением: нечёткое сравнение просматривает
 	// его целиком, а письма доходят до 70 килобайт (см. searchConditionFuzzyIn).
 	cols := []string{"a.application_number", "a.message", "o.name", "c.name"}
 	fuzzyCols := []string{"a.application_number", "o.name", "c.name"}
-	cond, args := searchConditionFuzzyIn(cols, fuzzyCols, req.Raw)
-	viewerID := req.UserID
-	if req.Perms.allowAll {
-		viewerID = 0
-	}
+	cond, args := searchConditionFuzzyIn(cols, fuzzyCols, raw)
 
 	// car_brand -- устаревшая колонка марки, но в данных заполнена именно она: снимок
 	// mark_name появился позже и есть у единиц записей. Ищем по обеим, иначе заявка не
 	// находится по марке своей машины.
 	carCols := []string{"cr.car_number", "cr.mark_name", "cr.car_brand"}
-	carCond, carArgs := searchCondition(carCols, req.Raw)
+	carCond, carArgs := searchCondition(carCols, raw)
 	cond += fmt.Sprintf(` OR EXISTS(
 		SELECT 1 FROM attachments att
 		JOIN cars cr ON cr.attachment_id = att.id
@@ -59,20 +58,28 @@ func (applicationSearchProvider) Search(ctx context.Context, db *gorm.DB, req se
 	args = append(args, carArgs...)
 
 	empCols := []string{"e.last_name", "e.first_name", "e.middle_name"}
-	empCond, empArgs := searchCondition(empCols, req.Raw)
+	empCond, empArgs := searchCondition(empCols, raw)
 	cond += fmt.Sprintf(` OR EXISTS(
 		SELECT 1 FROM attachments att2
 		JOIN employees e ON e.attachment_id = att2.id
 		WHERE att2.application_id = a.id AND ? AND (%s))`, empCond)
 	args = append(args, attachmentVisibility(viewerID, "att2.id"))
 	args = append(args, empArgs...)
+	return cond, args
+}
 
+func (applicationSearchProvider) Search(ctx context.Context, db *gorm.DB, req searchRequest) ([]SearchItem, error) {
+	viewerID := req.UserID
+	if req.Perms.allowAll {
+		viewerID = 0
+	}
+	cond, args := applicationSearchCondition(req.Raw, viewerID)
 	nearOnly := "FALSE"
 	var rankArgs []interface{}
 	if near, nearArgs := nearPlateCondition("cr.car_number", req.Raw); len(nearArgs) > 0 {
-		nearOnly = "NOT COALESCE(("+cond+"), FALSE)"
+		nearOnly = "NOT COALESCE((" + cond + "), FALSE)"
 		rankArgs = append(rankArgs, args...)
-		cond += " OR EXISTS (SELECT 1 FROM attachments att JOIN cars cr ON cr.attachment_id = att.id WHERE att.application_id = a.id AND ? AND "+near+")"
+		cond += " OR EXISTS (SELECT 1 FROM attachments att JOIN cars cr ON cr.attachment_id = att.id WHERE att.application_id = a.id AND ? AND " + near + ")"
 		args = append(args, attachmentVisibility(viewerID, "att.id"))
 		args = append(args, nearArgs...)
 	}
