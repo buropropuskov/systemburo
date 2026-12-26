@@ -195,7 +195,8 @@ const sentinel = ref(null);
 // пользователь не теряет право согласиться, случайно прокрутив текст вверх.
 const atEnd = ref(false);
 const agreed = ref(false);
-const progress = ref(0);
+const scrollFraction = ref(0);
+const canObserveEnd = typeof IntersectionObserver !== 'undefined';
 const busy = ref(false);
 const downloading = ref(false);
 
@@ -225,6 +226,13 @@ const hasDocument = computed(() => !policy.value && Boolean(store.docMeta?.store
 const safeHtml = computed(() => sanitizeHtml(policy.value ? policy.value.text || '' : store.html));
 const hasText = computed(() => Boolean(stripHtml(safeHtml.value).trim()));
 
+// При масштабировании высоты целые, а scrollTop дробный. Достижение конца
+// фиксирует тот же наблюдатель, который разрешает подтверждение.
+const progress = computed(() => {
+  if (!hasText.value) return 0;
+  if (!canObserveEnd) return scrollFraction.value;
+  return atEnd.value ? 1 : Math.min(0.99, scrollFraction.value);
+});
 const progressPercent = computed(() => Math.round(progress.value * 100));
 const canAgree = computed(() => hasText.value && atEnd.value);
 const canAccept = computed(() => !busy.value && (store.needsReload || (canAgree.value && (Boolean(policy.value) || agreed.value))));
@@ -253,10 +261,10 @@ function updateProgress() {
   if (!el) return;
   const max = el.scrollHeight - el.clientHeight;
   if (max <= 1) {
-    progress.value = 1;
+    scrollFraction.value = canObserveEnd ? 0 : 1;
     return;
   }
-  progress.value = Math.min(1, Math.max(0, el.scrollTop / max));
+  scrollFraction.value = Math.min(1, Math.max(0, el.scrollTop / max));
 }
 
 function observe() {
@@ -264,7 +272,7 @@ function observe() {
   if (!end) return;
   unobserve();
 
-  if (typeof IntersectionObserver === 'undefined') {
+  if (!canObserveEnd) {
     // Наблюдателя нет (старый браузер) - не запираем пользователя в окне без
     // возможности согласиться. Галочка при этом остаётся обязательной.
     atEnd.value = true;
@@ -309,7 +317,7 @@ watch(
       unobserve();
       atEnd.value = false;
       agreed.value = false;
-      progress.value = 0;
+      scrollFraction.value = 0;
       return;
     }
     await nextTick();
@@ -328,7 +336,7 @@ watch(
     if (!props.active) return;
     atEnd.value = false;
     agreed.value = false;
-    progress.value = 0;
+    scrollFraction.value = 0;
     unobserve();
     nextTick(() => {
       if (!props.active) return;

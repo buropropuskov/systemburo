@@ -84,6 +84,77 @@ describe('PDConsentOverlay (#1567)', () => {
     vi.stubGlobal('ResizeObserver', ResizeObserverStub);
   });
 
+  it.each(['политика', 'согласие'])('%s: дробная прокрутка не мешает зафиксировать 100% до смены редакции', async (kind) => {
+    const store = primeStore();
+    if (kind === 'политика') {
+      store.pendingPolicy = { version: 2, hash: store.hash, publication_id: 10, text: '<p>Политика</p>' };
+    }
+    const wrapper = mountOverlay();
+    await flushPromises();
+    const doc = wrapper.get('[role="document"]');
+    Object.defineProperties(doc.element, {
+      scrollHeight: { value: 608 },
+      clientHeight: { value: 562 },
+    });
+    const check = (expected) => {
+      expect(wrapper.get('.pdc-progress-count').text()).toBe(expected + '%');
+      expect(wrapper.get('[role="progressbar"]').attributes('aria-valuenow')).toBe(String(expected));
+    };
+    doc.element.scrollTop = 45.6;
+    await doc.trigger('scroll');
+    check(99);
+    scrollToEnd();
+    await flushPromises();
+    check(100);
+    expect(wrapper.get('.pdc-progress__fill').element.style.transform).toBe('scaleX(1)');
+    expect(wrapper.get('[data-testid="pdc-accept"]').element.disabled).toBe(kind === 'согласие');
+    doc.element.scrollTop = 0;
+    await doc.trigger('scroll');
+    check(100);
+    if (store.pendingPolicy) store.pendingPolicy = { ...store.pendingPolicy, publication_id: 12 };
+    else store.version++;
+    await flushPromises();
+    check(0);
+    expect(wrapper.get('[data-testid="pdc-accept"]').element.disabled).toBe(true);
+    wrapper.unmount();
+  });
+
+  it('не показывает 100% до появления конца текста даже при округлении вверх', async () => {
+    primeStore();
+    const wrapper = mountOverlay();
+    await flushPromises();
+    const doc = wrapper.get('[role="document"]');
+    Object.defineProperties(doc.element, { scrollHeight: { value: 800 }, clientHeight: { value: 400 } });
+    doc.element.scrollTop = 399;
+    await doc.trigger('scroll');
+    expect(wrapper.get('.pdc-progress-count').text()).toBe('99%');
+    wrapper.unmount();
+  });
+
+  it('не выдаёт разрешение старого браузера за прочтение длинного текста', async () => {
+    vi.stubGlobal('IntersectionObserver', undefined);
+    primeStore();
+    const wrapper = mountOverlay();
+    await flushPromises();
+    const doc = wrapper.get('[role="document"]');
+    Object.defineProperties(doc.element, { scrollHeight: { value: 800 }, clientHeight: { value: 400 } });
+    doc.element.scrollTop = 200;
+    await doc.trigger('scroll');
+    expect(wrapper.get('.pdc-progress-count').text()).toBe('50%');
+    wrapper.unmount();
+  });
+
+  it('не отмечает пустой документ прочитанным', async () => {
+    primeStore({ text: '' });
+    const wrapper = mountOverlay();
+    await flushPromises();
+    scrollToEnd();
+    await flushPromises();
+    expect(wrapper.get('.pdc-progress-count').text()).toBe('0%');
+    expect(wrapper.get('[data-testid="pdc-accept"]').element.disabled).toBe(true);
+    wrapper.unmount();
+  });
+
   it('показывает политику отдельно и заново требует прочтения согласия с тем же номером', async () => {
     const store = primeStore({ document: { stored_name: 'consent.pdf' } });
     store.publicationId = 11;
