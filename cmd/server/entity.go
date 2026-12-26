@@ -559,11 +559,7 @@ func printEntityImport(res entityarchive.ImportResult) {
 	if len(res.Conflicts) > 0 {
 		fmt.Println("Заняты идентификаторы:")
 		for _, c := range res.Conflicts {
-			examples := make([]string, len(c.Examples))
-			for i, id := range c.Examples {
-				examples[i] = strconv.Itoa(id)
-			}
-			fmt.Printf("  %s: %d, например %s\n", c.Table, c.Total, strings.Join(examples, ", "))
+			fmt.Printf("  %s: %d, например %s\n", c.Table, c.Total, strings.Join(c.ExampleKeys(), ", "))
 		}
 		fmt.Println()
 	}

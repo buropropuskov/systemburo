@@ -48,7 +48,7 @@ import (
 // разворот в обратном порядке ЭТОГО списка даёт нужный результат без второго обращения к
 // самому графу.
 //
-// Файлы заявок ложатся на диск ДО транзакции со строками: осиротевший файл без строки
+// Файлы заявок ложатся на диск до фиксации строк: осиротевший файл без строки
 // безопаснее строки, ссылающейся в пустоту (его подбирает штатный уборщик сирот). Поле
 // encrypted вставляемой строки application_files описывает ФАКТ этой установки (задан ли
 // здесь DATA_ENCRYPTION_KEY), а не то, что было в манифесте пакета - иначе строка
@@ -96,9 +96,10 @@ type ImportOptions struct {
 
 // ConflictReport - одна таблица пакета, чьи идентификаторы уже заняты на этом стенде.
 type ConflictReport struct {
-	Table    string
-	Total    int
-	Examples []int
+	Table        string
+	Total        int
+	Examples     []int // id, для парных ключей — user_id
+	PairExamples []string
 }
 
 // ImportResult - что получилось (или получилось бы при пробном прогоне).
@@ -151,12 +152,18 @@ func Import(ctx context.Context, db *gorm.DB, dir string, opt ImportOptions) (Im
 
 	tables, err := loadPackageTables(dir, restoreFiles, opt.Decrypt)
 	if err != nil {
+		res.Problems = append(res.Problems, err.Error())
 		return res, err
 	}
 	var skipped int
 	tables, skipped = excludeDeviceGrants(tables)
 	if skipped > 0 {
 		res.Warnings = append(res.Warnings, fmt.Sprintf("Пропущено разрешений на отзыв доступа устройств: %d. Их выдаёт суперадминистратор этой установки.", skipped))
+	}
+	groupIDs, err := validateUserPairs(tables, v.Manifest.ID)
+	if err != nil {
+		res.Problems = append(res.Problems, err.Error())
+		return res, err
 	}
 	for _, t := range tables {
 		res.Rows += int64(len(t.rows))
@@ -178,6 +185,10 @@ func Import(ctx context.Context, db *gorm.DB, dir string, opt ImportOptions) (Im
 			"чистый стенд, слияние с существующими данными не поддерживается: %s", len(conflicts), conflictSummary(conflicts))
 	}
 
+	if err := checkImportGroups(ctx, db, groupIDs, v.Manifest, false); err != nil {
+		res.Problems = append(res.Problems, err.Error())
+		return res, err
+	}
 	if !opt.Apply {
 		return res, nil
 	}
@@ -188,20 +199,26 @@ func Import(ctx context.Context, db *gorm.DB, dir string, opt ImportOptions) (Im
 	// Факт этой установки, а не признак манифеста: строка application_files должна
 	// описывать, как файл ЗДЕСЬ и СЕЙЧАС лёг на диск.
 	localEncrypted := len(crypto.GetGlobalKey()) > 0
-	if err := writeDataFiles(dir, opt.UploadPath, v.Manifest.Files, applicationFileNames(tables), opt.Decrypt, localEncrypted); err != nil {
-		return res, err
-	}
 	applyLocalEncryption(tables, localEncrypted)
 
 	orgID := v.Manifest.ID
 	details := importAuditDetails{Package: dir, Tables: len(tables), Rows: res.Rows, Files: res.Files}
 	err = db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := checkImportGroups(ctx, tx, groupIDs, v.Manifest, true); err != nil {
+			return err
+		}
 		if err := insertPackage(ctx, tx, tables); err != nil {
 			return err
 		}
-		return opt.Recorder.Record(ctx, tx, v.Manifest.Type, &orgID, models.OrganizationActionImported, nil, details)
+		if err := opt.Recorder.Record(ctx, tx, v.Manifest.Type, &orgID, models.OrganizationActionImported, nil, details); err != nil {
+			return err
+		}
+		// Только после окончательной сверки под блокировкой. При отказе
+		// по группам или назначению на диске не останется файлов пакета.
+		return writeDataFiles(dir, opt.UploadPath, v.Manifest.Files, applicationFileNames(tables), opt.Decrypt, localEncrypted)
 	})
 	if err != nil {
+		res.Problems = append(res.Problems, err.Error())
 		return res, fmt.Errorf("запись пакета в базу: %w", err)
 	}
 	return res, nil
@@ -253,7 +270,7 @@ type packageTable struct {
 	name    string
 	columns []string
 	rows    []map[string]any
-	ids     []int
+	ids     []int // id или первая часть парного ключа (user_id), в порядке rows
 }
 
 // loadPackageTables читает и разбирает jsonl каждой таблицы пакета. Файлы уже прошли
@@ -283,7 +300,7 @@ func loadPackageTables(dir string, files []TableFile, dec Decryptor) ([]packageT
 			if err := jdec.Decode(&row); err != nil {
 				return nil, fmt.Errorf("таблица %s: строка %d: %w", f.Table, i+1, err)
 			}
-			id, err := rowID(row)
+			id, err := packageRowID(f, row)
 			if err != nil {
 				return nil, fmt.Errorf("таблица %s: строка %d: %w", f.Table, i+1, err)
 			}
@@ -349,24 +366,25 @@ func restrictImportedNotificationTrust(table string, row map[string]any) error {
 	return nil
 }
 
-// rowID достаёт значение колонки id из уже разобранной строки. Все таблицы графа
-// организации - таблицы с serial-колонкой id (замок TestOrganizationRoots_* держит
-// граф в согласии с моделями), поэтому её отсутствие или нечисловой тип - повреждённый
-// пакет, а не штатный случай.
+// rowID обязателен для всех таблиц, кроме явно перечисленных в userPairColumn.
 func rowID(row map[string]any) (int, error) {
-	raw, ok := row["id"]
+	return integerColumn(row, "id")
+}
+
+func integerColumn(row map[string]any, column string) (int, error) {
+	raw, ok := row[column]
 	if !ok {
-		return 0, errors.New("в строке нет колонки id")
+		return 0, fmt.Errorf("в строке нет колонки %s", column)
 	}
 	num, ok := raw.(json.Number)
 	if !ok {
-		return 0, fmt.Errorf("колонка id не число: %T", raw)
+		return 0, fmt.Errorf("колонка %s не число: %T", column, raw)
 	}
-	n, err := num.Int64()
+	n, err := strconv.Atoi(num.String())
 	if err != nil {
-		return 0, fmt.Errorf("колонка id: %w", err)
+		return 0, fmt.Errorf("колонка %s: %w", column, err)
 	}
-	return int(n), nil
+	return n, nil
 }
 
 // findConflicts проверяет, заняты ли на этом стенде идентификаторы каждой таблицы
@@ -375,6 +393,16 @@ func rowID(row map[string]any) (int, error) {
 func findConflicts(ctx context.Context, db *gorm.DB, tables []packageTable) ([]ConflictReport, error) {
 	var out []ConflictReport
 	for _, t := range tables {
+		if col := userPairColumn(t.name); col != "" {
+			conflicts, err := findPairConflicts(ctx, db, t, col)
+			if err != nil {
+				return nil, err
+			}
+			if conflicts.Total > 0 {
+				out = append(out, conflicts)
+			}
+			continue
+		}
 		var existing []int
 		q := `SELECT id FROM ` + quoteIdent(t.name) + ` WHERE id IN ? ORDER BY id`
 		if err := db.WithContext(ctx).Raw(q, t.ids).Scan(&existing).Error; err != nil {
@@ -392,14 +420,22 @@ func findConflicts(ctx context.Context, db *gorm.DB, tables []packageTable) ([]C
 	return out, nil
 }
 
+// ExampleKeys возвращает полные ключи конфликтующих записей для вывода оператору.
+func (c ConflictReport) ExampleKeys() []string {
+	if len(c.PairExamples) > 0 {
+		return c.PairExamples
+	}
+	ids := make([]string, len(c.Examples))
+	for j, id := range c.Examples {
+		ids[j] = strconv.Itoa(id)
+	}
+	return ids
+}
+
 func conflictSummary(cs []ConflictReport) string {
 	parts := make([]string, len(cs))
 	for i, c := range cs {
-		ids := make([]string, len(c.Examples))
-		for j, id := range c.Examples {
-			ids[j] = strconv.Itoa(id)
-		}
-		parts[i] = fmt.Sprintf("%s (%d, например %s)", c.Table, c.Total, strings.Join(ids, ", "))
+		parts[i] = fmt.Sprintf("%s (%d, например %s)", c.Table, c.Total, strings.Join(c.ExampleKeys(), ", "))
 	}
 	return strings.Join(parts, "; ")
 }
@@ -437,7 +473,7 @@ func applyLocalEncryption(tables []packageTable, encrypted bool) {
 	}
 }
 
-// writeDataFiles кладёт файлы заявок на диск ДО транзакции со строками: осиротевший файл
+// writeDataFiles кладёт файлы заявок на диск до фиксации строк: осиротевший файл
 // без строки безопаснее строки, ссылающейся в пустоту (штатный уборщик сирот его подберёт),
 // а обратное - строка на несуществующий файл - незаметно до первого скачивания.
 func writeDataFiles(dir, uploadPath string, files []DataFile, storedNames map[int]string, dec Decryptor, localEncrypted bool) error {
@@ -539,6 +575,9 @@ func insertPackage(ctx context.Context, tx *gorm.DB, tables []packageTable) erro
 		}
 	}
 	for _, t := range tables {
+		if userPairColumn(t.name) != "" {
+			continue
+		}
 		if err := fixSequence(ctx, tx, t.name); err != nil {
 			return err
 		}
@@ -563,16 +602,16 @@ func insertTable(ctx context.Context, tx *gorm.DB, t packageTable) error {
 		for j, c := range t.columns {
 			raw, ok := row[c]
 			if !ok {
-				return fmt.Errorf("таблица %s, id=%d: в строке нет колонки %s, хотя она есть в описи", t.name, t.ids[i], c)
+				return fmt.Errorf("таблица %s, %s: в строке нет колонки %s, хотя она есть в описи", t.name, t.rowKey(i), c)
 			}
 			v, err := decodeCell(raw)
 			if err != nil {
-				return fmt.Errorf("таблица %s, id=%d, колонка %s: %w", t.name, t.ids[i], c, err)
+				return fmt.Errorf("таблица %s, %s, колонка %s: %w", t.name, t.rowKey(i), c, err)
 			}
 			args[j] = v
 		}
 		if err := tx.WithContext(ctx).Exec(stmt, args...).Error; err != nil {
-			return fmt.Errorf("вставка в %s (id=%d): %w", t.name, t.ids[i], err)
+			return fmt.Errorf("вставка в %s (%s): %w", t.name, t.rowKey(i), err)
 		}
 	}
 	return nil
