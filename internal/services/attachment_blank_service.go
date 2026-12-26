@@ -633,6 +633,11 @@ func (s *attachmentBlankService) fillListSection(f *excelize.File, sheet string,
 	if startRow < 1 || endRow < startRow || sec.maxRows < 1 || sec.maxRows > endRow-startRow+1 || inserted > excelize.TotalRows-endRow {
 		return 0, fmt.Errorf("расширение таблицы выходит за границы листа")
 	}
+	if inserted > 0 && shift == 0 {
+		if err := prepareBlankDrawing(f, sheet); err != nil {
+			return 0, err
+		}
+	}
 	for i := 1; i <= inserted; i++ {
 		if err := f.DuplicateRowTo(sheet, endRow, endRow+i); err != nil {
 			return 0, fmt.Errorf("расширение таблицы в строке %d: %w", endRow+i, err)

@@ -201,6 +201,12 @@ func insertRepeatedHeaders(f *excelize.File, sheet string, tables []tableForPagi
 				used += headerHeight
 				continue
 			}
+			// Шапка может быть первой вставкой, даже если список уместился в шаблон.
+			if len(applied) == 0 && len(headerShifts) == 0 {
+				if err := prepareBlankDrawing(f, sheet); err != nil {
+					return nil, err
+				}
+			}
 			if err := f.DuplicateRowTo(sheet, table.headerRow, row); err != nil {
 				return nil, fmt.Errorf("повтор шапки перед строкой %d: %w", row, err)
 			}

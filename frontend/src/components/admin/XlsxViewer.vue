@@ -53,6 +53,7 @@
         @scroll.passive="updateWindow"
       >
         <table
+          ref="table"
           class="xv-table"
           :style="{ tableLayout: 'fixed', width: currentSheet.tableWidth + 'px' }"
         >
@@ -115,15 +116,6 @@
                 @mouseleave="$emit('cell-hover', '')"
               >
                 <span class="xv-cell-text">{{ cell.display }}</span>
-                <img
-                  v-for="img in cell.images"
-                  :key="img.src"
-                  :src="img.src"
-                  alt=""
-                  loading="lazy"
-                  class="xv-cell-image"
-                  :style="img.style"
-                >
                 <span
                   v-if="mappedCells.has(cell.ref)"
                   class="xv-mapped-badge"
@@ -154,6 +146,15 @@
             </tr>
           </tbody>
         </table>
+        <img
+          v-for="img in placedImages"
+          :key="img.id"
+          :src="img.src"
+          alt=""
+          loading="lazy"
+          class="xv-cell-image"
+          :style="img.style"
+        >
       </div>
     </div>
     <div
@@ -169,6 +170,7 @@
 import { markRaw } from 'vue';
 import ExcelJS from 'exceljs';
 import JSZip from 'jszip';
+import { imageAnchor, positionImages } from './xlsxImages';
 
 function excelColor(argb) {
   return typeof argb === 'string' && /^(?:[a-f0-9]{2})?[a-f0-9]{6}$/i.test(argb)
@@ -269,6 +271,7 @@ export default {
   data() {
     return {
       sheets: [],
+      placedImages: [],
       activeSheet: 0,
       loading: false,
       requestId: 0,
@@ -312,6 +315,10 @@ export default {
     },
   },
   watch: {
+    rowWindow: {
+      flush: 'post',
+      handler() { this.layoutImages(); },
+    },
     firstSheetOnly(value) {
       if (value && this.activeSheet) this.switchSheet(0);
     },
@@ -340,6 +347,7 @@ export default {
       this.loading = !!buffer;
       this.error = '';
       this.sheets = [];
+      this.placedImages = [];
       this.activeSheet = 0;
       this.scrollTop = 0;
       if (!buffer) return;
@@ -371,9 +379,18 @@ export default {
       if (!el) return;
       this.updateWindow();
       if (typeof ResizeObserver !== 'undefined') {
-        this.observer = new ResizeObserver(() => this.updateWindow());
+        this.observer = new ResizeObserver(() => {
+          this.updateWindow();
+          this.$nextTick(this.layoutImages);
+        });
         this.observer.observe(el);
+        if (this.currentSheet.imageMap?.size && this.$refs.table) this.observer.observe(this.$refs.table);
       }
+    },
+    layoutImages() {
+      const sheet = this.currentSheet;
+      this.placedImages = this.$refs.table && sheet.imageMap?.size
+        ? positionImages(this.$refs.table, sheet, this.rowWindow) : [];
     },
     updateWindow() {
       const el = this.$refs.viewport;
@@ -404,11 +421,16 @@ export default {
       return !!cell;
     },
     parseSheet(ws, workbook) {
-      const colCount = ws.columnCount || 0;
-      const rowCount = ws.rowCount || 0;
+      let colCount = ws.columnCount || 0;
+      let rowCount = ws.rowCount || 0;
       if (colCount > MAX_COLUMNS || rowCount > MAX_ROWS) throw new RangeError();
       const merges = this.parseMerges(ws);
       const imageMap = this.parseImages(ws, workbook);
+      // Рисунок может выходить за последнюю непустую ячейку листа.
+      for (const { tl, br } of imageMap.values()) {
+        colCount = Math.max(colCount, tl.col + 1, br ? br.col + 1 : 0);
+        rowCount = Math.max(rowCount, tl.row + 1, br ? br.row + 1 : 0);
+      }
       const cols = [];
       const colWidths = [];
       for (let c = 1; c <= colCount; c++) {
@@ -467,7 +489,6 @@ export default {
           style: cell ? this.extractStyle(cell, merge) : {},
           colspan: merge?.colspan,
           rowspan: merge?.rowspan,
-          images: sheet.imageMap.get(ref) || [],
         });
       }
       return { num, cells, height: sheet.offsets[num] - sheet.offsets[num - 1] };
@@ -504,8 +525,9 @@ export default {
       if (images.length > 64) throw new RangeError();
       const sources = new Map();
       for (const img of images) {
-        const tl = img.range?.tl;
-        if (!tl || !Number.isFinite(tl.col) || !Number.isFinite(tl.row)) continue;
+        const tl = imageAnchor(img.range?.tl, MAX_COLUMNS, MAX_ROWS);
+        const br = imageAnchor(img.range?.br, MAX_COLUMNS, MAX_ROWS);
+        if (!tl || (img.range.br && !br)) continue;
         const media = workbook.getImage(img.imageId);
         if (!media?.buffer) continue;
         if (media.buffer.byteLength > 4 * 1024 * 1024) throw new RangeError();
@@ -519,13 +541,7 @@ export default {
           const mime = png ? 'image/png' : 'image/jpeg';
           sources.set(img.imageId, `data:${mime};base64,${this.bufferToBase64(bytes)}`);
         }
-        const ref = this.colLetter(Math.floor(tl.col) + 1) + (Math.floor(tl.row) + 1);
-        const style = {};
-        const ext = img.range.ext;
-        if (ext?.width > 0) style.width = Math.round(ext.width) + 'px';
-        if (ext?.height > 0) style.maxHeight = Math.round(ext.height) + 'px';
-        if (!map.has(ref)) map.set(ref, []);
-        map.get(ref).push({ src: sources.get(img.imageId), style });
+        map.set(map.size, { src: sources.get(img.imageId), tl, br, ext: img.range.ext });
       }
       return map;
     },
@@ -704,6 +720,7 @@ export default {
 }
 
 .xv-table-wrap {
+  position: relative;
   overflow: auto;
   flex: 1;
   /* Бумага под ячейками: без своей заливки островок не виден - ячейки
@@ -850,10 +867,10 @@ export default {
 }
 
 .xv-cell-image {
-  display: block;
-  max-width: 100%;
-  height: auto;
-  object-fit: contain;
+  position: absolute;
+  max-width: none;
+  pointer-events: none;
+  user-select: none;
 }
 
 .xv-mapped-badge {
