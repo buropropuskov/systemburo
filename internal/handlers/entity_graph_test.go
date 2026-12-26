@@ -115,13 +115,14 @@ func TestOrganizationGraph_NoUnaccountedCascades(t *testing.T) {
 	}
 
 	type cascadeRow struct {
-		Parent string
-		Child  string
-		Col    string
+		Parent       string
+		ParentColumn string
+		Child        string
+		Col          string
 	}
 	var rows []cascadeRow
 	q := `
-		SELECT ccu.table_name AS parent, tc.table_name AS child, kcu.column_name AS col
+		SELECT ccu.table_name AS parent, ccu.column_name AS parent_column, tc.table_name AS child, kcu.column_name AS col
 		FROM information_schema.table_constraints tc
 		JOIN information_schema.key_column_usage kcu
 			ON tc.constraint_name = kcu.constraint_name AND tc.table_schema = kcu.table_schema
@@ -135,8 +136,16 @@ func TestOrganizationGraph_NoUnaccountedCascades(t *testing.T) {
 	require.NotEmpty(t, rows, "обход information_schema не нашёл ни одного каскада от графа - "+
 		"замок сам ничего не проверил бы, это тоже повод остановиться")
 
+	// Рабочий сеанс живёт только на текущей установке. Он удаляется вместе
+	// с владельцем, но не должен вернуться при импорте организации.
+	require.False(t, inGraph["auth_sessions"])
+	sessionLinks := 0
 	var missing []string
 	for _, r := range rows {
+		if r.Parent == "users" && r.ParentColumn == "id" && r.Child == "auth_sessions" && r.Col == "user_id" {
+			sessionLinks++
+			continue
+		}
 		if inGraph[r.Child] {
 			continue
 		}
@@ -146,6 +155,7 @@ func TestOrganizationGraph_NoUnaccountedCascades(t *testing.T) {
 		}
 		missing = append(missing, fmt.Sprintf("%s (родитель %s, колонка %s)", r.Child, r.Parent, r.Col))
 	}
+	require.Equal(t, 1, sessionLinks, "должен остаться ровно один каскад от владельца к его сеансам")
 	require.Empty(t, missing, "ON DELETE CASCADE от узла графа сносит таблицу вне графа и вне "+
 		"cascadeExemptions - добавь ей узел в organizationNodes() или явную причину в исключениях: %v", missing)
 }
