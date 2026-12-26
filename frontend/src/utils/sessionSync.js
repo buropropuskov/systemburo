@@ -66,6 +66,13 @@ export function invalidateTab() {
   notify?.()
 }
 
+// До монтирования приложения клиент сам очищает токены и открывает вход.
+export function invalidateObservedTab() {
+  if (!notify) return false
+  invalidateTab()
+  return true
+}
+
 export function observeSession(onChange) {
   notify = onChange
   last = read()

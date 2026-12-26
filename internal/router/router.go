@@ -27,6 +27,8 @@ type Dependencies struct {
 	AccountOwner *handlers.AccountOwnerHandler
 	// Handlers
 	Auth                *handlers.AuthHandler
+	SessionClock        *services.SessionClock
+	SessionPolicy       *handlers.SessionPolicyHandler
 	UserTypes           *handlers.UserTypesHandler
 	Attachments         *handlers.AttachmentHandler
 	ManualAttach        *handlers.ManualAttachHandler
@@ -368,6 +370,10 @@ func Setup(e *echo.Echo, d Dependencies) {
 	protected.Use(mw.DenyUnderImpersonation())
 
 	protected.POST("/logout", auth.Logout, mw.SmallAuthBodyBudget)
+	protected.GET("/auth/session", handlers.SessionTimeout(d.SessionClock, services.SessionStatus))
+	protected.POST("/auth/session/activity", handlers.SessionTimeout(d.SessionClock, services.SessionActivity), mw.SmallAuthBodyBudget)
+	protected.POST("/auth/session/confirm", handlers.SessionTimeout(d.SessionClock, services.SessionConfirm), mw.SmallAuthBodyBudget)
+	protected.POST("/auth/session/extend", handlers.SessionTimeout(d.SessionClock, services.SessionExtend), mw.SmallAuthBodyBudget)
 	protected.POST("/logout-all", auth.LogoutAll, mw.SmallAuthBodyBudget)
 	protected.GET("/user-data", auth.GetUserData)
 	protected.GET("/users/me", auth.GetCurrentUser)
@@ -1178,6 +1184,8 @@ func Setup(e *echo.Echo, d Dependencies) {
 	// adminAll (не super-only), точечно снимается личным deny-override.
 	requireSettings := mw.RequirePermissionV2(permResolver, denialLog, services.KeyPageAdminSettings)
 	protected.GET("/settings", settings.GetAll, requireSettings)
+	protected.GET("/settings/session-policy", d.SessionPolicy.Get, requireSettings)
+	protected.PUT("/settings/session-policy", d.SessionPolicy.Update, requireSettings, mw.SmallAuthBodyBudget)
 	protected.GET("/settings/upload", settings.GetUploadSettings)
 	protected.GET("/settings/notifications", settings.GetNotificationSettings)
 	protected.GET("/settings/password-policy", settings.GetPasswordPolicy)

@@ -19,6 +19,7 @@ import (
 // быть осознанным, а не побочным эффектом правки соседнего кода.
 func TestPDConsentGate_WhitelistIsGolden(t *testing.T) {
 	want := []string{
+		"GET /api/auth/session",
 		"GET /api/consents/gate",
 		"GET /api/permissions/my",
 		"GET /api/settings/data-processing/document",
@@ -26,6 +27,9 @@ func TestPDConsentGate_WhitelistIsGolden(t *testing.T) {
 		"GET /api/settings/notifications",
 		"GET /api/users/me",
 		"GET /api/users/me/theme",
+		"POST /api/auth/session/activity",
+		"POST /api/auth/session/confirm",
+		"POST /api/auth/session/extend",
 		"POST /api/consents/accept",
 		"POST /api/events/ticket",
 		"POST /api/logout",

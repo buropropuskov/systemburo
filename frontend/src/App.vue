@@ -2,6 +2,7 @@
   <div
     v-if="!sessionClosing"
     id="app"
+    :class="{ 'session-checking': sessionTimeout.state.verifying }"
   >
     <NavMenu
       v-if="showChrome"
@@ -62,12 +63,25 @@
       @changed="onPasswordChanged"
       @logout="logout"
     />
+    <SessionExpiredModal
+      v-if="sessionTimeout.state.mode && !sessionTimeout.state.leaving"
+      :mode="sessionTimeout.state.mode"
+      :time-remaining="sessionTimeout.state.timeRemaining"
+      :max-time="sessionTimeout.state.maxTime"
+      :busy="sessionTimeout.state.busy"
+      :error="sessionTimeout.state.error"
+      @logout="sessionTimeout.logout(logout)"
+      @extend-session="sessionTimeout.extend"
+      @confirm-presence="sessionTimeout.confirm"
+    />
   </div>
 </template>
 
 <script>
 import { defineAsyncComponent } from 'vue'
 import sessionExit from '@/sessionExit'
+import { useSessionTimeout } from '@/composables/useSessionTimeout'
+import SessionExpiredModal from './components/SessionExpiredModal.vue'
 import { useAuthStore } from '@/stores/auth'
 import { usePermissionsStore } from '@/stores/permissions'
 import { useOnboardingStore } from '@/stores/onboarding'
@@ -105,8 +119,12 @@ export default {
     BanOverlay,
     PDConsentOverlay,
     ChangePasswordModal,
+    SessionExpiredModal,
   },
   mixins: [sessionExit],
+  setup() {
+    return { sessionTimeout: useSessionTimeout() }
+  },
   data() {
     return {
       menuUnreadCount: 0,
@@ -358,6 +376,11 @@ export default {
 </script>
 
 <style>
+/* При проверке истёкшего срока скрываем также окна, перенесённые в body. */
+body:has(#app.session-checking) > * {
+  display: none !important;
+}
+
 * {
     font-family: 'Montserrat', sans-serif;
     padding: 0;

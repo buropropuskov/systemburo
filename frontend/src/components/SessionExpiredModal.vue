@@ -1,241 +1,308 @@
-<template>
-  <Teleport to="body">
-    <div
-      class="modal-overlay"
-      @click.self="handleOverlayClick"
-    >
-      <div class="session-expired-modal">
-        <div class="modal-header">
-          <h2 class="modal-title">
-            Ваш сеанс скоро закончится
-          </h2>
-        </div>
-      
-        <div class="modal-body">
-          <div class="time-remaining">
-            {{ formattedTime }}
-          </div>
-        
-          <div class="countdown">
-            <div class="countdown-bar">
-              <div
-                class="countdown-progress"
-                :style="progressStyle"
-              />
-            </div>
-          </div>
-        
-          <p class="modal-message">
-            Для продолжения работы необходимо продлить сеанс
-          </p>
-        </div>
-      
-        <div class="modal-footer">
-          <button
-            class="btn btn-secondary"
-            @click="logout"
-          >
-            Выйти
-          </button>
-          <button
-            class="btn btn-primary"
-            @click="extendSession"
-          >
-            Продлить сеанс
-          </button>
-        </div>
-      </div>
-    </div>
-  </Teleport>
-</template>
+<script setup>
+import { computed } from 'vue';
+import BaseModal from './ui/BaseModal.vue';
 
-<script>
-export default {
-  name: 'SessionExpiredModal',
-  props: {
-    timeRemaining: {
-      type: Number,
-      required: true
-    },
-    maxTime: {
-      type: Number,
-      default: 600
-    }
-  },
-  emits: ['extend-session', 'logout'],
-  computed: {
-    formattedTime() {
-      const minutes = Math.floor(this.timeRemaining / 60);
-      const seconds = this.timeRemaining % 60;
-      return `${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
-    },
-    progressStyle() {
-      const progress = Math.max(0, Math.min(100, (this.timeRemaining / this.maxTime) * 100));
-      const percent = progress / 100;
-      const red = Math.floor(255 * (1 - percent));
-      const green = Math.floor(255 * percent);
-      const color = `rgb(${red}, ${green}, 0)`;
-
-      return {
-        width: `${progress}%`,
-        backgroundColor: color,
-        backgroundImage: `linear-gradient(90deg, ${color}, ${color})`
-      };
-    }
-  },
-  methods: {
-    extendSession() {
-      this.$emit('extend-session');
-    },
-    
-    logout() {
-      this.$emit('logout');
-    },
-    
-    handleOverlayClick() {
-      // Блокируем закрытие модального окна по клику на оверлей
-    }
-  }
-}
+const props = defineProps({
+  mode: { type: String, default: 'renew', validator: value => ['idle', 'renew'].includes(value) },
+  timeRemaining: { type: Number, required: true },
+  maxTime: { type: Number, default: 600 },
+  busy: Boolean,
+  error: { type: String, default: '' },
+});
+const emit = defineEmits(['logout', 'extend-session', 'confirm-presence']);
+const idle = computed(() => props.mode === 'idle');
+const title = computed(() => idle.value ? 'Вы ещё здесь?' : 'Ваш сеанс скоро закончится');
+const full = computed(() => Math.max(1, Math.ceil(props.maxTime)));
+const left = computed(() => Math.max(0, Math.ceil(props.timeRemaining)));
+const fraction = computed(() => Math.min(1, left.value / full.value));
+const label = computed(() => [Math.floor(left.value / 60), left.value % 60]
+  .map(value => String(value).padStart(2, '0')).join(':'));
+const progress = computed(() => ({
+  transform: `scaleX(${fraction.value})`,
+  background: fraction.value < 0.15 ? 'var(--danger)' : fraction.value < 0.33 ? 'var(--warning)' : 'var(--success)',
+}));
 </script>
 
-<style scoped>
-.modal-overlay {
-  position: fixed;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100%;
-  background-color: var(--overlay);
-  display: flex;
-  justify-content: center;
+<template>
+  <BaseModal
+    show
+    appear
+    :title="title"
+    :closable="false"
+    :close-on-overlay="false"
+    :sheet-swipe="false"
+    :z-index="25800"
+    width="404px"
+    radius="32px"
+    content-testid="session-expired-modal"
+    :content-class="idle ? 'session-countdown presence' : 'session-countdown'"
+  >
+    <template
+      v-if="idle"
+      #header
+    >
+      <div class="presence-head">
+        <svg
+          class="presence-dial"
+          viewBox="0 0 64 64"
+          aria-hidden="true"
+          fill="none"
+          stroke-linecap="round"
+        >
+          <circle
+            cx="32"
+            cy="32"
+            r="29"
+            stroke="var(--border)"
+            stroke-width="3"
+          />
+          <circle
+            cx="32"
+            cy="32"
+            r="29"
+            transform="rotate(-90 32 32)"
+            pathLength="100"
+            stroke-width="3"
+            stroke="currentColor"
+            :stroke-dasharray="`${fraction * 100} 100`"
+          />
+          <circle
+            cx="32"
+            cy="32"
+            r="23"
+            fill="var(--accent-tint)"
+          />
+          <g
+            stroke="currentColor"
+            stroke-width="2.15"
+            stroke-linejoin="round"
+          >
+            <circle
+              cx="29"
+              cy="26.5"
+              r="4.7"
+            />
+            <path d="M19.5 42v-1.6a5.7 5.7 0 0 1 5.7-5.7h7.6a5.7 5.7 0 0 1 5.7 5.7V42M37.5 28l2.8 2.8 5-5.6" />
+          </g>
+        </svg>
+        <h3 class="base-modal__title">
+          {{ title }}
+        </h3>
+      </div>
+    </template>
+    <div
+      v-if="idle"
+      class="exit-time"
+    >
+      Автоматический выход через <strong role="timer">{{ label }}</strong>
+    </div>
+    <template v-else>
+      <div
+        class="dial"
+        :class="{ 'dial-long': label.length > 6, 'dial-extra': label.length > 8 }"
+        role="timer"
+      >
+        {{ label }}
+      </div>
+      <div
+        class="line-timer"
+        role="progressbar"
+        :aria-valuenow="Math.min(left, full)"
+        :aria-valuemax="full"
+        aria-label="Оставшееся время"
+      >
+        <i :style="progress" />
+      </div>
+      <p>Чтобы продолжить работу, продлите сеанс.</p>
+    </template>
+    <p
+      v-if="error"
+      role="alert"
+    >
+      {{ error }}
+    </p>
+    <template #actions>
+      <button
+        type="button"
+        class="lk-button lk-button--secondary"
+        :disabled="busy"
+        @click="emit('logout')"
+      >
+        Выйти
+      </button>
+      <button
+        type="button"
+        class="lk-button lk-button--primary"
+        :disabled="busy || !left"
+        @click="idle ? emit('confirm-presence') : emit('extend-session')"
+      >
+        {{ idle ? 'Да, я здесь' : 'Продлить сеанс' }}
+      </button>
+    </template>
+  </BaseModal>
+</template>
+
+<style>
+/* У телепортированного окна слой оверлея и приоритет в стеке BaseModal должны совпадать. */
+body .base-modal-overlay:has(> .session-countdown) {
+  z-index: 25800;
   align-items: center;
-  /* Истечение сессии - блокирующий takeover, должен лежать поверх любых открытых стопок
-     модалок (деталь/карточка/override/история), иначе re-auth прячется за ними (#481). */
-  z-index: 25000;
-  backdrop-filter: blur(0.1px);
-  -webkit-backdrop-filter: blur(0.1px);
 }
 
-.session-expired-modal {
+body .base-modal-overlay .session-countdown.base-modal {
+  padding: 28px 30px;
   background: var(--surface);
-  border-radius: 50px;
-  padding: 30px;
-  max-width: 400px;
-  width: 90%;
-  box-shadow: 0 10px 30px var(--shadow-drop);
 }
 
-.modal-header {
-  margin-bottom: 20px;
-  text-align: center;
+.base-modal.session-countdown .base-modal__header,
+.base-modal.session-countdown .base-modal__actions {
+  border: 0;
+  justify-content: center;
+  padding: 0;
 }
 
-.modal-title {
-  color: var(--text);
-  font-size: 1.0em;
-  font-weight: 400;
-  margin: 0;
-}
-
-.modal-body {
-  margin-bottom: 25px;
-  text-align: center;
-
-}
-
-.time-remaining {
-  text-align: center;
-  font-size: 70px;
-  font-weight: bold;
-  color: var(--text);
-  padding: 10px;
+.base-modal.session-countdown .base-modal__title {
   width: 100%;
-  background: var(--surface-2);
-  border-radius: 50px;
-  border: 1px solid var(--border);
-  line-height: 1;
+  font-size: 17px;
+  font-weight: 550;
+  text-align: center;
+  line-height: 1.35;
+}
+
+.base-modal.session-countdown .base-modal__body {
+  text-align: center;
+  padding: 19px 0 23px;
+}
+
+.session-countdown .dial {
+  font-size: 66px;
+  line-height: 1.14;
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
-
+  letter-spacing: -1px;
+  padding: 8px 0;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 100px;
 }
 
-.countdown {
-  margin: 20px auto;
-  max-width: 150px;
-}
-
-.countdown-bar {
-  width: 100%;
-  height: 4px;
-  background-color: var(--border);
+.session-countdown .line-timer {
+  height: 5px;
+  width: 50%;
   border-radius: 10px;
   overflow: hidden;
+  background: var(--border);
+  margin: 18px auto 13px;
 }
 
-.countdown-progress {
+.session-countdown .line-timer i {
+  display: block;
+  width: 100%;
   height: 100%;
-  border-radius: 10px;
-  transition: width 1s linear, background-color 0.3s ease;
+  transform-origin: left;
+  transition: transform 300ms ease-out;
 }
 
-.modal-message {
+.session-countdown .base-modal__body p {
+  max-width: 285px;
+  margin: auto;
   color: var(--text-muted);
-  font-size: 0.9em;
-  margin: 15px 0 0 0;
-  line-height: 1.4;
+  font-size: 14px;
+  line-height: 1.45;
+  text-wrap: balance;
 }
 
-.modal-footer {
-  display: flex;
-  gap: 12px;
-  justify-content: center;
+.session-countdown .base-modal__body p[role="alert"] {
+  margin-top: 10px;
+  color: var(--danger);
+  overflow-wrap: anywhere;
 }
 
-.btn {
-  padding: 12px 24px;
-  border: none;
-  border-radius: 50px;
-  font-size: 0.9em;
-  font-weight: 500;
-  cursor: pointer;
-  transition: background-color 0.2s ease;
-  min-width: 120px;
+.session-countdown .lk-button {
+  height: 43px;
+  min-width: 110px;
+  font-size: 14px;
+  white-space: nowrap;
 }
 
-.btn-primary {
-  background: var(--accent);
-  color: var(--accent-contrast);
-}
-
-.btn-primary:hover {
-  background: var(--accent-hover);
-}
-
-.btn-secondary {
+.session-countdown .lk-button--primary { padding: 0 24px; }
+.session-countdown .lk-button--secondary {
   background: var(--surface-2);
   color: var(--text);
-  border: 1px solid var(--border);
+  border-color: var(--border);
 }
 
-.btn-secondary:hover {
-  background: var(--row-hover);
+.session-countdown .presence-head {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
 }
 
-@media (max-width: 480px) {
-  .session-expired-modal {
-    padding: 25px 20px;
-  }
-  
-  .time-remaining {
-    font-size: 48px;
-  }
-  
-  .modal-footer {
-    flex-direction: column;
-  }
-  
-  .btn {
-    width: 100%;
-  }
+.session-countdown .presence-dial {
+  display: block;
+  color: var(--accent-text);
+  width: 64px;
+  height: 64px;
 }
+
+.session-countdown .presence-dial circle[stroke="currentColor"] {
+  transition: stroke-dasharray .3s ease-out;
+}
+
+.base-modal.session-countdown.presence .base-modal__title {
+  font-size: 22px;
+  font-weight: 650;
+  line-height: 1.28;
+}
+
+.base-modal.session-countdown.presence .base-modal__body { padding: 9px 0 24px; }
+
+.session-countdown .exit-time {
+  color: var(--text-muted);
+  font-size: 14px;
+  line-height: 1.5;
+  text-align: center;
+}
+
+.session-countdown .exit-time strong {
+  color: var(--text);
+  font-weight: 600;
+  display: inline-block;
+  font-variant-numeric: tabular-nums;
+  margin-left: 2px;
+}
+
+@media (max-width: 767.98px) {
+  body .base-modal-overlay .session-countdown.base-modal {
+    margin: 0 12px;
+    min-width: 0 !important;
+    max-width: 404px !important;
+    border-radius: 30px;
+    padding: 23px 18px;
+  }
+  .session-countdown .dial { font-size: 54px; }
+  .session-countdown .lk-button { font-size: 13px; padding: 0 14px; min-width: 84px; }
+  .base-modal.session-countdown .base-modal__title { font-size: 16px; }
+}
+
+@media (max-width: 420px) {
+  .base-modal.session-countdown.presence .base-modal__title { font-size: 20px; }
+  .session-countdown .presence-dial { width: 58px; height: 58px; }
+  .session-countdown .exit-time { font-size: 13px; }
+}
+
+@media (max-width: 355px) {
+  .session-countdown .lk-button { padding: 0 10px; }
+  .session-countdown .dial { font-size: 48px; }
+  .base-modal.session-countdown .base-modal__title { font-size: 15px; }
+}
+
+@media (max-width: 340px) {
+  .session-countdown .exit-time { font-size: 12px; }
+  .session-countdown .exit-time strong { margin-left: 0; }
+}
+.session-countdown .dial.dial-long { font-size: clamp(32px, 9vw, 48px); }
+.session-countdown .dial.dial-extra { font-size: clamp(24px, 6vw, 32px); }
 </style>
