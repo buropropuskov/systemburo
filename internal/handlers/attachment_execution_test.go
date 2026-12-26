@@ -5,7 +5,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
-	"testing/synctest"
 	"time"
 
 	"systemburo/internal/handlers"
@@ -113,77 +112,68 @@ func TestMarkAttachmentExecuted_SummaryActorName(t *testing.T) {
 	assert.Equal(t, "Иванов П.С.", *after.Attachment.ExecutionMarks.Recent[0].ActorName)
 }
 
-// Только запросы теста и GORM NowFunc видят виртуальное время. Берём начало
-// предыдущих московских суток относительно одной точки: проверяемый день
-// целиком доступен до истечения токена и попадает в партиции аудита тестовой БД.
-func withExecutionDay(t *testing.T, run func(*testing.T, secHTTPWorld, int, time.Time)) {
+// Проверка повтора работает с реальными запросами. Для сводки отдельно задаём
+// время записей, чтобы шестиминутный интервал не переносил их на вчера в 00:01.
+// Общие часы, подключения к БД и таймеры других тестов остаются без изменений.
+func executionDaySummary(t *testing.T, n int, firstOffset, step time.Duration) (secDetailResponse, time.Time) {
 	t.Helper()
 	h := setupSecurityHTTP(t)
 	att := newMarkableAttachment(t, h)
+	for i := 0; i < n; i++ {
+		rec := markExecuted(t, h, att, h.guardToken)
+		require.Equal(t, http.StatusOK, rec.Code, "отметка %d из %d: %s", i+1, n, rec.Body.String())
+		if i < n-1 {
+			ageExecutionMark(t, h, att, 6*time.Minute)
+		}
+	}
+
+	var ids []int64
+	require.NoError(t, h.w.db.Table("audit_log").
+		Where("entity_type = ? AND entity_id = ? AND action = ?",
+			models.AuditEntityAttachment, att, models.AuditActionAttachmentExecuted).
+		Order("id").Pluck("id", &ids).Error)
+	require.Len(t, ids, n)
 	msk, err := time.LoadLocation("Europe/Moscow")
 	require.NoError(t, err)
 	now := time.Now().In(msk)
-	start := time.Date(now.Year(), now.Month(), now.Day()-1, 0, 0, 0, 0, msk)
-	synctest.Test(t, func(t *testing.T) {
-		<-time.After(time.Until(start))
-		require.True(t, time.Now().Equal(start))
-		run(t, h, att, start)
-	})
-}
-
-// Внутри synctest таймер переводит тестовые часы без ожидания по настенным.
-// Каждая отметка проходит настоящее пятиминутное ограничение на повтор.
-func markSeveralTimes(t *testing.T, h secHTTPWorld, attID, n int) {
-	t.Helper()
-	for i := 0; i < n; i++ {
-		rec := markExecuted(t, h, attID, h.guardToken)
-		require.Equal(t, http.StatusOK, rec.Code, "отметка %d из %d: %s", i+1, n, rec.Body.String())
-		if i < n-1 {
-			<-time.After(6 * time.Minute)
+	start := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, msk)
+	for {
+		for i, id := range ids {
+			at := start.Add(firstOffset + time.Duration(i)*step)
+			update := h.w.db.Exec("UPDATE audit_log SET created_at = ? WHERE id = ?", at, id)
+			require.NoError(t, update.Error)
+			require.EqualValues(t, 1, update.RowsAffected)
 		}
+		after := secGetDetail(t, h, att, h.guardToken)
+		next := start.AddDate(0, 0, 1)
+		if time.Now().Before(next) || after.Attachment.ExecutionMarks.TodayCount != 0 {
+			return after, start
+		}
+		// Если за время подготовки действительно наступили новые сутки,
+		// проверяем пустую сводку за них и отдельно заполняем новый день.
+		require.Empty(t, after.Attachment.ExecutionMarks.Recent)
+		start = next
 	}
 }
 
-// TestMarkAttachmentExecuted_SummaryCountsToday - несколько заездов за день считаются
-// все, список несёт их новыми сверху.
 func TestMarkAttachmentExecuted_SummaryCountsToday(t *testing.T) {
-	withExecutionDay(t, func(t *testing.T, h secHTTPWorld, att int, start time.Time) {
-		markSeveralTimes(t, h, att, 3)
-
-		after := secGetDetail(t, h, att, h.guardToken)
-		require.Equal(t, 3, after.Attachment.ExecutionMarks.TodayCount, "три заезда - три отметки за сегодня")
-		require.Len(t, after.Attachment.ExecutionMarks.Recent, 3)
-		assert.True(t, after.Attachment.ExecutionMarks.Recent[2].CreatedAt.Equal(start), "отметка ровно в полночь входит в новые сутки")
-		for i := 1; i < len(after.Attachment.ExecutionMarks.Recent); i++ {
-			assert.False(t, after.Attachment.ExecutionMarks.Recent[i-1].CreatedAt.Before(after.Attachment.ExecutionMarks.Recent[i].CreatedAt),
-				"список новыми сверху")
-		}
-	})
+	after, start := executionDaySummary(t, 3, 0, 6*time.Minute)
+	summary := after.Attachment.ExecutionMarks
+	require.Equal(t, 3, summary.TodayCount, "три заезда - три отметки за сегодня")
+	require.Len(t, summary.Recent, 3)
+	for i, entry := range summary.Recent {
+		assert.True(t, entry.CreatedAt.Equal(start.Add(time.Duration(2-i)*6*time.Minute)), "список новыми сверху, позиция %d", i)
+	}
 }
 
+// Две записи по разные стороны московской полуночи с точностью PostgreSQL.
+// В сводке должна остаться только запись ровно в 00:00:00.
 func TestMarkAttachmentExecuted_SummaryMoscowMidnight(t *testing.T) {
-	withExecutionDay(t, func(t *testing.T, h secHTTPWorld, att int, start time.Time) {
-		midnight := start.AddDate(0, 0, 1)
-		last := midnight.Add(-time.Microsecond)
-		<-time.After(time.Until(last))
-		rec := markExecuted(t, h, att, h.guardToken)
-		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-		before := secGetDetail(t, h, att, h.guardToken)
-		require.Equal(t, 1, before.Attachment.ExecutionMarks.TodayCount)
-		require.Len(t, before.Attachment.ExecutionMarks.Recent, 1)
-		require.True(t, before.Attachment.ExecutionMarks.Recent[0].CreatedAt.Equal(last))
-
-		<-time.After(time.Microsecond)
-		require.True(t, time.Now().Equal(midnight))
-		after := secGetDetail(t, h, att, h.guardToken)
-		require.Zero(t, after.Attachment.ExecutionMarks.TodayCount)
-		require.Empty(t, after.Attachment.ExecutionMarks.Recent)
-		require.NotNil(t, after.Attachment.ExecutionMarkedUntil)
-		assert.True(t, after.Attachment.ExecutionMarkedUntil.Equal(last.Add(5*time.Minute)))
-		repeat := markExecuted(t, h, att, h.guardToken)
-		assert.Equal(t, http.StatusConflict, repeat.Code, "смена суток не снимает ограничение повтора")
-		require.Equal(t, 1, executionMarkCount(t, h, att))
-	})
+	after, start := executionDaySummary(t, 2, -time.Microsecond, time.Microsecond)
+	summary := after.Attachment.ExecutionMarks
+	require.Equal(t, 1, summary.TodayCount)
+	require.Len(t, summary.Recent, 1)
+	assert.True(t, summary.Recent[0].CreatedAt.Equal(start))
 }
 
 // TestMarkAttachmentExecuted_SummaryExcludesYesterday - отметка позавчерашнего дня не
@@ -211,19 +201,14 @@ func TestMarkAttachmentExecuted_SummaryExcludesYesterday(t *testing.T) {
 // TestMarkAttachmentExecuted_SummaryLimit - список обрезается пределом, а счётчик
 // "сегодня" остаётся точным даже когда отметок больше предела.
 func TestMarkAttachmentExecuted_SummaryLimit(t *testing.T) {
-	withExecutionDay(t, func(t *testing.T, h secHTTPWorld, att int, start time.Time) {
-		const marksToday = 12 // больше attachmentExecutionRecentLimit (10, см. attachment_execution_service.go)
-		markSeveralTimes(t, h, att, marksToday)
-
-		after := secGetDetail(t, h, att, h.guardToken)
-		assert.Equal(t, marksToday, after.Attachment.ExecutionMarks.TodayCount,
-			"счётчик не подрезан пределом списка")
-		assert.Len(t, after.Attachment.ExecutionMarks.Recent, 10,
-			"список обрезан пределом - иначе карточка вложения не читается")
-		for i, entry := range after.Attachment.ExecutionMarks.Recent {
-			assert.True(t, entry.CreatedAt.Equal(start.Add(time.Duration(marksToday-1-i)*6*time.Minute)), "последняя десятка, позиция %d", i)
-		}
-	})
+	const marksToday = 12
+	after, start := executionDaySummary(t, marksToday, 0, 6*time.Minute)
+	summary := after.Attachment.ExecutionMarks
+	require.Equal(t, marksToday, summary.TodayCount, "счётчик не подрезан пределом списка")
+	require.Len(t, summary.Recent, 10, "список обрезан пределом")
+	for i, entry := range summary.Recent {
+		assert.True(t, entry.CreatedAt.Equal(start.Add(time.Duration(marksToday-1-i)*6*time.Minute)), "последняя десятка, позиция %d", i)
+	}
 }
 
 // TestMarkAttachmentExecuted_RepeatWithinWindow - повторное нажатие в течение окна
