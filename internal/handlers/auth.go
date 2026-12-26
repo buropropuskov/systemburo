@@ -94,7 +94,12 @@ func (h *AuthHandler) Login(c *echo.Context) error {
 	if err := BindAndValidate(c, &req); err != nil {
 		return err
 	}
-	resp, err := h.service.Login(c.Request().Context(), req, requestMeta(c))
+	meta := requestMeta(c)
+	meta.BrowserKey = browserDeviceKey(c)
+	if meta.BrowserKey == "" {
+		meta.BrowserKey = services.NewBrowserKey()
+	}
+	resp, err := h.service.Login(c.Request().Context(), req, meta)
 	if err != nil {
 		return err
 	}
@@ -115,6 +120,7 @@ func (h *AuthHandler) Login(c *echo.Context) error {
 		}
 	}
 	// refresh_token уходит в HttpOnly cookie, в JSON его не отдаём.
+	setBrowserDeviceKey(c, meta.BrowserKey)
 	h.setRefreshCookie(c, resp.RefreshToken)
 	resp.RefreshToken = ""
 	return RespondSuccess(c, resp)

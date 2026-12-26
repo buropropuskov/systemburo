@@ -38,6 +38,14 @@ const save = (w) => w.find('[data-testid="role-permissions-save"]').trigger('cli
 const lastSave = (w) => w.emitted('save')[0][0];
 
 describe('RolePermissionsModal', () => {
+  it('не позволяет выдать личное право отзыва устройств', () => {
+    const key = 'action.devices.revoke';
+    const node = { key, display_name: 'Отзывать доступ устройств', category: 'Администрирование', personal_only: true };
+    const w = mountModal({ catalog: [...catalog, node] });
+    expect(toggle(w, key).attributes('disabled')).toBeDefined();
+    w.unmount();
+  });
+
   it('во время сохранения кнопка держит ширину и сообщает о процессе', () => {
     // Подпись раньше подменялась на «Сохранение...», из-за чего кнопка становилась
     // шире и футер дёргался. Теперь состояние показывает класс, а подпись не меняется:

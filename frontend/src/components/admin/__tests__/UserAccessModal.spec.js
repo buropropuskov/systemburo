@@ -22,6 +22,7 @@ const CATALOG = [
   { key: 'page.statistics', display_name: 'Аналитика', category: 'Навигация' },
   { key: 'action.grant.admin', display_name: 'Выдача прав администратора', category: 'Администрирование', super_only: true },
   { key: 'action.account_owner.verify', display_name: 'Проверка владельца', category: 'Администрирование' },
+  { key: 'action.devices.revoke', display_name: 'Отзывать доступ устройств', category: 'Администрирование', personal_only: true },
   { key: 'table.kpp_4.view', display_name: 'КПП №4: Доступ к таблице', category: 'Таблицы' },
   { key: 'table.kpp_4.entry', display_name: 'КПП №4: Отметка въезда/входа', category: 'Таблицы' },
   { key: 'table.kpp_4.export', display_name: 'КПП №4: Экспорт', category: 'Таблицы' },
@@ -229,6 +230,21 @@ describe('UserAccessModal (#187 Фаза 3, две колонки)', () => {
     await wrapper.find('[data-testid="save-button"]').trigger('click');
     await flushPromises();
     expect(updateUserPermissions).toHaveBeenCalledWith(42, { permissions: [{ key: 'page.cars', value: 'allow' }] });
+  });
+
+  it('личный отзыв устройств доступен для выдачи только суперадминистратору и только администратору', async () => {
+    const key = 'action.devices.revoke';
+    const wrapper = await mountModal();
+    expect(wrapper.vm.stateByKey[key]).toMatchObject({ on: false, locked: true });
+    wrapper.vm.toggleAdmin();
+    expect(wrapper.vm.stateByKey[key]).toMatchObject({ on: false, locked: false });
+    wrapper.vm.onToggleKey(key);
+    expect(wrapper.vm.stateByKey[key]).toMatchObject({ on: true, source: 'override' });
+    await wrapper.vm.save();
+    expect(updateUserPermissions).toHaveBeenCalledWith(USER.id, { permissions: [{ key, value: 'allow' }] });
+    openedBy();
+    expect(wrapper.vm.stateByKey[key].locked).toBe(true);
+    wrapper.unmount();
   });
 
   it('проверка владельца требует явного разрешения системного администратора', async () => {

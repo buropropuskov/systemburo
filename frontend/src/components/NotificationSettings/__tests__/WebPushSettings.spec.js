@@ -6,6 +6,15 @@ import { mount, flushPromises } from '@vue/test-utils'
 // подменяется глобально, чтобы composable мог прочитать permission/дёрнуть
 // requestPermission как в настоящем браузере.
 
+vi.mock('@/api/devices', () => ({
+  listDevices: vi.fn(),
+  deviceAction: vi.fn(),
+  updateCurrentDevice: vi.fn(),
+  DEVICE_CHANGED: 'buro.device.changed',
+  announceDeviceChange: vi.fn(),
+}))
+vi.mock('@/utils/pushDelivery', () => ({ setPushDelivery: vi.fn().mockResolvedValue(true) }))
+vi.mock('@/stores/auth', () => ({ useAuthStore: () => ({ token: 't' }) }))
 vi.mock('@/api/webPush', () => ({
   getWebPushStatus: vi.fn(),
   subscribeWebPush: vi.fn(),
@@ -16,6 +25,7 @@ vi.mock('@/utils/webPushSubscription', () => ({
   getCurrentSubscription: vi.fn(),
   subscribeToPush: vi.fn(),
   unsubscribeLocal: vi.fn(),
+  closePushNotifications: vi.fn(),
 }))
 vi.mock('@/utils/webPushPlatform', () => ({
   needsIosHomeScreenInstall: vi.fn(() => false),
@@ -25,6 +35,11 @@ const notify = vi.fn()
 vi.mock('@/stores/deletions', () => ({ useDeletionsStore: () => ({ notify }) }))
 
 import WebPushSettings from '../WebPushSettings.vue'
+import { listDevices, deviceAction, updateCurrentDevice } from '@/api/devices'
+import { closePushNotifications } from '@/utils/webPushSubscription'
+const current = { id: 1, current: true, label: 'Рабочий компьютер', push_enabled: false, push_active: false }
+const enabled = { ...current, push_enabled: true, push_active: true }
+let mounted
 import { getWebPushStatus, subscribeWebPush, unsubscribeWebPush } from '@/api/webPush'
 import {
   isPushSupported,
@@ -35,13 +50,15 @@ import {
 import { needsIosHomeScreenInstall, iosNeedsSafari } from '@/utils/webPushPlatform'
 
 function mountBlock() {
-  return mount(WebPushSettings)
+  mounted = mount(WebPushSettings)
+  return mounted
 }
 
 describe('WebPushSettings', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     notify.mockClear()
+    listDevices.mockResolvedValue([current])
     isPushSupported.mockReturnValue(true)
     needsIosHomeScreenInstall.mockReturnValue(false)
     // Возврат мока clearAllMocks не трогает - без явного сброса состояние iOS-подсказки
@@ -53,6 +70,7 @@ describe('WebPushSettings', () => {
   })
 
   afterEach(() => {
+    mounted?.unmount()
     vi.unstubAllGlobals()
     vi.restoreAllMocks()
   })
@@ -129,7 +147,10 @@ describe('WebPushSettings', () => {
     await flushPromises()
     expect(wrapper.find('[data-testid="webpush-default"]').exists()).toBe(true)
 
-    await wrapper.find('[data-testid="webpush-enable"]').trigger('click')
+    listDevices.mockResolvedValue([enabled])
+    getCurrentSubscription.mockResolvedValue(fakeSubscription)
+    Notification.permission = 'granted'
+    await wrapper.get('[data-testid="webpush-enable"] input').setValue(true)
     await flushPromises()
 
     expect(Notification.requestPermission).toHaveBeenCalled()
@@ -142,57 +163,67 @@ describe('WebPushSettings', () => {
     expect(wrapper.find('[data-testid="webpush-enabled"]').exists()).toBe(true)
   })
 
-  it('сервер отказал регистрировать подписку - локальная подписка снимается, уведомление об ошибке', async () => {
+  it('при отказе не отписывает общий браузер и сообщает об ошибке', async () => {
     const fakeSubscription = { endpoint: 'https://push.example/device-1', toJSON: () => ({ keys: {} }) }
     subscribeToPush.mockResolvedValue(fakeSubscription)
     subscribeWebPush.mockRejectedValue(new Error('Сервер занят'))
-
     const wrapper = mountBlock()
     await flushPromises()
-    await wrapper.find('[data-testid="webpush-enable"]').trigger('click')
+    await wrapper.get('[data-testid="webpush-enable"] input').setValue(true)
     await flushPromises()
-
-    expect(unsubscribeLocal).toHaveBeenCalledWith(fakeSubscription)
+    expect(subscribeWebPush).toHaveBeenCalledOnce()
+    expect(unsubscribeLocal).not.toHaveBeenCalled()
     expect(notify).toHaveBeenCalledWith(expect.objectContaining({ type: 'error' }))
+    expect(wrapper.get('[data-testid="webpush-default"] input').element.checked).toBe(false)
+  })
+
+  it('отключает только доставку текущего владельца, сохраняя подписку браузера', async () => {
+    Notification.permission = 'granted'
+    getCurrentSubscription.mockResolvedValue({ endpoint: 'https://push.example/device-1' })
+    listDevices.mockResolvedValue([enabled])
+    const wrapper = mountBlock()
+    await flushPromises()
+    expect(wrapper.get('[data-testid="webpush-enabled"] input').element.checked).toBe(true)
+    listDevices.mockResolvedValue([current])
+    await wrapper.get('[data-testid="webpush-disable"] input').setValue(false)
+    await flushPromises()
+    expect(deviceAction).toHaveBeenCalledWith(1, 'disable-push')
+    expect(closePushNotifications).toHaveBeenCalledOnce()
+    expect(unsubscribeWebPush).not.toHaveBeenCalled()
+    expect(unsubscribeLocal).not.toHaveBeenCalled()
     expect(wrapper.find('[data-testid="webpush-default"]').exists()).toBe(true)
   })
 
-  it('включено на устройстве - "Отключить" зовёт unsubscribe в браузере И удаление на сервере', async () => {
-    const fakeSubscription = { endpoint: 'https://push.example/device-1', toJSON: () => ({ keys: {} }) }
-    getCurrentSubscription.mockResolvedValue(fakeSubscription)
-    unsubscribeWebPush.mockResolvedValue({})
-
+  it('при запрете уведомлений список устройств и отзыв остаются доступны', async () => {
+    Notification.permission = 'denied'
+    listDevices.mockResolvedValue([enabled, {
+      id: 2, label: 'Мой телефон', last_login_at: '2026-08-01T10:00:00Z', push_enabled: false,
+    }])
     const wrapper = mountBlock()
     await flushPromises()
-    expect(wrapper.find('[data-testid="webpush-enabled"]').exists()).toBe(true)
-
-    await wrapper.find('[data-testid="webpush-disable"]').trigger('click')
-    await flushPromises()
-
-    expect(unsubscribeWebPush).toHaveBeenCalledWith('https://push.example/device-1')
-    expect(unsubscribeLocal).toHaveBeenCalledWith(fakeSubscription)
-    expect(wrapper.find('[data-testid="webpush-default"]').exists()).toBe(true)
+    const rows = wrapper.findAll('.webpush__device')
+    expect(rows).toHaveLength(2)
+    expect(rows[0].text()).toContain('На паузе')
+    expect(rows[1].text()).toContain('Мой телефон')
+    expect(rows[1].text()).toContain('Последний вход')
+    expect(rows[1].text()).toContain('2026')
+    expect(rows[1].text()).toContain('Выключены')
+    expect(rows[1].element.disabled).toBe(false)
   })
 
-  it('список устройств рисует user agent и даты добавления/доставки', async () => {
-    const fakeSubscription = { endpoint: 'https://push.example/device-1', toJSON: () => ({ keys: {} }) }
-    getCurrentSubscription.mockResolvedValue(fakeSubscription)
-    getWebPushStatus.mockResolvedValue({
-      public_key: 'server-key',
-      enabled: true,
-      devices: [{
-        id: 1,
-        user_agent: 'Mozilla/5.0 Chrome/124',
-        created_at: '2026-08-01T10:00:00Z',
-        last_success_at: null,
-      }],
-    })
-
+  it('при переходе в общий режим сбрасывает подробности', async () => {
+    listDevices.mockResolvedValue([{ ...enabled, is_personal: true, show_details_after_logout: true }])
     const wrapper = mountBlock()
     await flushPromises()
+    await wrapper.get('input[aria-label="Личное устройство"]').setValue(false)
+    expect(updateCurrentDevice).toHaveBeenCalledWith({ is_personal: false, show_details_after_logout: false })
+  })
 
-    const devicesText = wrapper.find('.webpush__devices').text()
-    expect(devicesText).toContain('Chrome/124')
-    expect(devicesText).toContain('никогда')
+  it('личный режим не включает подробности без отдельного выбора', async () => {
+    const wrapper = mountBlock()
+    await flushPromises()
+    expect(wrapper.find('input[aria-label="Подробности после выхода"]').exists()).toBe(false)
+    await wrapper.get('input[aria-label="Личное устройство"]').setValue(true)
+    expect(updateCurrentDevice).toHaveBeenCalledWith({ is_personal: true, show_details_after_logout: false })
   })
 })

@@ -88,10 +88,11 @@ const (
 
 // Коды типов уведомлений раздела "security" -- ни один нельзя отключить.
 const (
-	NotificationTypePasswordChanged = "password_changed"
-	NotificationTypeUserBanned      = "user_banned"
-	NotificationTypeUserUnbanned    = "user_unbanned"
-	NotificationTypeLoginBlocked    = "login_blocked"
+	NotificationTypePasswordChanged   = "password_changed"
+	NotificationTypeDeviceAccessReset = "device_access_reset"
+	NotificationTypeUserBanned        = "user_banned"
+	NotificationTypeUserUnbanned      = "user_unbanned"
+	NotificationTypeLoginBlocked      = "login_blocked"
 	// Сроки действия паролей (#1910). Первые два - работнику, третий -
 	// администраторам с правом на настройки: они их настраивают, им и разбираться
 	// с итогом прогона.
@@ -219,6 +220,12 @@ var notificationCatalog = map[string]NotificationMeta{
 		Label:       "Пароль изменён",
 		Description: "Пароль вашей учётной записи был изменён. Отключить такие уведомления нельзя.",
 		Mandatory:   true, DefaultEnabled: true, Aggregatable: false, Priority: NotificationPriorityHigh, Order: 10, HiddenInSettings: true,
+	},
+	NotificationTypeDeviceAccessReset: {
+		Code: NotificationTypeDeviceAccessReset, Category: NotificationCategorySecurity,
+		Label:       "Система восстановлена из резервной копии",
+		Description: "Сообщает об изменении доступа на ваших устройствах после восстановления системы.",
+		Mandatory:   true, DefaultEnabled: true, Aggregatable: false, Priority: NotificationPriorityHigh, Order: 80, HiddenInSettings: true,
 	},
 	NotificationTypeUserBanned: {
 		Code: NotificationTypeUserBanned, Category: NotificationCategorySecurity,

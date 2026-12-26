@@ -9,19 +9,11 @@
 // Обновлённый обработчик не должен ждать, пока человек закроет все вкладки:
 // без этой пары новая версия висит в waiting, а клики продолжает обрабатывать
 // старая. claim() к тому же забирает под управление уже открытые страницы -
-// от этого зависит navigate() ниже. Кэша тут нет (обработчика fetch тоже),
+// от этого зависит navigate() ниже. Обработчика fetch нет,
 // поэтому захват открытых страниц им ничем не грозит.
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()));
 
-// Форма пейлоада - PushPayload (internal/services/push_service.go): title,
-// message, type, notification_id, application_id (опционален). Явного url
-// пейлоад не несёт, и адрес заявки СПЕЦИАЛЬНО не строится здесь: у Центра
-// заявок и личного кабинета разные маршруты (page.center), а service worker
-// живёт вне вкладки и вне Pinia - прав пользователя не знает и знать не может.
-// Ведём на нейтральный вход /?open_application=<id> - router.js дожидается
-// прав и решает Центр vs личный кабинет тем же кодом, что клик по карточке
-// уведомления (useNotificationNavigation.resolveApplicationRoute), см. #974.
 // Картинка уведомления говорит о поводе раньше, чем человек прочтёт текст: в шторке
 // сначала видно значок. Плашка у всех одна - индиговая, как знак в шапке системы, - а
 // символ внутри разный, и все символы взяты из того же набора, которым нарисовано меню
@@ -75,48 +67,47 @@ function badgeForType(type) {
   return name ? `/notification-badge-${name}.png` : '/notification-badge.png';
 }
 
-self.addEventListener('push', (event) => {
-  let payload;
+// Кэш содержит только случайную метку. Без неё (выход без сети, смена
+// владельца, недоступное хранилище) ничего не запрашиваем и не показываем.
+async function deliveryMarker() {
+  const cache = await self.caches.open('buro-push-v1');
+  return (await cache.match('/push-delivery'))?.text();
+}
+
+async function preview(signal) {
+  if (typeof signal !== 'string' || !signal) return null;
   try {
-    payload = event.data ? event.data.json() : {};
+    const marker = await deliveryMarker();
+    if (!marker) return null;
+    const response = await self.fetch('/api/push/preview', {
+      method: 'POST', credentials: 'same-origin', cache: 'no-store', redirect: 'error',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({ signal }),
+    });
+    if (!response.ok) return null;
+    const result = await response.json();
+    if (result?.success !== true || !result.data?.title || marker !== await deliveryMarker()) return null;
+    return result.data;
   } catch {
-    // Тело не JSON - fallback на голый текст, чтобы уведомление всё равно показалось.
-    payload = { message: event.data ? event.data.text() : '' };
+    return null;
   }
+}
 
-  const title = payload.title || 'Бюро пропусков';
-  const url = payload.url || (payload.application_id ? `/?open_application=${payload.application_id}` : '/');
-  // tag схлопывает ПОВТОРЫ ОДНОГО СОБЫТИЯ по одной заявке: новый push с тем же
-  // тегом заменяет предыдущий вместо роста стопки. В теге обязателен тип: без
-  // него «требуется согласование» и «новый вопрос» по одной заявке считались бы
-  // одним событием и затирали друг друга, а это разные поводы для человека.
-  //
-  // renotify обязателен вместе с tag. Браузер заменяет уведомление с прежним
-  // тегом МОЛЧА: без звука и без всплытия, сразу в центр уведомлений. Проверка
-  // на живом стенде показала ровно это - уведомления о заявке приходили
-  // незаметно, тогда как без тега всплывали нормально. Задумано было «не
-  // спамить повторами», а вышло «важное проходит мимо человека».
-  const legacyTag = payload.application_id
-    ? `app-${payload.application_id}-${payload.type || 'event'}`
-    : undefined;
-  // Две РАЗНЫЕ картинки, и путать их нельзя. icon - крупная, в теле уведомления:
-  // на ней знак Бюро подложкой и символ события поверх, чтобы читались и отправитель,
-  // и повод. badge - монохромный значок в строке состояния Android; там помещается
-  // только символ события, а цвет не важен - система красит значок сама, поэтому файл
-  // белый на прозрачном.
-  const tag = Number.isSafeInteger(payload.notification_id) && payload.notification_id > 0
-    ? `notification-${payload.notification_id}`
-    : legacyTag;
-  const options = {
-    body: payload.message || '',
-    icon: iconForType(payload.type),
-    badge: badgeForType(payload.type),
-    tag,
-    renotify: Boolean(tag),
-    data: { url },
-  };
-
-  event.waitUntil(self.registration.showNotification(title, options));
+self.addEventListener('push', event => {
+  let signal;
+  try { signal = event.data?.json()?.signal; } catch { return; }
+  event.waitUntil((async () => {
+    const data = await preview(signal);
+    if (!data) return;
+    await self.registration.showNotification(data.title, {
+      body: data.body || '',
+      icon: iconForType(data.type),
+      badge: badgeForType(data.type),
+      tag: data.tag || undefined,
+      renotify: Boolean(data.tag),
+      data: { signal },
+    });
+  })());
 });
 
 // Сколько ждём ответа вкладки, прежде чем считать её глухой. Вкладка отвечает
@@ -145,10 +136,13 @@ function askAppToNavigate(client, url) {
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const targetUrl = event.notification.data?.url || '/';
+  const signal = event.notification.data?.signal;
 
   event.waitUntil(
     (async () => {
+      const data = await preview(signal);
+      if (!data) return;
+      const targetUrl = /^\/(?:news|\?open_application=[1-9]\d*)?$/.test(data.url) ? data.url : '/';
       const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
       const existing = windows.find((client) => 'focus' in client);
       if (!existing) {

@@ -435,6 +435,18 @@
           >
             История входов
           </button>
+          <button
+            v-if="canRevokeDevices"
+            type="button"
+            class="modal-tab"
+            :class="{ 'modal-tab--active': activeTab === 'devices' }"
+            role="tab"
+            :aria-selected="activeTab === 'devices'"
+            data-testid="user-tab-devices"
+            @click="activeTab = 'devices'"
+          >
+            Устройства
+          </button>
         </nav>
 
         <div
@@ -724,6 +736,11 @@
             :current-user-name="currentUserName"
           />
         </div>
+        <AdminUserDevices
+          v-if="activeTab === 'devices' && canRevokeDevices"
+          :key="selectedUser.id"
+          :user-id="selectedUser.id"
+        />
       </div>
     </BaseModal>
 
@@ -1043,6 +1060,7 @@ import HintTooltip from './ui/HintTooltip.vue';
 import ToggleSwitch from './ui/ToggleSwitch.vue';
 import UserHistoryModal from './UserHistoryModal.vue';
 import UserLoginHistory from './UserLoginHistory.vue';
+import AdminUserDevices from './admin/AdminUserDevices.vue';
 import UserAccessModal from './admin/UserAccessModal.vue';
 import UserAccessPlacesModal from './admin/UserAccessPlacesModal.vue';
 import UserBulkOperationsModal from './UserBulkOperationsModal.vue';
@@ -1081,6 +1099,7 @@ export default {
     ToggleSwitch,
     UserHistoryModal,
     UserLoginHistory,
+    AdminUserDevices,
     UserAccessModal,
     UserAccessPlacesModal,
     UserBulkOperationsModal,
@@ -1160,6 +1179,16 @@ export default {
     };
   },
   computed: {
+    canRevokeDevices() {
+      const user = this.selectedUser;
+      const auth = useAuthStore();
+      const permissions = usePermissionsStore();
+      return !!user?.id && !auth.isImpersonating && !auth.userPayload?.impersonated_by
+        && user.username !== auth.username && !user.is_super_admin
+        && (!user.is_admin || auth.isSuperAdmin)
+        && permissions.hasPermission('page.admin.users')
+        && permissions.hasPermission('action.devices.revoke');
+    },
     ...mapState(useOrganizationsStore, { organizations: 'items' }),
     // Кнопка режима «войти как пользователь» (#1912). Право - не единственное
     // условие: от имени самого себя входить некуда, а архивная и заблокированная
@@ -2867,12 +2896,16 @@ export default {
 /* Вкладки модалки редактирования */
 .modal-tabs {
   display: flex;
+  overflow-x: auto;
+  flex-shrink: 0;
   gap: 4px;
   border-bottom: 1px solid var(--border);
   margin-bottom: 20px;
 }
 
 .modal-tab {
+  white-space: nowrap;
+  flex-shrink: 0;
   border: none;
   background: none;
   font: inherit;

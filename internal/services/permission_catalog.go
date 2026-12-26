@@ -39,6 +39,7 @@ const (
 	// себе и попадает третьему лицу. Тот же принцип, что у выгрузки бланков (#2187).
 	KeyActionExportPDSubject    = "action.pd_subject.export"
 	KeyActionVerifyAccountOwner = "action.account_owner.verify"
+	KeyDevicesRevoke            = "action.devices.revoke"
 	KeyPageAdminDirectories     = "page.admin.directories"
 	KeyPageAdminTablesCtor      = "page.admin.tables_constructor"
 	// Раздел «Файловый архив» (#1615): состояние выгрузки бланков на диск, её
@@ -119,9 +120,9 @@ const (
 	// вынос персональных данных за пределы системы разом и помногу.
 	KeyActionDownloadFileArchive = "action.download.file_archive"
 
-	KeyGuideUser  = "guide.user"
-	KeyGuideAdmin = "guide.admin"
-	KeyGuideGuard = "guide.guard"
+	KeyGuideUser     = "guide.user"
+	KeyGuideAdmin    = "guide.admin"
+	KeyGuideGuard    = "guide.guard"
 	KeyGuideReviewer = "guide.reviewer"
 )
 
@@ -139,11 +140,12 @@ const (
 
 // CatalogNode -- узел каталога прав для UI и валидации.
 type CatalogNode struct {
-	Key         string        `json:"key"`
-	DisplayName string        `json:"display_name"`
-	Category    string        `json:"category"`
-	SuperOnly   bool          `json:"super_only,omitempty"`
-	Children    []CatalogNode `json:"children,omitempty"`
+	Key          string        `json:"key"`
+	DisplayName  string        `json:"display_name"`
+	Category     string        `json:"category"`
+	SuperOnly    bool          `json:"super_only,omitempty"`
+	PersonalOnly bool          `json:"personal_only,omitempty"`
+	Children     []CatalogNode `json:"children,omitempty"`
 	// Description -- необязательная подсказка для узлов, чьё название само по
 	// себе неоднозначно (#1998: page.admin выглядит зонтиком над всем разделом
 	// администрирования, а на деле открывает два пункта меню и россыпь действий).
@@ -251,6 +253,8 @@ func staticCatalog() []CatalogNode {
 		{Key: KeyPageAdminPDSubject, DisplayName: "Сведения о субъекте персональных данных", Category: CatAdmin},
 		{Key: KeyActionExportPDSubject, DisplayName: "Сведения о субъекте: выгрузка справки", Category: CatAdmin},
 		{Key: KeyActionVerifyAccountOwner, DisplayName: "Проверка владельца учётной записи", Category: CatAdmin},
+		{Key: KeyDevicesRevoke, DisplayName: "Отзывать доступ устройств", Category: CatAdmin, PersonalOnly: true,
+			Description: "Суперадминистратор может выдать это право лично администратору с доступом к управлению пользователями. Позволяет отозвать доступ устройств сотрудников."},
 		{Key: KeyPageAdminFeedback, DisplayName: "Раздел «Обратная связь»", Category: CatAdmin},
 		{Key: KeyPageBlacklist, DisplayName: "Раздел «Чёрный список»", Category: CatAdmin},
 		{Key: KeyPageAdminDirectories, DisplayName: "Раздел «Справочники»", Category: CatAdmin},

@@ -177,7 +177,7 @@ func (s *UserBanService) Ban(ctx context.Context, targetUserID, actorUserID int,
 			return fmt.Errorf("update user: %w", err)
 		}
 		// Отзываем все активные refresh-токены: следующий /refresh даст 401 -> логаут.
-		if _, err := revokeUserSessions(ctx, tx, targetUserID, "", now); err != nil {
+		if _, err := revokeUserSessions(ctx, tx, targetUserID, "", now, true); err != nil {
 			return err
 		}
 		return nil

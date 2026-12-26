@@ -306,6 +306,7 @@ import { setBodyScrollLock, releaseBodyScrollLock } from '@/utils/bodyScrollLock
 // Ключ, которым бэкенд закрывает PUT /users/:id/admin (services.KeyActionGrantAdmin).
 const GRANT_ADMIN_KEY = 'action.grant.admin';
 const VERIFY_ACCOUNT_OWNER_KEY = 'action.account_owner.verify';
+const DEVICES_REVOKE_KEY = 'action.devices.revoke';
 
 /**
  * Модалка «Права доступа» в две колонки: слева источники прав (флаг Администратор,
@@ -551,6 +552,18 @@ export default {
     },
     computeState(node) {
       const key = node.key;
+      if (key === DEVICES_REVOKE_KEY) {
+        const auth = useAuthStore();
+        const active = !this.isBanned && this.user?.is_active !== false;
+        if (this.isSuper) return { on: active, source: 'admin', locked: true };
+        const allowed = this.overrideMap[key] === 'allow';
+        const usersDenied = this.overrideMap['page.admin.users'] === 'deny';
+        return {
+          on: active && this.localIsAdmin && allowed && !usersDenied,
+          source: this.overrideMap[key] && this.localIsAdmin ? 'override' : null,
+          locked: !active || !this.localIsAdmin || !auth.isSuperAdmin || auth.userId === this.user.id || usersDenied,
+        };
+      }
       if (key === VERIFY_ACCOUNT_OWNER_KEY) {
         const override = this.overrideMap[key];
         return {
@@ -634,6 +647,7 @@ export default {
         }
         const changed = [];
         for (const key of Object.keys(this.overrideMap)) {
+          if (key === DEVICES_REVOKE_KEY && !this.localIsAdmin) continue;
           if (this.overrideMap[key] !== this.overrideInit[key]) {
             changed.push({ key, value: this.overrideMap[key] });
           }

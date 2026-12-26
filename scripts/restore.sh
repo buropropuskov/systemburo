@@ -98,10 +98,9 @@ fi
 # Восстановление идёт минутами, и без отсчёта непонятно, работает оно или зависло.
 # Шаги нумеруются, у каждого печатается время выполнения.
 STEP_NO=0
-# Шагов семь, а с восстановлением загруженных файлов - восемь: этот шаг
-# выполняется, только если архив передан вторым аргументом.
-STEP_TOTAL=7
-[ -n "$UPLOADS_ARCHIVE" ] && STEP_TOTAL=8
+# Оба файловых архива необязательны. Сброс входов обязателен при замене БД.
+STEP_TOTAL=8
+[ -z "$UPLOADS_ARCHIVE" ] || STEP_TOTAL=$((STEP_TOTAL + 1))
 [ -z "$BLANKS_ARCHIVE" ] || STEP_TOTAL=$((STEP_TOTAL + 1))
 STEP_STARTED=0
 step() {
@@ -353,6 +352,100 @@ if [ "$REPLAY_CODE" -ne 0 ] && [ "$REPLAY_CODE" -ne 3 ]; then
   on_failure
   exit "$REPLAY_CODE"
 fi
+
+# Код 3 допускает ручной запуск после сверки журнала, поэтому и в этом
+# случае сначала закрываем доступ по состоянию на момент старого снимка.
+# Для восстановления старой БД используйте текущую версию приложения.
+step "Завершаю прежние входы и снимаю доверие к устройствам"
+"${COMPOSE[@]}" exec -T db psql -X -q -U "$DB_USER" -d "$DB_NAME" -v ON_ERROR_STOP=1 -v VERBOSITY=terse <<'RESET_SQL'
+BEGIN;
+SET LOCAL search_path = pg_catalog, pg_temp;
+CREATE TEMP TABLE restore_access (
+  owner_id bigint NOT NULL, had_session boolean NOT NULL,
+  had_personal boolean NOT NULL, had_push boolean NOT NULL
+) ON COMMIT DROP;
+DO $reset$
+BEGIN
+  IF to_regclass('public.notifications') IS NULL THEN
+    RAISE EXCEPTION 'В копии нет таблицы уведомлений. Запуск системы остановлен.';
+  END IF;
+  -- Штатное поле модели Notification нужно до первого запуска AutoMigrate.
+  ALTER TABLE public.notifications ADD COLUMN IF NOT EXISTS projection_ref jsonb;
+
+  -- У прежних версий могли быть только refresh-токены. В новых версиях
+  -- используем оба срока сеанса, как liveSessionTokens в auth_session.go.
+  IF to_regclass('public.refresh_tokens') IS NOT NULL THEN
+    IF to_regclass('public.auth_sessions') IS NOT NULL THEN
+      INSERT INTO restore_access
+      SELECT s.user_id, true, bool_or(s.is_personal), false
+      FROM public.auth_sessions s
+      WHERE s.expires_at > now() AND (s.is_personal OR
+        s.last_activity_at + (s.idle_minutes::bigint + s.grace_minutes) * interval '1 minute' > now())
+        AND EXISTS (SELECT 1 FROM public.refresh_tokens r
+          WHERE r.user_id = s.user_id AND r.family_id = s.family_id
+            AND NOT r.is_revoked AND r.expires_at > now())
+      GROUP BY s.user_id;
+    ELSE
+      INSERT INTO restore_access
+      SELECT DISTINCT user_id, true, false, false FROM public.refresh_tokens
+      WHERE user_id IS NOT NULL AND NOT is_revoked AND expires_at > now();
+    END IF;
+  END IF;
+
+  IF to_regclass('public.user_devices') IS NOT NULL THEN
+    INSERT INTO restore_access
+    SELECT user_id, false, bool_or(is_personal), bool_or(push_enabled)
+    FROM public.user_devices WHERE revoked_at IS NULL AND (is_personal OR push_enabled)
+    GROUP BY user_id;
+  ELSIF to_regclass('public.push_subscriptions') IS NOT NULL THEN
+    INSERT INTO restore_access
+    SELECT DISTINCT user_id, false, false, true FROM public.push_subscriptions
+    WHERE user_id IS NOT NULL;
+  END IF;
+
+  -- Одно событие на владельца только в ленту. Нет рассылки по адресам
+  -- из копии. В уведомление не попадают ключи, названия и число устройств.
+  INSERT INTO public.notifications (user_id, type, title, message, projection_ref, is_read, created_at)
+  SELECT a.owner_id, 'device_access_reset', 'Система восстановлена из резервной копии',
+    'Проверьте настройки устройств и уведомлений',
+    jsonb_build_object('v', 1, 'type', 'device_access_reset', 'facts',
+      jsonb_build_object('had_session', bool_or(a.had_session),
+                         'had_personal', bool_or(a.had_personal),
+                         'had_push', bool_or(a.had_push))), false, now()
+  FROM restore_access a JOIN public.users u ON u.id = a.owner_id
+  GROUP BY a.owner_id;
+
+  IF to_regclass('public.refresh_tokens') IS NOT NULL THEN
+    UPDATE public.refresh_tokens SET is_revoked = true, revoked_at = now()
+    WHERE is_revoked IS NOT TRUE;
+  END IF;
+  IF to_regclass('public.auth_sessions') IS NOT NULL THEN
+    DELETE FROM public.auth_sessions;
+  END IF;
+  IF to_regclass('public.user_devices') IS NOT NULL THEN
+    UPDATE public.user_devices SET is_personal = false,
+      show_details_after_logout = false, trusted_until = NULL;
+  END IF;
+  IF to_regclass('public.browser_devices') IS NOT NULL THEN
+    UPDATE public.browser_devices SET binding_version = gen_random_uuid()::text;
+  END IF;
+  -- Без device_id вход сам по себе не активирует старый адрес. Отличаем
+  -- такие записи от подписок до появления устройств с пустой версией.
+  -- В старых схемах паузу установит InitializeDeviceBindings до доставки.
+  IF EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('public.push_subscriptions')
+             AND attname = 'paused' AND attnum > 0 AND NOT attisdropped) THEN
+    UPDATE public.push_subscriptions SET paused = true, device_id = NULL,
+      binding_version = 'restore', family_id = NULL;
+  ELSIF EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('public.push_subscriptions')
+                AND attname = 'device_id' AND attnum > 0 AND NOT attisdropped) THEN
+    -- Частичная миграция: InitializeDeviceBindings ставит на паузу только
+    -- подписки без привязки. Оставлять здесь старые привязки нельзя.
+    RAISE EXCEPTION 'Неполная схема подписок устройств. Запуск системы остановлен.';
+  END IF;
+END
+$reset$;
+COMMIT;
+RESET_SQL
 
 # Код 3 означает: из копии вернулись данные, которые обязаны были остаться
 # уничтоженными, а снять их сам проход не может (снос организации идёт только по

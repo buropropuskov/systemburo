@@ -96,6 +96,12 @@ export const usePermissionsStore = defineStore('permissions', {
      * @returns {boolean}
      */
     hasPermission: (state) => (key) => {
+      if (key === 'action.devices.revoke') {
+        if (state.banned || state.denied.has(key)) return false
+        if (state.mode === 'super') return true
+        return state.mode === 'admin' && !state.denied.has('page.admin.users')
+          && state.effective[key]?.source === 'override' && state.effective[key].value === 'allow'
+      }
       if (key === 'guide.reviewer') return state.effective[key]?.value === 'allow'
       switch (state.mode) {
         case 'super':

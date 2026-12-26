@@ -60,10 +60,10 @@ export function announceLogin() {
   publish('in')
 }
 
-export function invalidateTab() {
+export function invalidateTab(fromPeer = false) {
   holdTab(true)
   generation++
-  notify?.()
+  notify?.(fromPeer)
 }
 
 // До монтирования приложения клиент сам очищает токены и открывает вход.
@@ -79,7 +79,7 @@ export function observeSession(onChange) {
   function receive(marker) {
     if (!marker || marker === last || !/^(in|out):(?:[\da-f-]{36}|[\da-f]{32})$/.test(marker)) return
     last = marker
-    invalidateTab()
+    invalidateTab(true)
   }
   function reconcile() { receive(read()) }
   function onStorage(event) {

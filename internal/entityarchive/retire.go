@@ -278,6 +278,11 @@ func revokeActiveTokens(tx *gorm.DB, userIDs []int) error {
 		Updates(map[string]any{"is_revoked": true, "revoked_at": time.Now().UTC()}).Error; err != nil {
 		return fmt.Errorf("отзыв refresh-токенов: %w", err)
 	}
+	// Personal devices may still deliver after logout. Neither restoration nor
+	// a fresh login may reinstate that trust without the user's confirmation.
+	if err := services.RevokeDeviceTrust(tx, userIDs, "", true); err != nil {
+		return fmt.Errorf("отзыв доверия к устройствам: %w", err)
+	}
 	return nil
 }
 

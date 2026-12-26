@@ -54,6 +54,7 @@ func (s *pushService) storedNotificationPreview(ctx context.Context, userID, id 
 	payload.ApplicationID = &ref.ApplicationID
 	data := parseNotificationDataPayload(n.Data)
 	number, _ := data["application_number"].(string)
+	payload.backgroundBody = number
 	switch kind {
 	case NotificationTypeApplicationApprovalRequired, NotificationTypeApplicationPendingAcceptance:
 		if ref.Variant == "" {
@@ -81,6 +82,10 @@ func (s *pushService) storedNotificationPreview(ctx context.Context, userID, id 
 				payload.Message += " · "
 			}
 			payload.Message += "№ " + strings.TrimSpace(strings.TrimPrefix(number, "№"))
+			payload.backgroundBody = payload.Message
+		} else if kind == NotificationTypeApplicationPendingAcceptance {
+			// A nonstandard variant must not inherit the feed's sender name.
+			payload.Message = number
 		}
 	case NotificationTypeApplicationQuestion, NotificationTypeApplicationAnswer, NotificationTypeApplicationWithdrawn, NotificationTypeApplicationElementsChanged:
 		// Names, conversation subjects and details about people stay in the application.

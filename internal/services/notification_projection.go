@@ -281,6 +281,8 @@ func (s *notificationService) projectReferencedNotification(ctx context.Context,
 		message = meta.Description
 	case NotificationTypeTrashRestored:
 		message = "Запись из вашей заявки восстановили из корзины."
+	case NotificationTypeDeviceAccessReset:
+		message = restoredAccessMessage(ref.Facts)
 	case NotificationTypePasswordChanged:
 		message = "Ваш пароль в системе был изменён."
 		if ref.Facts.SelfChange {

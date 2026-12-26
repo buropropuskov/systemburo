@@ -408,9 +408,9 @@ func (s *PasswordRotationService) rotateOne(ctx context.Context, u models.User, 
 			return fmt.Errorf("обновление пароля: %w", err)
 		}
 
-		// Старые сессии обрываем: пароль сменился, и прежние маркеры продления
-		// не должны доживать до своего срока.
-		if _, err := revokeUserSessions(ctx, tx, u.ID, "", now); err != nil {
+		// Оба ручных сброса требуют заново подтвердить личные устройства,
+		// даже если владелец уже вышел. Плановая проверка идёт через MarkExpired.
+		if _, err := revokeUserSessions(ctx, tx, u.ID, "", now, true); err != nil {
 			return err
 		}
 

@@ -4,36 +4,21 @@ import { usePDConsentStore } from '@/stores/pdConsent'
 import { usePasswordChangeStore } from '@/stores/passwordChange'
 import { useDeletionsStore } from '@/stores/deletions'
 import { apiRequest } from '@/api/client'
-import { unsubscribeWebPush } from '@/api/webPush'
-import { closePushNotifications, getCurrentSubscription, unsubscribeLocal } from '@/utils/webPushSubscription'
+import { closePushNotifications } from '@/utils/webPushSubscription'
+import { setPushDelivery } from '@/utils/pushDelivery'
 import { beginLogout, observeSession, sessionStamp } from '@/utils/sessionSync'
 
-async function stopSubscription(current, signal, hasToken) {
-  const sub = await getCurrentSubscription()
-  if (!sub || !current()) return true
-  // Снимаем именно полученную подписку. Ответ сети не должен запускать действий
-  // в браузере — к тому времени за компьютером может быть другой сотрудник.
-  const [local, server] = await Promise.allSettled([
-    unsubscribeLocal(sub),
-    hasToken && !signal.aborted && unsubscribeWebPush(sub.endpoint, signal),
-  ])
-  return local.status === 'fulfilled' && local.value !== false &&
-    server.status === 'fulfilled' && server.value !== false
-}
-
-async function stopPush(current, hasToken) {
-  const controller = new AbortController()
+async function stopPush(current) {
   let timer
   try {
     const cleanup = Promise.allSettled([
       closePushNotifications(current),
-      stopSubscription(current, controller.signal, hasToken),
+      setPushDelivery(false, current),
     ])
     return await Promise.race([
       cleanup.then(([cards, sub]) => cards.status === 'fulfilled' && sub.status === 'fulfilled' && sub.value),
       new Promise(resolve => {
         timer = setTimeout(() => {
-          controller.abort()
           resolve(false)
         }, 2000)
       }),
@@ -55,7 +40,7 @@ async function requestLogout() {
 export default {
   data: () => ({ sessionClosing: false }),
   created() {
-    this.stopSessionSync = observeSession(() => this.leaveSession(false))
+    this.stopSessionSync = observeSession(fromPeer => this.leaveSession(false, fromPeer))
   },
   beforeUnmount() {
     this.stopSessionSync?.()
@@ -64,7 +49,7 @@ export default {
     logout() {
       return this.leaveSession(true)
     },
-    async leaveSession(explicit) {
+    async leaveSession(explicit, fromPeer = false) {
       if (this.sessionClosing) return
       // Снимаем и сам экран, и окна Teleport до любого сетевого ожидания.
       this.sessionClosing = true
@@ -75,8 +60,14 @@ export default {
       this.menuUnreadCount = 0
       const stamp = sessionStamp()
       const current = () => stamp === sessionStamp()
-      const pushStopped = !explicit || await stopPush(current, Boolean(auth.token))
+      // При входе сменщика очистку уже выполняет его вкладка. В старой
+      // вкладке не затрагиваем карточки, пришедшие новому владельцу.
+      if (!explicit && !fromPeer) void Promise.resolve(closePushNotifications(current)).catch(() => {})
+      const pushStopped = !explicit || await stopPush(current)
       const confirmed = !explicit || !auth.token || !current() || await requestLogout()
+      // После подтверждения сервер решает, разрешена ли фоновая доставка.
+      // При обрыве связи запрет остаётся до сверки на следующем входе.
+      if (explicit && confirmed && auth.token && current() && pushStopped) await setPushDelivery(true, current)
       auth.clearTokens()
       useOnboardingStore().reset()
       usePDConsentStore().reset()
@@ -93,7 +84,7 @@ export default {
       if (current() && (!confirmed || !pushStopped)) {
         const warning = []
         if (!confirmed) warning.push('Сервер не подтвердил выход. Данные в браузере скрыты. Для продолжения войдите заново.')
-        if (!pushStopped) warning.push('Не удалось подтвердить отключение уведомлений на этом устройстве.')
+        if (!pushStopped) warning.push('Не удалось подтвердить приостановку уведомлений на этом устройстве.')
         useDeletionsStore().notify({ prefix: warning.join(' '), type: 'warning' })
       }
     },

@@ -245,6 +245,12 @@ func checkGraphMembership(res *VerifyResult, m Manifest) {
 		return
 	}
 	for _, t := range m.Tables {
+		if m.Type == TypeOrganization && t.Table == legacyPushTable {
+			// Still verify the complete file, its hash and its schema. Import
+			// independently excludes it before checking the insertion allowlist.
+			res.warn("Подписки на уведомления из прежнего архива не восстанавливаются. Настройте их после входа.")
+			continue
+		}
 		if !allowed[t.Table] {
 			res.fail("таблица %s не входит в граф %s - манифест ссылается на объект вне ожидаемого состава пакета",
 				t.Table, m.Type)

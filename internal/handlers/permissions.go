@@ -1,6 +1,8 @@
 package handlers
 
 import (
+	"slices"
+
 	"systemburo/internal/models"
 	"systemburo/internal/services"
 
@@ -72,6 +74,11 @@ func buildPermissionsResponse(set services.PermissionSet) models.MyPermissionsRe
 	}
 	denied := set.Denies()
 	if set.Mode() == "admin" {
+		if set.Has(services.KeyDevicesRevoke) {
+			perms = append(perms, models.MyPermissionItem{Key: services.KeyDevicesRevoke, Value: "allow", Source: set.Source(services.KeyDevicesRevoke)})
+		} else if !slices.Contains(denied, services.KeyDevicesRevoke) {
+			denied = append(denied, services.KeyDevicesRevoke)
+		}
 		// PermissionSet.Has режет super-only ключи для всех, кроме супер-админа,
 		// но Denies() отдаёт только личные deny-override (#1997) - фронтовый стор
 		// в admin-режиме считает ключ выданным, если его нет в denied, поэтому
@@ -81,11 +88,11 @@ func buildPermissionsResponse(set services.PermissionSet) models.MyPermissionsRe
 	}
 	return models.MyPermissionsResponse{
 		ReviewerAssigned: set.ReviewerAssigned(),
-		Mode:        set.Mode(),
-		Permissions: perms,
-		Denied:      denied,
-		Banned:      set.IsBanned(),
-		BanReason:   set.BanReason(),
+		Mode:             set.Mode(),
+		Permissions:      perms,
+		Denied:           denied,
+		Banned:           set.IsBanned(),
+		BanReason:        set.BanReason(),
 	}
 }
 

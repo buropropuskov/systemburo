@@ -10,6 +10,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
+	"systemburo/internal/apperr"
 	"systemburo/internal/models"
 
 	webpush "github.com/SherClockHolmes/webpush-go"
@@ -45,11 +47,8 @@ const pushPayloadMaxTitleLen = 100
 // пути (см. Send), но не должна виснуть вечно, если сервис не отвечает.
 const PushSendTimeout = 10 * time.Second
 
-// pushMessageTTLSeconds -- TTL заголовок push-запроса: сколько push-сервис хранит
-// недоставленное сообщение, если устройство сейчас офлайн. Сутки - уведомление о
-// событии заявки актуально в пределах рабочего дня-двух, более старое лучше не
-// показывать вовсе, чем доставить с большим опозданием и без контекста.
-const pushMessageTTLSeconds = 24 * 60 * 60
+// The provider and the preview endpoint share the same short validity window.
+const pushMessageTTLSeconds = 10 * 60
 
 // pushMessageUrgency -- заголовок Urgency (RFC 8030): при какой степени экономии
 // заряда push-служба всё ещё будит устройство. Без заголовка сообщение считается
@@ -75,6 +74,7 @@ const PushShutdownGrace = 5 * time.Second
 // фронт открывает заявку по нему, если событие с ней связано.
 type PushPayload struct {
 	storedEvent    bool   // Only internal dispatch of a committed row sets this flag.
+	backgroundBody string // Allowlisted organization and number only, never raw event text.
 	Title          string `json:"title"`
 	Message        string `json:"message"`
 	Type           string `json:"type"`
@@ -95,9 +95,9 @@ type PushSender interface {
 type PushService interface {
 	// Subscribe -- upsert по endpoint: повторная подписка того же браузера не плодит
 	// строк, а общий компьютер со сменившимся входом переезжает на нового владельца.
-	Subscribe(ctx context.Context, userID int, endpoint, p256dh, auth, userAgent string) error
+	Subscribe(ctx context.Context, userID int, rawKey string, req models.PushSubscribeRequest, userAgent string) error
 	// Unsubscribe снимает подписку, только если она принадлежит userID.
-	Unsubscribe(ctx context.Context, userID int, endpoint string) error
+	Unsubscribe(ctx context.Context, userID int, rawKey, endpoint string) error
 	// ListDevices -- подписки пользователя для экрана настроек, без ключей и endpoint.
 	ListDevices(ctx context.Context, userID int) ([]models.PushDevice, error)
 	// Send рассылает payload всем подпискам пользователя. Не возвращает ошибку -- это
@@ -219,36 +219,84 @@ func (s *pushService) PublicKey() string {
 	return s.publicKey
 }
 
-func (s *pushService) Subscribe(ctx context.Context, userID int, endpoint, p256dh, auth, userAgent string) error {
-	if userID <= 0 {
-		return fmt.Errorf("push subscribe: user_id is required")
+func (s *pushService) withCurrentDevice(ctx context.Context, userID int, key string, fn func(*gorm.DB, *models.BrowserDevice, *models.UserDevice, string) error) error {
+	id, ok := SessionIdentityFromContext(ctx)
+	if !ok || !validSessionBinding(id) || id.ImpersonatedBy != nil || id.OwnerUserID != userID {
+		return invalidSession()
 	}
-	if endpoint == "" || p256dh == "" || auth == "" {
-		return fmt.Errorf("push subscribe: endpoint and keys are required")
-	}
-	if err := s.checkEndpointOnSubscribe(ctx, userID, endpoint); err != nil {
-		return err
-	}
-	sub := models.PushSubscription{
-		UserID:    userID,
-		Endpoint:  endpoint,
-		P256dh:    p256dh,
-		Auth:      auth,
-		UserAgent: nullableString(userAgent),
-	}
-	// ON CONFLICT (endpoint): тот же браузер подписывается второй раз (например, после
-	// повторной регистрации service worker) -- обновляем владельца и ключи вместо
-	// дубля. failed_count/last_error явно сбрасываются: если endpoint переехал на
-	// нового пользователя, история неудач прежнего владельца тут ни при чём.
-	if err := s.db.WithContext(ctx).Clauses(clause.OnConflict{
-		Columns: []clause.Column{{Name: "endpoint"}},
-		DoUpdates: clause.AssignmentColumns([]string{
-			"user_id", "p256dh", "auth", "user_agent", "failed_count", "last_error",
-		}),
-	}).Create(&sub).Error; err != nil {
-		return fmt.Errorf("upsert push subscription: %w", err)
+	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		owner, err := lockSessionUser(ctx, tx, userID)
+		if err != nil {
+			return err
+		}
+		if !owner.IsActive || owner.IsBanned {
+			return invalidSession()
+		}
+		browser, err := CurrentBrowser(ctx, tx, userID, id.FamilyID, key, true)
+		if err != nil {
+			return err
+		}
+		pref, err := lockedPreference(tx, userID, browser.ID)
+		if err != nil {
+			return err
+		}
+		if pref.RevokedAt != nil {
+			return browserMismatch()
+		}
+		return fn(tx, browser, pref, id.FamilyID)
+	})
+	if err != nil {
+		return sessionTransactionError(err)
 	}
 	return nil
+}
+
+func (s *pushService) Subscribe(ctx context.Context, userID int, rawKey string, req models.PushSubscribeRequest, userAgent string) error {
+	if req.Endpoint == "" || len(req.Endpoint) > 512 || req.Keys.P256dh == "" || len(req.Keys.P256dh) > 255 || req.Keys.Auth == "" || len(req.Keys.Auth) > 255 {
+		return apperr.Validation("Некорректная подписка браузера")
+	}
+	if err := s.checkEndpointOnSubscribe(ctx, userID, req.Endpoint); err != nil {
+		return apperr.Validation(err.Error())
+	}
+	return s.withCurrentDevice(ctx, userID, rawKey, func(tx *gorm.DB, b *models.BrowserDevice, p *models.UserDevice, family string) error {
+		var old models.PushSubscription
+		found := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("endpoint = ?", req.Endpoint).Limit(1).Find(&old)
+		if found.Error != nil {
+			return found.Error
+		}
+		sameKeys := found.RowsAffected == 1 && old.P256dh == req.Keys.P256dh && old.Auth == req.Keys.Auth
+		// A paused profile from a full restore is not a legacy subscription:
+		// in particular it must never override a stored manual opt-out.
+		legacy := sameKeys && old.DeviceID == nil && old.BindingVersion == "" && old.UserID == userID
+		if req.Auto && old.BindingVersion == "restore" && !sameKeys {
+			return apperr.Conflict("Подтвердите подписку заново в настройках браузера.")
+		}
+		if req.Auto && !p.PushEnabled && !legacy {
+			return apperr.Conflict("Подтвердите включение уведомлений на этом устройстве.")
+		}
+		sameDevice := old.DeviceID != nil && *old.DeviceID == b.ID
+		if found.RowsAffected == 1 && !sameDevice && !sameKeys {
+			return apperr.Conflict("Подтвердите подписку заново в настройках браузера.")
+		}
+		if sameDevice && sameKeys && old.UserID == userID && old.FamilyID == family && old.BindingVersion == b.BindingVersion && !old.Paused && p.PushEnabled {
+			return nil
+		}
+		// Serialize re-subscriptions with owner changes. A delayed response from
+		// the previous subscription must not update this delivery record.
+		if err := tx.Where("device_id = ? OR id = ?", b.ID, old.ID).Delete(&models.PushSubscription{}).Error; err != nil {
+			return err
+		}
+		version := uuid.NewString()
+		if err := tx.Model(b).Update("binding_version", version).Error; err != nil {
+			return err
+		}
+		if err := tx.Model(p).Update("push_enabled", true).Error; err != nil {
+			return err
+		}
+		sub := models.PushSubscription{UserID: userID, DeviceID: &b.ID, FamilyID: family, BindingVersion: version,
+			Endpoint: req.Endpoint, P256dh: req.Keys.P256dh, Auth: req.Keys.Auth, UserAgent: nullableString(userAgent)}
+		return tx.Create(&sub).Error
+	})
 }
 
 // checkEndpointOnSubscribe проверяет адрес в момент сохранения подписки (#2466).
@@ -278,16 +326,14 @@ func (s *pushService) checkEndpointOnSubscribe(ctx context.Context, userID int, 
 	return err
 }
 
-func (s *pushService) Unsubscribe(ctx context.Context, userID int, endpoint string) error {
-	if endpoint == "" {
-		return fmt.Errorf("push unsubscribe: endpoint is required")
-	}
-	if err := s.db.WithContext(ctx).
-		Where("user_id = ? AND endpoint = ?", userID, endpoint).
-		Delete(&models.PushSubscription{}).Error; err != nil {
-		return fmt.Errorf("delete push subscription: %w", err)
-	}
-	return nil
+func (s *pushService) Unsubscribe(ctx context.Context, userID int, rawKey, endpoint string) error {
+	return s.withCurrentDevice(ctx, userID, rawKey, func(tx *gorm.DB, b *models.BrowserDevice, p *models.UserDevice, family string) error {
+		result := tx.Where("user_id = ? AND device_id = ? AND family_id = ? AND binding_version = ? AND endpoint = ?", userID, b.ID, family, b.BindingVersion, endpoint).Delete(&models.PushSubscription{})
+		if result.Error != nil || result.RowsAffected == 0 {
+			return result.Error
+		}
+		return tx.Model(p).Update("push_enabled", false).Error
+	})
 }
 
 func (s *pushService) ListDevices(ctx context.Context, userID int) ([]models.PushDevice, error) {
@@ -375,8 +421,13 @@ func (s *pushService) sendBody(ctx context.Context, userID int, message []byte) 
 	if upperID == 0 {
 		return
 	}
-	if notificationID, err := strconv.Atoi(string(message)); err == nil {
-		payload, deliver, err := s.storedNotificationPreview(ctx, userID, notificationID)
+	notificationID := 0
+	if id, err := strconv.Atoi(string(message)); err == nil {
+		if id <= 0 {
+			return
+		}
+		notificationID = id
+		_, deliver, err := s.storedNotificationPreview(ctx, userID, notificationID)
 		if err != nil {
 			slog.Error("push: не удалось подготовить уведомление", "notification_id", notificationID, "error", err)
 			return
@@ -384,19 +435,13 @@ func (s *pushService) sendBody(ctx context.Context, userID int, message []byte) 
 		if !deliver {
 			return
 		}
-		var valid bool
-		message, valid = preparePushMessage(payload)
-		if !valid {
-			return
-		}
 	}
 	lastID := 0
 	for lastID < upperID && ctx.Err() == nil {
-		var subs []models.PushSubscription
-		if err := s.db.WithContext(ctx).
-			Select([]string{"id", "user_id", "endpoint", "p256dh", "auth", "failed_count"}).
-			Where("user_id = ? AND id > ? AND id <= ?", userID, lastID, upperID).
-			Order("id").Limit(pushSubscriptionPageSize).Find(&subs).Error; err != nil {
+		var subs []pushRecipient
+		if err := s.pushRecipients(ctx, time.Now().UTC()).
+			Where("push_subscriptions.user_id = ? AND push_subscriptions.id > ? AND push_subscriptions.id <= ?", userID, lastID, upperID).
+			Order("push_subscriptions.id").Limit(pushSubscriptionPageSize).Find(&subs).Error; err != nil {
 			if ctx.Err() == nil {
 				slog.Error("push: не удалось прочитать подписки пользователя", "user_id", userID, "error", err)
 			}
@@ -410,7 +455,15 @@ func (s *pushService) sendBody(ctx context.Context, userID int, message []byte) 
 			if ctx.Err() != nil {
 				return
 			}
-			s.deliver(ctx, sub, message)
+			if !sub.Live && !sub.Trusted {
+				continue
+			}
+			body, err := s.pushSignal(sub, notificationID, time.Now().UTC())
+			if err != nil {
+				slog.Error("push: не удалось подготовить сигнал", "subscription_id", sub.ID)
+				continue
+			}
+			s.deliver(ctx, sub.PushSubscription, body)
 		}
 	}
 }
@@ -480,11 +533,11 @@ func (s *pushService) deliver(ctx context.Context, sub models.PushSubscription, 
 		// 404/410 (RFC 8030): push-сервис подтверждает, что endpoint больше не
 		// существует -- браузер снял подписку сам. Удаляем сразу, без накопления
 		// счётчика неудач: ждать десять таких ответов подряд незачем.
-		if err := s.db.WithContext(ctx).Delete(&models.PushSubscription{}, sub.ID).Error; err != nil {
+		if err := s.deliveryTarget(ctx, sub).Delete(&models.PushSubscription{}).Error; err != nil {
 			slog.Error("push: не удалось удалить мёртвую подписку", "subscription_id", sub.ID, "error", err)
 		}
 	case resp.StatusCode >= 200 && resp.StatusCode < 300:
-		s.recordSuccess(ctx, sub.ID)
+		s.recordSuccess(ctx, sub)
 	default:
 		s.recordFailure(ctx, sub, fmt.Sprintf("push service responded %d", resp.StatusCode))
 	}
@@ -497,11 +550,18 @@ func shouldDropSubscription(statusCode int) bool {
 	return statusCode == http.StatusNotFound || statusCode == http.StatusGone
 }
 
-func (s *pushService) recordSuccess(ctx context.Context, id int) {
+// A response can arrive after this browser has changed owners or resubscribed.
+func (s *pushService) deliveryTarget(ctx context.Context, sub models.PushSubscription) *gorm.DB {
+	return s.db.WithContext(ctx).Model(&models.PushSubscription{}).
+		Where("id = ? AND user_id = ? AND device_id = ? AND binding_version = ? AND family_id = ? AND NOT paused",
+			sub.ID, sub.UserID, sub.DeviceID, sub.BindingVersion, sub.FamilyID)
+}
+
+func (s *pushService) recordSuccess(ctx context.Context, sub models.PushSubscription) {
 	now := time.Now()
-	if err := s.db.WithContext(ctx).Model(&models.PushSubscription{}).Where("id = ?", id).
+	if err := s.deliveryTarget(ctx, sub).
 		Updates(map[string]any{"last_success_at": now, "failed_count": 0, "last_error": nil}).Error; err != nil {
-		slog.Error("push: не удалось отметить успешную доставку", "subscription_id", id, "error", err)
+		slog.Error("push: не удалось отметить успешную доставку", "subscription_id", sub.ID, "error", err)
 	}
 }
 
@@ -514,15 +574,19 @@ func (s *pushService) recordFailure(ctx context.Context, sub models.PushSubscrip
 	}
 	newCount := sub.FailedCount + 1
 	if newCount >= pushSubscriptionFailureLimit {
-		if err := s.db.WithContext(ctx).Delete(&models.PushSubscription{}, sub.ID).Error; err != nil {
+		result := s.deliveryTarget(ctx, sub).Delete(&models.PushSubscription{})
+		if err := result.Error; err != nil {
 			slog.Error("push: не удалось удалить подписку после серии неудач", "subscription_id", sub.ID, "error", err)
+			return
+		}
+		if result.RowsAffected == 0 {
 			return
 		}
 		slog.Warn("push: подписка удалена после серии неудачных доставок",
 			"subscription_id", sub.ID, "failed_count", newCount, "last_error", errMsg)
 		return
 	}
-	if err := s.db.WithContext(ctx).Model(&models.PushSubscription{}).Where("id = ?", sub.ID).
+	if err := s.deliveryTarget(ctx, sub).
 		Updates(map[string]any{"failed_count": newCount, "last_error": errMsg}).Error; err != nil {
 		slog.Error("push: не удалось записать неудачную доставку", "subscription_id", sub.ID, "error", err)
 	}

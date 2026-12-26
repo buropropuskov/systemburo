@@ -5,25 +5,16 @@
   >
     <header class="webpush__header">
       <h2 class="webpush__title">
-        Push-уведомления в браузере
+        Push-уведомления
       </h2>
     </header>
-    <p class="webpush__hint">
-      Приходят системным уведомлением, даже если вкладка бюро пропусков закрыта.
-    </p>
-    <!-- Живая проверка на стенде (#974): при полностью закрытом браузере
-         уведомления не приходят - принимает их сам браузер, а не система, и
-         закрытому процессу принимать нечем. Это не поломка, но без строчки в
-         интерфейсе выглядит именно ей. -->
     <p
       class="webpush__hint"
       data-testid="webpush-delivery-note"
     >
-      На компьютере уведомления доходят, пока запущен браузер. Закрыли его
-      совсем - придут при следующем запуске. На телефоне доставку держит сама
-      система, там они приходят всегда.
+      Сообщают о новых заявках, решениях и сообщениях, даже если вкладка сайта закрыта.
+      На компьютере оставьте браузер запущенным.
     </p>
-
     <!-- Состояния перечислены явно (не каскад v-else) - у каждого свой текст
          и своя причина, почему кнопка недоступна. iOS-подсказка приоритетнее
          фактической поддержки API: Safari формально может отдавать
@@ -35,8 +26,20 @@
          бюро открывается отдельным приложением, и повседневный браузер человека это
          никак не задевает. Первая формулировка читалась как «пересядь на Safari» и
          справедливо вызвала возражение (#974). -->
+    <p
+      v-if="auth.isImpersonating"
+      role="status"
+    >
+      Управление устройствами доступно только владельцу учётной записи.
+    </p>
+    <p
+      v-else-if="loading && !devices.length"
+      role="status"
+    >
+      Загрузка устройств…
+    </p>
     <div
-      v-if="iosNeedsSafariBrowser"
+      v-else-if="iosNeedsSafariBrowser"
       class="webpush__state webpush__state--info"
       data-testid="webpush-ios-safari-hint"
     >
@@ -117,70 +120,94 @@
       </div>
 
       <div
-        v-else-if="enabledOnDevice"
-        class="webpush__enabled"
-        data-testid="webpush-enabled"
-      >
-        <div class="webpush__row">
-          <p class="webpush__status">
-            Включены на этом устройстве
-          </p>
-          <button
-            class="lk-button lk-button--secondary"
-            data-testid="webpush-disable"
-            :disabled="busy"
-            @click="disable"
-          >
-            {{ busy ? 'Отключение...' : 'Отключить' }}
-          </button>
-        </div>
-
-        <ul
-          v-if="devices.length"
-          class="webpush__devices"
-        >
-          <li
-            v-for="(device, idx) in devices"
-            :key="device.id ?? idx"
-            class="webpush__device"
-          >
-            <p class="webpush__device-agent">
-              {{ device.user_agent || 'Неизвестное устройство' }}
-            </p>
-            <p class="webpush__device-meta">
-              Добавлено: {{ formatDateTime(device.created_at) || '—' }} ·
-              Последняя доставка: {{ device.last_success_at ? formatDateTime(device.last_success_at) : 'никогда' }}
-            </p>
-          </li>
-        </ul>
-      </div>
-
-      <div
-        v-else
+        v-else-if="currentDevice"
         class="webpush__row"
-        data-testid="webpush-default"
+        :data-testid="enabledOnDevice ? 'webpush-enabled' : 'webpush-default'"
       >
-        <p class="webpush__status">
-          Сейчас выключены на этом устройстве
-        </p>
+        <div>
+          <strong>Уведомления в этом браузере</strong>
+          <p class="webpush__hint">
+            {{ enabledOnDevice ? currentDevice.label : currentDevice.push_enabled ? 'Доставка приостановлена. Включите уведомления заново.' : 'Уведомления в этом браузере отключены.' }}
+          </p>
+        </div>
+        <ToggleSwitch
+          :key="String(locked) + enabledOnDevice"
+          :model-value="enabledOnDevice"
+          input-label="Получать уведомления"
+          :data-testid="enabledOnDevice ? 'webpush-disable' : 'webpush-enable'"
+          :disabled="locked"
+          @update:model-value="value => value ? enable() : disable()"
+        />
+      </div>
+    </template>
+    <template v-if="!auth.isImpersonating">
+      <div
+        v-if="currentDevice"
+        class="webpush__row"
+      >
+        <div>
+          <strong>Личное устройство</strong>
+          <p class="webpush__hint">
+            {{ modeHint }}
+          </p>
+        </div>
+        <ToggleSwitch
+          :key="'mode' + locked"
+          :model-value="currentDevice.is_personal"
+          input-label="Личное устройство"
+          :disabled="locked"
+          @update:model-value="value => changeMode(value, false)"
+        />
+      </div>
+      <div
+        v-if="currentDevice?.is_personal"
+        class="webpush__row"
+      >
+        <div>
+          <strong>Подробности после выхода</strong>
+          <p class="webpush__hint">
+            На заблокированном экране могут быть видны организация и номер заявки.
+          </p>
+        </div>
+        <ToggleSwitch
+          :key="'details' + locked"
+          :model-value="currentDevice.show_details_after_logout"
+          input-label="Подробности после выхода"
+          :disabled="locked"
+          @update:model-value="value => changeMode(true, value)"
+        />
+      </div>
+      <div
+        v-if="!currentDevice && !loading"
+        class="webpush__row"
+      >
+        <span>Не удалось определить текущее устройство.</span>
         <button
-          class="lk-button lk-button--primary"
-          data-testid="webpush-enable"
-          :disabled="busy"
-          @click="enable"
+          type="button"
+          class="lk-button lk-button--ghost"
+          @click="refresh"
         >
-          {{ busy ? 'Включение...' : 'Включить' }}
+          Повторить
         </button>
       </div>
+      <DeviceList
+        v-if="devices.length"
+        :devices="deviceRows"
+        :disable-current="disable"
+      />
     </template>
   </section>
 </template>
 
 <script setup>
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
+import { useAuthStore } from '@/stores/auth';
+import { updateCurrentDevice } from '@/api/devices';
+import ToggleSwitch from '@/components/ui/ToggleSwitch.vue';
+import DeviceList from './DeviceList.vue';
 import { useWebPush } from '@/composables/useWebPush';
 import { useDeletionsStore } from '@/stores/deletions';
-import { formatDateTime } from '@/utils/datetime';
+const auth = useAuthStore();
 
 const siteUrl = computed(() => window.location.origin);
 const deletions = useDeletionsStore();
@@ -210,11 +237,40 @@ const {
   permission,
   serverConfigured,
   devices,
+  currentDevice,
+  loading,
+  refresh,
   busy,
   enabledOnDevice,
   enable,
   disable,
 } = useWebPush();
+
+const saving = ref(false);
+const locked = computed(() => saving.value || busy.value || loading.value);
+const modeHint = computed(() => {
+  if (!currentDevice.value?.is_personal) {
+    return 'После выхода уведомления приостановятся. Включите, если устройством пользуетесь только вы.';
+  }
+  return enabledOnDevice.value
+    ? 'После выхода уведомления приходят до 90 дней с последнего входа. Проверка присутствия отключена.'
+    : 'Проверка присутствия отключена. Для доставки после выхода включите уведомления в этом браузере.';
+});
+const deviceRows = computed(() => devices.value.map(row =>
+  row.current ? { ...row, push_active: enabledOnDevice.value } : row));
+
+async function changeMode(personal, details) {
+  if (!currentDevice.value || locked.value || auth.isImpersonating) return;
+  saving.value = true;
+  try {
+    // API оповещает об изменении все вкладки, включая текущую.
+    await updateCurrentDevice({ is_personal: personal, show_details_after_logout: personal && details });
+  } catch {
+    deletions.notify({ prefix: 'Не удалось сохранить настройки устройства. Повторите попытку.', type: 'error' });
+  } finally {
+    saving.value = false;
+  }
+}
 </script>
 
 <style scoped>
@@ -232,9 +288,9 @@ const {
 
 .webpush__title {
   margin: 0;
-  font-size: 15px;
+  font-size: 20px;
   font-weight: 600;
-  color: var(--color-text);
+  color: var(--text);
 }
 
 .webpush__hint {
@@ -307,55 +363,16 @@ const {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
-  margin-top: 4px;
+  gap: 14px;
+  padding: 12px 0;
+  overflow-wrap: anywhere;
 }
-
-.webpush__status {
-  margin: 0;
-  font-size: 13px;
-  color: var(--color-text);
-}
-
-.webpush__enabled {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.webpush__devices {
-  list-style: none;
-  margin: 4px 0 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.webpush__device {
-  padding: 8px 10px;
-  border-radius: var(--radius-md);
-  background: var(--surface-2);
-}
-
-.webpush__device-agent {
-  margin: 0;
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--color-text);
-}
-
-.webpush__device-meta {
-  margin: 2px 0 0;
-  font-size: 11px;
-  color: var(--text-muted);
-}
-
-@media (max-width: 480px) {
-  .webpush__row {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 8px;
-  }
+.webpush__row + .webpush__row { border-top: 1px solid var(--border); padding-top: 18px; }
+.webpush__row strong { font-size: 14px; font-weight: 600; }
+.webpush__row .webpush__hint { margin-top: 6px; font-size: 13px; line-height: 1.5; }
+.webpush__row .toggle-switch { flex-shrink: 0; }
+@media (max-width: 767.98px) {
+  .webpush__title { font-size: 18px; }
+  .webpush__row { gap: 10px; }
 }
 </style>

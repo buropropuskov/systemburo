@@ -111,11 +111,16 @@ func (s *permissionService) UpdateUserPermissions(ctx context.Context, isSuperAd
 	// Доступ гейтится route-middleware permission.audit.manage (super + admin).
 	// Но super-only ключи (выдача админки, техработы) через override может
 	// раздавать только супер-админ - иначе admin поднял бы себе/другим super-права.
-	if !isSuperAdmin {
-		for _, p := range req.Permissions {
-			if IsSuperOnly(p.Key) || p.Key == KeyActionVerifyAccountOwner {
-				return echo.NewHTTPError(http.StatusForbidden, "Эти права может выдавать только супер-администратор")
+	var deviceChange string
+	for _, p := range req.Permissions {
+		if !isSuperAdmin && (IsSuperOnly(p.Key) || p.Key == KeyActionVerifyAccountOwner || p.Key == KeyDevicesRevoke) {
+			return echo.NewHTTPError(http.StatusForbidden, "Эти права может выдавать только супер-администратор")
+		}
+		if p.Key == KeyDevicesRevoke {
+			if deviceChange != "" || (p.Value != "allow" && p.Value != "deny") {
+				return echo.NewHTTPError(http.StatusBadRequest, "Укажите одно решение о праве отзыва устройств")
 			}
+			deviceChange = p.Value
 		}
 	}
 
@@ -150,6 +155,16 @@ func (s *permissionService) UpdateUserPermissions(ctx context.Context, isSuperAd
 
 	now := time.Now()
 	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if deviceChange != "" {
+			actor, target, err := lockAdminTarget(ctx, tx, actorID, userID)
+			if err != nil {
+				return err
+			}
+			if !actor.IsActive || actor.IsBanned || !actor.IsSuperAdmin || actor.ID == target.ID ||
+				!target.IsAdmin || target.IsSuperAdmin || (deviceChange == "allow" && (!target.IsActive || target.IsBanned)) {
+				return echo.NewHTTPError(http.StatusForbidden, "Право отзыва устройств выдаётся лично администратору")
+			}
+		}
 		for _, p := range req.Permissions {
 			// Точечные права пишем в user_permission_overrides - именно их читает
 			// резолвер (computeSet). Раньше писали в legacy user_permissions, которую

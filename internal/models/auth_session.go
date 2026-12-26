@@ -5,7 +5,8 @@ import "time"
 // AuthSession belongs to one login. Refresh token rotation preserves the family
 // and must never reset either clock. The policy snapshot is fixed at login.
 type AuthSession struct {
-	UserID         int       `gorm:"primaryKey;autoIncrement:false"`
+	UserID         int       `gorm:"primaryKey;autoIncrement:false;index:idx_session_device"`
+	DeviceID       *int      `gorm:"index:idx_session_device" json:"-"`
 	FamilyID       string    `gorm:"primaryKey;size:36"`
 	User           User      `gorm:"constraint:OnDelete:CASCADE"`
 	ExpiresAt      time.Time `gorm:"not null;index"`

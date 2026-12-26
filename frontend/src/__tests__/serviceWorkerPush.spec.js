@@ -17,7 +17,11 @@ function loadServiceWorker({ windows = [] } = {}) {
   const openWindow = vi.fn().mockResolvedValue(undefined);
   const claim = vi.fn().mockResolvedValue(undefined);
   const skipWaiting = vi.fn();
+  const marker = vi.fn().mockResolvedValue('allowed');
+  const fetch = vi.fn().mockResolvedValue(response({ title: 'Событие', url: '/?open_application=121' }));
   const self = {
+    caches: { open: async () => ({ match: async () => ({ text: marker }) }) },
+    fetch,
     addEventListener: (name, handler) => { listeners[name] = handler; },
     skipWaiting,
     registration: { showNotification },
@@ -28,7 +32,7 @@ function loadServiceWorker({ windows = [] } = {}) {
     },
   };
   new Function('self', source)(self);
-  return { listeners, showNotification, openWindow, claim, skipWaiting };
+  return { fetch, marker, listeners, showNotification, openWindow, claim, skipWaiting };
 }
 
 /**
@@ -48,20 +52,24 @@ function windowClient({ answers = true, navigateFails = false } = {}) {
   };
 }
 
-function clickEvent(url) {
+function clickEvent(signal) {
   const waits = [];
   const event = {
-    notification: { close: vi.fn(), data: url === undefined ? undefined : { url } },
+    notification: { close: vi.fn(), data: { signal } },
     waitUntil: (p) => { waits.push(p); return p; },
   };
   return { event, done: () => Promise.all(waits) };
 }
 
-function pushEvent(payload) {
-  return {
-    data: { json: () => payload, text: () => JSON.stringify(payload) },
-    waitUntil: (p) => p,
-  };
+function response(data) {
+  return { ok: true, json: async () => ({ success: true, data }) };
+}
+
+async function push(sw, signal, data) {
+  if (data) sw.fetch.mockResolvedValueOnce(response({ title: 'Событие', ...data }));
+  let done;
+  sw.listeners.push({ data: { json: () => ({ signal }) }, waitUntil: p => { done = p; } });
+  await done;
 }
 
 describe('service worker: показ push-уведомления', () => {
@@ -71,77 +79,27 @@ describe('service worker: показ push-уведомления', () => {
     sw = loadServiceWorker();
   });
 
-  it('уведомление о заявке требует повторного оповещения, иначе замена проходит молча', () => {
-    sw.listeners.push(pushEvent({
-      title: 'Требуется согласование',
-      message: 'Заявка ждёт решения',
-      type: 'application_approval_required',
-      application_id: 124,
+  it('показывает только проверенное описание, сохраняет для клика только сигнал', async () => {
+    await push(sw, 'opaque', { title: 'Согласование', body: 'Требуется решение', url: '/?open_application=124', tag: 'a' });
+    expect(sw.fetch).toHaveBeenCalledWith('/api/push/preview', expect.objectContaining({
+      method: 'POST', credentials: 'same-origin', cache: 'no-store', body: JSON.stringify({ signal: 'opaque' }),
     }));
-
-    const [, options] = sw.showNotification.mock.calls[0];
-    expect(options.renotify).toBe(true);
-    expect(options.tag).toBeTruthy();
-  });
-
-  it('разные события по одной заявке не затирают друг друга', () => {
-    sw.listeners.push(pushEvent({
-      title: 'Требуется согласование', type: 'application_approval_required', application_id: 124,
+    expect(sw.showNotification).toHaveBeenCalledWith('Согласование', expect.objectContaining({
+      body: 'Требуется решение', tag: 'a', renotify: true, data: { signal: 'opaque' },
+      icon: '/notification-icon.png', badge: '/notification-badge.png',
     }));
-    sw.listeners.push(pushEvent({
-      title: 'Новое обсуждение по заявке', type: 'application_question', application_id: 124,
-    }));
-
-    const [, first] = sw.showNotification.mock.calls[0];
-    const [, second] = sw.showNotification.mock.calls[1];
-    expect(first.tag).not.toBe(second.tag);
   });
 
-  it('повтор одного события по одной заявке схлопывается в одну запись', () => {
-    const event = {
-      title: 'Требуется согласование', type: 'application_approval_required', application_id: 124,
-    };
-    sw.listeners.push(pushEvent(event));
-    sw.listeners.push(pushEvent(event));
-
-    const [, first] = sw.showNotification.mock.calls[0];
-    const [, second] = sw.showNotification.mock.calls[1];
-    expect(first.tag).toBe(second.tag);
+  it('разные события по заявке не затирают друг друга, повтор получает прежний тег', async () => {
+    for (const tag of ['a', 'b', 'b']) await push(sw, 'signal', { tag, type: 'application_dates_changed' });
+    expect(sw.showNotification.mock.calls.map(([, options]) => options.tag)).toEqual(['a', 'b', 'b']);
   });
 
-  it('две самостоятельные записи одного типа по заявке остаются видимыми', () => {
-    const event = { title: 'Изменён срок заявки', type: 'application_dates_changed', application_id: 124 };
-    for (const id of [31, 32, 32]) {
-      sw.listeners.push(pushEvent({ ...event, notification_id: id }));
-    }
-    const tags = sw.showNotification.mock.calls.map(([, options]) => options.tag);
-    expect(tags[0]).not.toBe(tags[1]);
-    expect(tags[2]).toBe(tags[1]);
-  });
-
-  it('уведомление без заявки показывается отдельным, без группировки', () => {
-    sw.listeners.push(pushEvent({ title: 'Пароль изменён', type: 'password_changed' }));
-
+  it('без тега не группирует и не требует повторного оповещения', async () => {
+    await push(sw, 'signal');
     const [, options] = sw.showNotification.mock.calls[0];
     expect(options.tag).toBeUndefined();
     expect(options.renotify).toBe(false);
-  });
-
-  it('адрес перехода ведёт на нейтральный вход, а не сразу в кабинет', () => {
-    sw.listeners.push(pushEvent({ title: 'Требуется согласование', application_id: 124 }));
-
-    const [, options] = sw.showNotification.mock.calls[0];
-    expect(options.data.url).toContain('open_application=124');
-    expect(options.data.url).not.toContain('personal-cabinet');
-  });
-
-  it('картинки уведомления - лёгкие файлы под свой размер, а не логотип с подписью', () => {
-    sw.listeners.push(pushEvent({ title: 'Требуется согласование', application_id: 124 }));
-
-    const [, options] = sw.showNotification.mock.calls[0];
-    expect(options.icon).toBe('/notification-icon.png');
-    // Без badge в строке состояния Android рисует значок браузера, а не наш.
-    expect(options.badge).toBe('/notification-badge.png');
   });
 
   // Значок говорит о поводе раньше, чем человек прочтёт текст: в шторке сначала видно
@@ -152,8 +110,8 @@ describe('service worker: показ push-уведомления', () => {
     ['application_question', '/notification-icon-question.png'],
     ['password_changed', '/notification-icon-security.png'],
     ['news_published', '/notification-icon-content.png'],
-  ])('тип %s получает свою картинку и свой значок', (type, expected) => {
-    sw.listeners.push(pushEvent({ title: 'T', type }));
+  ])('тип %s получает свою картинку и свой значок', async (type, expected) => {
+    await push(sw, 'signal', { type });
 
     const [, options] = sw.showNotification.mock.calls[0];
     expect(options.icon).toBe(expected);
@@ -162,8 +120,8 @@ describe('service worker: показ push-уведомления', () => {
     expect(options.badge).toBe(expected.replace('notification-icon-', 'notification-badge-'));
   });
 
-  it('незнакомый тип получает общий знак системы, а не пустоту', () => {
-    sw.listeners.push(pushEvent({ title: 'T', type: 'нечто_неизвестное' }));
+  it('незнакомый тип получает общий знак системы, а не пустоту', async () => {
+    await push(sw, 'signal', { type: 'нечто_неизвестное' });
 
     const [, options] = sw.showNotification.mock.calls[0];
     expect(options.icon).toBe('/notification-icon.png');
@@ -178,16 +136,38 @@ describe('service worker: показ push-уведомления', () => {
     expect(sw.claim).toHaveBeenCalled();
   });
 
-  it('битое тело не роняет обработчик - уведомление всё равно показывается', () => {
-    sw.listeners.push({
-      data: { json: () => { throw new Error('не JSON'); }, text: () => 'просто текст' },
-      waitUntil: (p) => p,
-    });
+  it('отбрасывает старые и повреждённые сообщения, даже если есть текст', async () => {
+    sw.listeners.push({ data: { json: () => { throw new Error(); }, text: () => 'текст' } });
+    sw.listeners.push({ data: { json: () => ({ title: 'Старое событие' }) }, waitUntil: p => p });
+    expect(sw.fetch).not.toHaveBeenCalled();
+    expect(sw.showNotification).not.toHaveBeenCalled();
+  });
 
-    expect(sw.showNotification).toHaveBeenCalledTimes(1);
-    const [title, options] = sw.showNotification.mock.calls[0];
-    expect(title).toBe('Бюро пропусков');
-    expect(options.body).toBe('просто текст');
+  it('при выходе без связи не обращается к серверу и не показывает карточку', async () => {
+    sw.marker.mockResolvedValue(null);
+    await push(sw, 'signal');
+    expect(sw.fetch).not.toHaveBeenCalled();
+    expect(sw.showNotification).not.toHaveBeenCalled();
+  });
+
+  it('отбрасывает ответ при смене пользователя, сетевой ошибке и отказе сервера', async () => {
+    sw.marker.mockResolvedValueOnce('old');
+    await push(sw, 'signal');
+    sw.fetch.mockRejectedValueOnce(new Error()).mockResolvedValueOnce({ ok: false });
+    await push(sw, 'signal');
+    await push(sw, 'signal');
+    expect(sw.showNotification).not.toHaveBeenCalled();
+  });
+
+  it('при клике повторно проверяет сигнал и не переходит при отзыве', async () => {
+    await push(sw, 'signal');
+    sw.fetch.mockResolvedValueOnce({ ok: false });
+    const { event, done } = clickEvent(sw.showNotification.mock.calls[0][1].data.signal);
+    sw.listeners.notificationclick(event);
+    await done();
+    expect(sw.fetch).toHaveBeenCalledTimes(2);
+    expect(event.notification.close).toHaveBeenCalled();
+    expect(sw.openWindow).not.toHaveBeenCalled();
   });
 });
 
@@ -201,7 +181,7 @@ describe('service worker: переход по нажатию на уведомл
   it('открытую вкладку просит перейти саму, без перезагрузки', async () => {
     const client = windowClient();
     const sw = loadServiceWorker({ windows: [client] });
-    const { event, done } = clickEvent('/?open_application=121');
+    const { event, done } = clickEvent('signal');
 
     sw.listeners.notificationclick(event);
     await done();
@@ -218,7 +198,7 @@ describe('service worker: переход по нажатию на уведомл
   it('вкладка со старым бандлом молчит - переход идёт перезагрузкой', async () => {
     const client = windowClient({ answers: false });
     const sw = loadServiceWorker({ windows: [client] });
-    const { event, done } = clickEvent('/?open_application=121');
+    const { event, done } = clickEvent('signal');
 
     sw.listeners.notificationclick(event);
     await done();
@@ -230,7 +210,7 @@ describe('service worker: переход по нажатию на уведомл
   it('отказ navigate не оставляет человека на прежней странице - открывается новое окно', async () => {
     const client = windowClient({ answers: false, navigateFails: true });
     const sw = loadServiceWorker({ windows: [client] });
-    const { event, done } = clickEvent('/?open_application=121');
+    const { event, done } = clickEvent('signal');
 
     sw.listeners.notificationclick(event);
     await done();
@@ -240,7 +220,7 @@ describe('service worker: переход по нажатию на уведомл
 
   it('открытых вкладок нет - адрес открывается новым окном', async () => {
     const sw = loadServiceWorker({ windows: [] });
-    const { event, done } = clickEvent('/?open_application=121');
+    const { event, done } = clickEvent('signal');
 
     sw.listeners.notificationclick(event);
     await done();
@@ -248,9 +228,28 @@ describe('service worker: переход по нажатию на уведомл
     expect(sw.openWindow).toHaveBeenCalledWith('/?open_application=121');
   });
 
-  it('уведомление без адреса ведёт на корень, а не в никуда', async () => {
-    const sw = loadServiceWorker({ windows: [] });
+  it('старая карточка с адресом без сигнала не открывает заявку', async () => {
+    const sw = loadServiceWorker();
     const { event, done } = clickEvent(undefined);
+    event.notification.data.url = '/?open_application=123';
+    sw.listeners.notificationclick(event);
+    await done();
+    expect(sw.openWindow).not.toHaveBeenCalled();
+  });
+
+  it('после повторной проверки сохраняет переход к новостям', async () => {
+    const sw = loadServiceWorker({ windows: [] });
+    const { event, done } = clickEvent('signal');
+    sw.fetch.mockResolvedValueOnce(response({ title: 'Новость', url: '/news' }));
+    sw.listeners.notificationclick(event);
+    await done();
+    expect(sw.openWindow).toHaveBeenCalledWith('/news');
+  });
+
+  it('если адрес не предусмотрен, открывает корень сайта', async () => {
+    const sw = loadServiceWorker({ windows: [] });
+    const { event, done } = clickEvent('signal');
+    sw.fetch.mockResolvedValueOnce(response({ title: 'Событие', url: '//other.example' }));
 
     sw.listeners.notificationclick(event);
     await done();

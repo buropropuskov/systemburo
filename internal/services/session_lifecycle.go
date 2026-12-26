@@ -30,7 +30,7 @@ func lockSessionUser(ctx context.Context, tx *gorm.DB, userID int) (*models.User
 }
 
 // Caller holds the user lock. Empty exceptFamilyID means revoke all sessions.
-func revokeUserSessions(ctx context.Context, tx *gorm.DB, userID int, exceptFamilyID string, now time.Time) (int64, error) {
+func revokeUserSessions(ctx context.Context, tx *gorm.DB, userID int, exceptFamilyID string, now time.Time, resetPersonal bool) (int64, error) {
 	q := tx.WithContext(ctx).Model(&models.RefreshToken{}).Where("user_id = ? AND is_revoked = false", userID)
 	if exceptFamilyID != "" {
 		q = q.Where("(family_id IS NULL OR family_id <> ?)", exceptFamilyID)
@@ -38,6 +38,9 @@ func revokeUserSessions(ctx context.Context, tx *gorm.DB, userID int, exceptFami
 	r := q.Updates(map[string]any{"is_revoked": true, "revoked_at": now})
 	if r.Error != nil {
 		return 0, sessionUnavailable(r.Error)
+	}
+	if err := revokeDeviceTrust(tx.WithContext(ctx), []int{userID}, exceptFamilyID, resetPersonal); err != nil {
+		return 0, sessionUnavailable(err)
 	}
 	return r.RowsAffected, nil
 }

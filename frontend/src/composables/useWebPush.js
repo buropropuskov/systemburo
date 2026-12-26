@@ -1,10 +1,11 @@
-import { ref, computed, onMounted } from 'vue';
-import { getWebPushStatus, subscribeWebPush, unsubscribeWebPush } from '@/api/webPush';
+import { ref, computed, onMounted, onUnmounted } from 'vue';
+import { getWebPushStatus, subscribeWebPush } from '@/api/webPush';
+import { listDevices, deviceAction, DEVICE_CHANGED, announceDeviceChange } from '@/api/devices';
+import { useAuthStore } from '@/stores/auth';
+import { sessionStamp, sessionIdentity, sessionBlocked } from '@/utils/sessionSync';
+import { setPushDelivery } from '@/utils/pushDelivery';
 import {
-  isPushSupported,
-  getCurrentSubscription,
-  subscribeToPush,
-  unsubscribeLocal,
+  isPushSupported, getCurrentSubscription, subscribeToPush, closePushNotifications,
 } from '@/utils/webPushSubscription';
 import { needsIosHomeScreenInstall, iosNeedsSafari } from '@/utils/webPushPlatform';
 import { useDeletionsStore } from '@/stores/deletions';
@@ -27,111 +28,106 @@ export function useWebPush() {
   const serverConfigured = ref(false);
   const vapidKey = ref(null);
   const devices = ref([]);
-  const subscription = ref(null);
+  const currentDevice = ref(null);
+  const localSubscription = ref(false);
   const loading = ref(false);
   const busy = ref(false);
+  const auth = useAuthStore();
+  const stamp = sessionStamp();
+  const owner = sessionIdentity(auth);
+  let disposed = false;
+  let revision = 0;
+  const current = () => !disposed && auth.token && !auth.isImpersonating && !auth.userPayload?.impersonated_by
+    && !sessionBlocked() && stamp === sessionStamp() && owner === sessionIdentity(auth);
 
-  const enabledOnDevice = computed(() => Boolean(subscription.value));
+  // У профиля браузера подписка одна. Её наличие само по себе ничего не
+  // говорит о настройке вошедшего сотрудника и текущем получателе.
+  const enabledOnDevice = computed(() => Boolean(currentDevice.value?.push_enabled
+    && currentDevice.value.push_active && permission.value === 'granted' && localSubscription.value));
 
-  async function loadStatus() {
+  async function refresh() {
+    if (!current()) return;
+    const seq = ++revision;
     loading.value = true;
     try {
-      const status = await getWebPushStatus();
+      if (supported.value) permission.value = Notification.permission;
+      const [rows, status, sub] = await Promise.all([
+        listDevices(),
+        supported.value ? getWebPushStatus().catch(() => null) : null,
+        supported.value ? getCurrentSubscription().catch(() => null) : null,
+      ]);
+      if (!current() || seq !== revision) return;
+      currentDevice.value = rows.find(row => row.current) || null;
       vapidKey.value = status?.public_key || null;
       serverConfigured.value = Boolean(status?.enabled) && Boolean(vapidKey.value);
-      devices.value = Array.isArray(status?.devices) ? status.devices : [];
-    } catch (e) {
-      useDeletionsStore().notify({
-        prefix: 'Не удалось получить статус push-уведомлений: ',
-        bold: e?.message || 'ошибка сети',
-        type: 'error',
+      devices.value = rows;
+      localSubscription.value = Boolean(sub);
+    } catch {
+      if (current() && seq === revision) useDeletionsStore().notify({
+        prefix: 'Не удалось получить настройки уведомлений. Повторите попытку.', type: 'error',
       });
     } finally {
-      loading.value = false;
+      if (seq === revision) loading.value = false;
     }
   }
 
-  async function refreshSubscription() {
-    if (!supported.value) return;
-    subscription.value = await getCurrentSubscription();
-  }
-
-  /** Запрашивает разрешение браузера (если ещё не спрашивали) и подписывает устройство. */
-  async function enable() {
-    if (!supported.value || busy.value || permission.value === 'denied') return;
+  async function change(enabled) {
+    if (!current() || busy.value || !currentDevice.value) return false;
+    if (enabled && (!supported.value || permission.value === 'denied')) return false;
     busy.value = true;
     try {
-      permission.value = await Notification.requestPermission();
-      if (permission.value !== 'granted') return;
-
-      if (!vapidKey.value) await loadStatus();
-      if (!vapidKey.value) throw new Error('На сервере не настроены push-уведомления');
-
-      const sub = await subscribeToPush(vapidKey.value);
-      const keys = sub.toJSON().keys || {};
-      try {
+      if (enabled) {
+        permission.value = await Notification.requestPermission();
+        if (!current() || permission.value !== 'granted') return false;
+        if (!vapidKey.value) await refresh();
+        if (!current() || !vapidKey.value) return false;
+        const sub = await subscribeToPush(vapidKey.value);
+        if (!current()) return false;
+        const keys = sub.toJSON().keys || {};
         await subscribeWebPush({ endpoint: sub.endpoint, p256dh: keys.p256dh, auth: keys.auth });
-      } catch (err) {
-        // Сервер отказал регистрировать подписку - оставлять её в браузере
-        // бессмысленно (пуши всё равно никто не пришлёт), снимаем сразу.
-        await unsubscribeLocal(sub);
-        throw err;
+        if (!current()) return false;
+        if (!await setPushDelivery(true, current)) throw new Error();
+        announceDeviceChange();
+      } else {
+        await deviceAction(currentDevice.value.id, 'disable-push');
+        if (!current()) return false;
+        await setPushDelivery(false, current);
+        await closePushNotifications(current);
       }
-
-      subscription.value = sub;
-      await loadStatus();
-      useDeletionsStore().notify({ bold: 'Push-уведомления', suffix: ' включены на этом устройстве' });
-    } catch (e) {
-      useDeletionsStore().notify({
-        prefix: 'Не удалось включить push-уведомления: ',
-        bold: e?.message || 'ошибка сети',
+      await refresh();
+      if (!current()) return false;
+      useDeletionsStore().notify({ bold: 'Push-уведомления',
+        suffix: enabled ? ' включены на этом устройстве' : ' отключены на этом устройстве' });
+      return true;
+    } catch {
+      if (current()) useDeletionsStore().notify({
+        prefix: enabled ? 'Не удалось включить push-уведомления' : 'Не удалось отключить push-уведомления',
         type: 'error',
       });
+      return false;
     } finally {
       busy.value = false;
     }
   }
 
-  /** Снимает подписку и в браузере, и на сервере. Разрешение браузера при этом не трогается. */
-  async function disable() {
-    if (busy.value) return;
-    busy.value = true;
-    try {
-      const sub = subscription.value || await getCurrentSubscription();
-      if (sub) {
-        await unsubscribeWebPush(sub.endpoint);
-        await unsubscribeLocal(sub);
-      }
-      subscription.value = null;
-      await loadStatus();
-      useDeletionsStore().notify({ bold: 'Push-уведомления', suffix: ' отключены на этом устройстве' });
-    } catch (e) {
-      useDeletionsStore().notify({
-        prefix: 'Не удалось отключить push-уведомления: ',
-        bold: e?.message || 'ошибка сети',
-        type: 'error',
-      });
-    } finally {
-      busy.value = false;
-    }
-  }
-
-  onMounted(async () => {
-    if (!supported.value) return;
-    await Promise.all([loadStatus(), refreshSubscription()]);
+  function reload() { if (!busy.value) void refresh(); }
+  function storage(event) { if (event.key === DEVICE_CHANGED) reload(); }
+  onMounted(() => {
+    window.addEventListener(DEVICE_CHANGED, reload);
+    window.addEventListener('storage', storage);
+    window.addEventListener('focus', reload);
+    void refresh();
+  });
+  onUnmounted(() => {
+    disposed = true;
+    window.removeEventListener(DEVICE_CHANGED, reload);
+    window.removeEventListener('storage', storage);
+    window.removeEventListener('focus', reload);
   });
 
   return {
-    supported,
-    iosNeedsInstall,
-    iosNeedsSafariBrowser,
-    permission,
-    serverConfigured,
-    devices,
-    loading,
-    busy,
-    enabledOnDevice,
-    enable,
-    disable,
+    supported, iosNeedsInstall, iosNeedsSafariBrowser, permission, serverConfigured, devices,
+    loading, busy, currentDevice, enabledOnDevice, refresh,
+    enable: () => change(true), disable: () => change(false),
   };
 }

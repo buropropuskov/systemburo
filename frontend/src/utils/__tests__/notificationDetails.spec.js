@@ -120,6 +120,7 @@ describe('notificationCategory', () => {
 
   it('security/content/system по точным кодам', () => {
     expect(notificationCategory('password_changed')).toBe('security');
+    expect(notificationCategory('device_access_reset')).toBe('security');
     expect(notificationCategory('user_banned')).toBe('security');
     expect(notificationCategory('news_published')).toBe('content');
     expect(notificationCategory('feedback_answered')).toBe('content');

@@ -21,6 +21,14 @@ function mountModal(props = {}) {
 const toggle = (w, key) => w.find(`[data-key="${key}"] .tgl`);
 
 describe('GroupPermissionsModal', () => {
+  it('не позволяет выдать личное право отзыва устройств', () => {
+    const key = 'action.devices.revoke';
+    const node = { key, display_name: 'Отзывать доступ устройств', category: 'Администрирование', personal_only: true };
+    const w = mountModal({ catalog: [...catalog, node] });
+    expect(toggle(w, key).attributes('disabled')).toBeDefined();
+    w.unmount();
+  });
+
   it('Escape закрывает только верхнее окно, не сохраняя изменения', () => {
     const w = mountModal();
     const above = {};
