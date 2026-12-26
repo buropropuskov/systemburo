@@ -701,6 +701,7 @@ func main() {
 		News:                newsHandler,
 		Notifications:       notificationHandler,
 		Push:                pushHandler,
+		Devices:             handlers.NewDeviceHandler(services.NewDeviceService(db)),
 		RequestLogs:         requestLogsHandler,
 		EmployeesHistory:    employeesHistoryHandler,
 		BugReport:           bugReportHandler,

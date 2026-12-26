@@ -185,10 +185,10 @@ export default {
     stateByKey() {
       const result = {};
       for (const node of this.flatCatalog) {
-        const superOnly = !!node.super_only;
+        const personalOrSuperOnly = node.personal_only || node.super_only;
         const inherited = this.groupKeySet.has(node.key);
         const own = this.selectedDirect.has(node.key);
-        if (superOnly) {
+        if (personalOrSuperOnly) {
           result[node.key] = { on: false, source: null, locked: true };
         } else if (inherited) {
           result[node.key] = { on: true, source: 'group', locked: true };

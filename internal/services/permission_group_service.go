@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 
 	"systemburo/internal/apperr"
 	"systemburo/internal/models"
@@ -95,6 +96,9 @@ func (s *PermissionGroupService) Get(ctx context.Context, groupID int) (models.P
 
 // Create создаёт группу с указанными ключами.
 func (s *PermissionGroupService) Create(ctx context.Context, req models.CreatePermissionGroupRequest) (models.PermissionGroupResponse, error) {
+	if slices.Contains(req.Keys, KeyDevicesRevoke) {
+		return models.PermissionGroupResponse{}, apperr.Forbidden("Право отзыва устройств выдаётся только лично")
+	}
 	if err := inputvalidator.DatabaseText(req); err != nil {
 		return models.PermissionGroupResponse{}, err
 	}
@@ -126,6 +130,9 @@ func (s *PermissionGroupService) Create(ctx context.Context, req models.CreatePe
 
 // Update обновляет имя/описание/ключи группы (полная замена ключей).
 func (s *PermissionGroupService) Update(ctx context.Context, groupID int, req models.UpdatePermissionGroupRequest) error {
+	if slices.Contains(req.Keys, KeyDevicesRevoke) {
+		return apperr.Forbidden("Право отзыва устройств выдаётся только лично")
+	}
 	if err := inputvalidator.DatabaseText(req); err != nil {
 		return err
 	}
@@ -174,6 +181,9 @@ func (s *PermissionGroupService) Merge(ctx context.Context, req models.MergePerm
 			return fmt.Errorf("failed to load source grants: %w", err)
 		}
 		uniqKeys := uniqueKeys(existingGrants)
+		if slices.Contains(uniqKeys, KeyDevicesRevoke) {
+			return apperr.Forbidden("Право отзыва устройств выдаётся только лично")
+		}
 
 		newGroup := models.PermissionGroup{Name: req.NewGroupName}
 		if err := tx.Create(&newGroup).Error; err != nil {
@@ -293,8 +303,17 @@ func (s *PermissionGroupService) SetUserRole(ctx context.Context, userID int, ro
 
 // SetUserAdmin переключает флаг администратора у пользователя (выдача/снятие админки).
 func (s *PermissionGroupService) SetUserAdmin(ctx context.Context, userID int, isAdmin bool) error {
-	if err := s.db.WithContext(ctx).Model(&models.User{}).Where("id = ?", userID).
-		Update("is_admin", isAdmin).Error; err != nil {
+	if err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Model(&models.User{}).Where("id = ?", userID).Update("is_admin", isAdmin).Error; err != nil {
+			return err
+		}
+		if !isAdmin {
+			// Повторное повышение не возвращает выданный ранее личный допуск.
+			return tx.Where("user_id = ? AND permission_key = ? AND value = ?", userID, KeyDevicesRevoke, "allow").
+				Delete(&models.UserPermissionOverride{}).Error
+		}
+		return nil
+	}); err != nil {
 		return fmt.Errorf("failed to set admin flag: %w", err)
 	}
 	s.resolver.Invalidate(userID)

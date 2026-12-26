@@ -95,6 +95,8 @@ func TestPushPreviewForEveryCatalogEvent(t *testing.T) {
 				ref["entity_kind"], ref["entity_id"] = "cars", car.ID
 			case services.NotificationTypePasswordRotationReport:
 				ref["variant"] = "marked"
+			case services.NotificationTypeDeviceAccessReset:
+				facts["had_push"] = true
 			case services.NotificationTypeMaintenanceScheduled, services.NotificationTypePasswordExpiring, services.NotificationTypeLoginBlocked, services.NotificationTypeApplicationExpiring:
 				facts["at"], facts["until"] = "2026-10-01T10:00:00Z", "2026-10-01T11:00:00Z"
 			case services.NotificationTypeErrorSpike:

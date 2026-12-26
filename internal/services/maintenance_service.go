@@ -315,6 +315,9 @@ func (s *maintenanceService) Enable(ctx context.Context, adminUserID int, adminU
 				Updates(map[string]any{"is_revoked": true, "revoked_at": time.Now().UTC()}).Error; err != nil {
 				return fmt.Errorf("revoke non-admin refresh tokens: %w", err)
 			}
+			if err := revokeDeviceTrust(tx, userIDs, "", false); err != nil {
+				return fmt.Errorf("revoke non-admin device trust: %w", err)
+			}
 		}
 		auditUserID := &adminUserID
 		return tx.Create(&models.AuthEvent{

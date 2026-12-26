@@ -15,6 +15,7 @@ import (
 // uploads использует FileAccess, остальные классифицированы как public в S1.
 var securityGateEntrances = map[string]string{
 	"GET /health":                    "публичная проверка живости",
+	"POST /api/push/preview":         "проверка сигнала, браузера и права на событие",
 	"POST /api/login":                "проверка пароля и состояния при входе",
 	"POST /api/refresh-token":        "состояние пользователя и запись refresh-cookie",
 	"GET /api/user-types":            "справочник до входа",

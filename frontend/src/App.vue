@@ -81,6 +81,7 @@
 import { defineAsyncComponent } from 'vue'
 import sessionExit from '@/sessionExit'
 import { useSessionTimeout } from '@/composables/useSessionTimeout'
+import { useBrowserDevice } from '@/composables/useBrowserDevice'
 import SessionExpiredModal from './components/SessionExpiredModal.vue'
 import { useAuthStore } from '@/stores/auth'
 import { usePermissionsStore } from '@/stores/permissions'
@@ -123,6 +124,7 @@ export default {
   },
   mixins: [sessionExit],
   setup() {
+    useBrowserDevice()
     return { sessionTimeout: useSessionTimeout() }
   },
   data() {

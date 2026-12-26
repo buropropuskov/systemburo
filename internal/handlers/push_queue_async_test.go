@@ -207,7 +207,7 @@ func TestPushQueueAsync_PagesExcludeLateAndForeignSubscriptions(t *testing.T) {
 	p256dh, auth := fakeSubscriberKeys(t)
 	rows := make([]models.PushSubscription, 205)
 	for i := range rows {
-		rows[i] = models.PushSubscription{UserID: uid, Endpoint: fmt.Sprintf("http://127.0.0.1/page-%d", i), P256dh: p256dh, Auth: auth}
+		rows[i] = boundTestSubscription(t, db, uid, fmt.Sprintf("http://127.0.0.1/page-%d", i), p256dh, auth)
 	}
 	require.NoError(t, db.CreateInBatches(&rows, 100).Error)
 	seedSubscription(t, db, foreign, "http://127.0.0.1/foreign")

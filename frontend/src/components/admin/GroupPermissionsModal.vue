@@ -130,7 +130,7 @@ export default {
         result[node.key] = {
           on: this.selected.has(node.key),
           source: null,
-          locked: !!node.super_only,
+          locked: !!node.super_only || !!node.personal_only,
         };
       }
       return result;
@@ -168,6 +168,7 @@ export default {
       this.close();
     },
     onToggle(key) {
+      if (this.stateByKey[key]?.locked) return;
       const next = new Set(this.selected);
       if (next.has(key)) next.delete(key);
       else next.add(key);

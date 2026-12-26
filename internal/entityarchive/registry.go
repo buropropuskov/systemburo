@@ -153,7 +153,8 @@ func organizationNodes() []Node {
 		// организационная процедура поверх пакета, вне этого среза.
 		{"pd_consents", "user_id IN (" + orgUsers + ")"},
 		{"policy_acknowledgements", "user_id IN (" + orgUsers + ")"},
-		{"push_subscriptions", "user_id IN (" + orgUsers + ")"}, // подписки на веб-push
+		// Browser bindings, sessions and push credentials belong to this
+		// installation only. Deleting their owner clears them by FK cascade.
 		// used_passwords - хеши прежних паролей пользователя, запрет их повторного
 		// использования (#1972). В пакете уже лежит users.password - хеш ДЕЙСТВУЮЩЕГО
 		// пароля, и хеши прежних той же природы и той же чувствительности, отдельной

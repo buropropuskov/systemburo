@@ -399,6 +399,8 @@
 import { apiRequest } from '@/api/client'
 import { useAuthStore } from '@/stores/auth'
 import { announceLogin, sessionStamp, sessionIdentity } from '@/utils/sessionSync'
+import { closePushNotifications } from '@/utils/webPushSubscription'
+import { setPushDelivery } from '@/utils/pushDelivery'
 import { useContactsStore } from '@/stores/contacts'
 import { resolveLoginRedirect } from '@/utils/postLoginRedirect'
 import { capitalize, describeHttpStatus, readApiError } from '@/utils/apiError'
@@ -736,6 +738,10 @@ export default {
             const authStore = useAuthStore()
             announceLogin()
             const login = sessionStamp()
+            const current = () => login === sessionStamp()
+            void closePushNotifications(current).catch(() => {})
+            await setPushDelivery(false, current)
+            if (!current()) { this.isLoading = false; return }
             authStore.setTokens(data.token)
             const identity = sessionIdentity(authStore)
 

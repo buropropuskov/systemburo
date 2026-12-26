@@ -58,13 +58,13 @@ const (
 // PermissionSet -- финальный набор прав юзера.
 type PermissionSet struct {
 	reviewerAssigned bool
-	allowAll  bool                // super-admin: всё разрешено
-	adminAll  bool                // admin: всё, кроме super-only и личных deny
-	inactive  bool                // отсутствующая или архивная учётка
-	banned    bool                // забанен: ничего
-	banReason string              // причина бана (для забаненного)
-	allows    map[string]string   // key -> источник (role|group|override) -- для обычного юзера
-	denies    map[string]struct{} // явные deny (личные для admin; вычтенные для обычного)
+	allowAll         bool                // super-admin: всё разрешено
+	adminAll         bool                // admin: всё, кроме super-only и личных deny
+	inactive         bool                // отсутствующая или архивная учётка
+	banned           bool                // забанен: ничего
+	banReason        string              // причина бана (для забаненного)
+	allows           map[string]string   // key -> источник (role|group|override) -- для обычного юзера
+	denies           map[string]struct{} // явные deny (личные для admin; вычтенные для обычного)
 }
 
 // NewPermissionResolver конструирует resolver с кешом по умолчанию (30s TTL).
@@ -76,6 +76,10 @@ func NewPermissionResolver(db *gorm.DB) *PermissionResolver {
 func (s *PermissionSet) Has(key string) bool {
 	if s.banned || s.inactive {
 		return false
+	}
+	if key == KeyDevicesRevoke {
+		_, denied := s.denies[key]
+		return !denied && (s.allowAll || (s.adminAll && s.allows[key] == SourceOverride && s.Has(KeyPageAdminUsers)))
 	}
 	if key == KeyGuideReviewer {
 		_, ok := s.allows[key]
@@ -293,7 +297,7 @@ func (r *PermissionResolver) computeSet(ctx context.Context, userID int) (Permis
 	// Администратор: всё кроме super-only и личных deny-override. Роль/группы не нужны.
 	if user.IsAdmin {
 		var overrides []models.UserPermissionOverride
-		err := r.db.WithContext(ctx).Where("user_id = ? AND (value = ? OR permission_key = ?)", userID, "deny", KeyGuideReviewer).Find(&overrides).Error
+		err := r.db.WithContext(ctx).Where("user_id = ? AND (value = ? OR permission_key IN ?)", userID, "deny", []string{KeyGuideReviewer, KeyDevicesRevoke}).Find(&overrides).Error
 		if err != nil {
 			return PermissionSet{}, err
 		}
@@ -350,6 +354,9 @@ func (r *PermissionResolver) computeSet(ctx context.Context, userID int) (Permis
 		return PermissionSet{}, fmt.Errorf("failed to load overrides: %w", err)
 	}
 	for _, o := range overrides {
+		if o.PermissionKey == KeyDevicesRevoke {
+			continue
+		}
 		switch o.Value {
 		case "deny":
 			denies[o.PermissionKey] = struct{}{}
@@ -428,6 +435,9 @@ func (r *PermissionResolver) collectGroupGrants(ctx context.Context, groupIDs []
 
 // applyGrant применяет одну запись grant (allow/deny) к наборам, обновляя источник.
 func applyGrant(key, value, source string, allows map[string]string, denies map[string]struct{}) {
+	if key == KeyDevicesRevoke && source != SourceOverride {
+		return
+	}
 	switch value {
 	case "allow":
 		if _, denied := denies[key]; !denied {

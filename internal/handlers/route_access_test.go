@@ -108,7 +108,14 @@ func TestRouteAccess_Registry(t *testing.T) {
 			return tok
 		}
 		name := fmt.Sprintf("route_access_%d", len(tokens))
-		tok := testutil.RegisterAndLogin(t, e, name, "pass123", 1, td.OrgID, td.CompanyID)
+		var tok string
+		if set == services.KeyPageAdminUsers+"|"+services.KeyDevicesRevoke {
+			// A personal grant is effective only for a current administrator.
+			// TestDeviceRevokePermission_PersonalAdminOnly also checks non-admins.
+			tok = testutil.RegisterManager(t, e, name, td.OrgID, td.CompanyID)
+		} else {
+			tok = testutil.RegisterAndLogin(t, e, name, "pass123", 1, td.OrgID, td.CompanyID)
+		}
 		uid := getUserID(t, db, name)
 		allowed := map[string]bool{}
 		for _, k := range granted {

@@ -1,12 +1,13 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import sessionExit from '../sessionExit'
-import { announceLogin, sessionBlocked } from '@/utils/sessionSync'
+import { announceLogin, invalidateTab, sessionBlocked } from '@/utils/sessionSync'
 
 const stub = vi.hoisted(() => ({
   request: vi.fn(), sub: vi.fn(), notify: vi.fn(), clear: vi.fn(), reset: vi.fn(),
-  server: vi.fn(), local: vi.fn(), close: vi.fn(),
+  delivery: vi.fn(), server: vi.fn(), local: vi.fn(), close: vi.fn(),
 }))
+vi.mock('@/utils/pushDelivery', () => ({ setPushDelivery: stub.delivery }))
 vi.mock('@/api/client', () => ({ apiRequest: stub.request }))
 vi.mock('@/api/webPush', () => ({ unsubscribeWebPush: stub.server }))
 vi.mock('@/utils/webPushSubscription', () => ({
@@ -22,6 +23,7 @@ let wrapper
 const push = vi.fn().mockResolvedValue(undefined)
 beforeEach(() => {
   vi.clearAllMocks()
+  stub.delivery.mockResolvedValue(true)
   announceLogin()
   wrapper = mount({
     mixins: [sessionExit],
@@ -53,69 +55,65 @@ describe('Завершение сеанса', () => {
     else stub.request.mockResolvedValueOnce({ ok: false, status: 401 })
     await wrapper.vm.logout()
     expect(stub.clear).toHaveBeenCalledOnce()
+    expect(stub.delivery).toHaveBeenCalledOnce()
+    expect(stub.delivery).toHaveBeenCalledWith(false, expect.any(Function))
     expect(sessionBlocked()).toBe(true)
     expect(stub.notify).toHaveBeenCalledWith(expect.objectContaining({ type: 'warning' }))
   })
-  it.each(['успех', 'ошибка сервера', 'ошибка браузера'])('завершает уведомления независимо (%s)', async mode => {
-    const sub = { endpoint: 'https://push.example/device' }
-    stub.sub.mockResolvedValueOnce(sub)
-    if (mode === 'ошибка сервера') stub.server.mockRejectedValueOnce(new Error())
-    if (mode === 'ошибка браузера') stub.local.mockRejectedValueOnce(new Error())
+  it.each([true, false])('явный выход закрывает карточки, сохраняя подписку, наличие подписки %s', async exists => {
+    stub.sub.mockResolvedValue(exists ? { endpoint: 'https://push.example/device' } : null)
     stub.request.mockResolvedValueOnce({ ok: true })
     await wrapper.vm.logout()
     expect(stub.request).toHaveBeenCalledOnce()
-    expect(stub.server).toHaveBeenCalledWith(sub.endpoint, expect.any(AbortSignal))
-    expect(stub.local).toHaveBeenCalledWith(sub)
+    expect(stub.delivery.mock.calls.map(([state]) => state)).toEqual([false, true])
+    expect(stub.server).not.toHaveBeenCalled()
+    expect(stub.local).not.toHaveBeenCalled()
     expect(stub.close).toHaveBeenCalledOnce()
-    if (mode === 'успех') expect(stub.notify).not.toHaveBeenCalled()
-    else expect(stub.notify).toHaveBeenCalledWith(expect.objectContaining({
+    expect(stub.notify).not.toHaveBeenCalled()
+  })
+
+  it('предупреждает, если браузер не смог закрыть карточки', async () => {
+    stub.close.mockRejectedValueOnce(new Error())
+    stub.request.mockResolvedValueOnce({ ok: true })
+    await wrapper.vm.logout()
+    expect(stub.notify).toHaveBeenCalledWith(expect.objectContaining({
       type: 'warning', prefix: expect.stringContaining('уведомлений'),
     }))
   })
 
-  it('закрывает показанные уведомления, даже если подписки уже нет', async () => {
-    stub.sub.mockResolvedValueOnce(null)
-    stub.request.mockResolvedValueOnce({ ok: true })
-    await wrapper.vm.logout()
-    expect(stub.close).toHaveBeenCalledOnce()
-    expect(stub.local).not.toHaveBeenCalled()
-    expect(stub.server).not.toHaveBeenCalled()
-  })
-
-  it('не ждёт ответа сети для отключения подписки и ограничивает ожидание сервера', async () => {
+  it('при зависании очистки не блокирует выход и не снимает запрет', async () => {
     vi.useFakeTimers()
     try {
-      const sub = { endpoint: 'https://push.example/device' }
-      let finish
-      stub.sub.mockResolvedValueOnce(sub)
-      stub.server.mockReturnValueOnce(new Promise(resolve => { finish = resolve }))
+      stub.close.mockReturnValueOnce(new Promise(() => {}))
       stub.request.mockResolvedValueOnce({ ok: true })
       const pending = wrapper.vm.logout()
-      await vi.advanceTimersByTimeAsync(0)
-      expect(stub.local).toHaveBeenCalledWith(sub)
-      expect(stub.close).toHaveBeenCalledOnce()
       await vi.advanceTimersByTimeAsync(2000)
       await pending
-      expect(stub.server.mock.calls[0][1].aborted).toBe(true)
+      expect(stub.delivery).toHaveBeenCalledOnce()
+      expect(stub.delivery).toHaveBeenCalledWith(false, expect.any(Function))
       expect(stub.notify).toHaveBeenCalledWith(expect.objectContaining({ type: 'warning' }))
       expect(stub.request).toHaveBeenCalledOnce()
-      announceLogin()
-      finish({})
-      await vi.advanceTimersByTimeAsync(0)
-      expect(stub.local).toHaveBeenCalledOnce()
-      expect(stub.close).toHaveBeenCalledOnce()
     } finally { vi.useRealTimers() }
   })
 
   it('не отключает подписку, полученную после смены сеанса', async () => {
     let finish
-    stub.sub.mockReturnValueOnce(new Promise(resolve => { finish = resolve }))
+    stub.close.mockReturnValueOnce(new Promise(resolve => { finish = resolve }))
     const pending = wrapper.vm.logout()
     announceLogin()
-    finish({ endpoint: 'https://push.example/next' })
+    finish()
     await pending
     expect(stub.server).not.toHaveBeenCalled()
     expect(stub.local).not.toHaveBeenCalled()
+    expect(stub.request).not.toHaveBeenCalled()
+  })
+
+  it('при истечении входа закрывает карточки, сохраняя разрешённую фоновую доставку', async () => {
+    invalidateTab()
+    await flushPromises()
+    expect(stub.close).toHaveBeenCalledOnce()
+    expect(stub.local).not.toHaveBeenCalled()
+    expect(stub.delivery).not.toHaveBeenCalled()
     expect(stub.request).not.toHaveBeenCalled()
   })
 

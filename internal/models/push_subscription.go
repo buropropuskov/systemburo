@@ -7,9 +7,13 @@ import "time"
 // подписка с тем же endpoint обновляет владельца и ключи вместо дубля, см.
 // services.PushService.Subscribe.
 type PushSubscription struct {
-	ID     int  `json:"id"`
-	UserID int  `gorm:"index" json:"user_id"`
-	User   User `gorm:"constraint:OnDelete:CASCADE" json:"-"`
+	DeviceID       *int   `gorm:"uniqueIndex" json:"-"`
+	FamilyID       string `gorm:"size:36" json:"-"`
+	BindingVersion string `gorm:"size:36" json:"-"`
+	Paused         bool   `gorm:"not null;default:false" json:"-"`
+	ID             int    `json:"id"`
+	UserID         int    `gorm:"index" json:"user_id"`
+	User           User   `gorm:"constraint:OnDelete:CASCADE" json:"-"`
 	// Endpoint -- URL push-сервиса браузера, выдаётся PushManager.subscribe() и
 	// уникален на весь мир. Основа upsert при повторной подписке.
 	Endpoint string `gorm:"size:512;uniqueIndex" json:"endpoint"`
@@ -51,6 +55,7 @@ type PushStatusResponse struct {
 // PushSubscription.toJSON() браузера (endpoint + вложенные keys.p256dh/keys.auth) --
 // фронт передаёт объект подписки как есть, без пересборки.
 type PushSubscribeRequest struct {
+	Auto     bool   `json:"auto"`
 	Endpoint string `json:"endpoint" validate:"required"`
 	Keys     struct {
 		P256dh string `json:"p256dh" validate:"required"`

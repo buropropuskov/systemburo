@@ -32,7 +32,10 @@ func NewPushHandler(service services.PushService) *PushHandler {
 // @Failure      401 {object} models.HTTPError
 // @Router       /notifications/push/status [get]
 func (h *PushHandler) GetStatus(c *echo.Context) error {
-	userID := GetUserID(c)
+	userID, _, err := currentDeviceIdentity(c)
+	if err != nil {
+		return err
+	}
 	devices, err := h.service.ListDevices(c.Request().Context(), userID)
 	if err != nil {
 		return err
@@ -59,13 +62,16 @@ func (h *PushHandler) GetStatus(c *echo.Context) error {
 // @Failure      401 {object} models.HTTPError
 // @Router       /notifications/push/subscribe [post]
 func (h *PushHandler) Subscribe(c *echo.Context) error {
-	userID := GetUserID(c)
+	userID, _, err := currentDeviceIdentity(c)
+	if err != nil {
+		return err
+	}
 	var req models.PushSubscribeRequest
 	if err := BindAndValidate(c, &req); err != nil {
 		return err
 	}
-	if err := h.service.Subscribe(c.Request().Context(), userID, req.Endpoint, req.Keys.P256dh, req.Keys.Auth, c.Request().UserAgent()); err != nil {
-		return echo.NewHTTPError(http.StatusBadRequest, err.Error())
+	if err := h.service.Subscribe(c.Request().Context(), userID, browserDeviceKey(c), req, c.Request().UserAgent()); err != nil {
+		return err
 	}
 	return RespondMessage(c, "Подписка сохранена")
 }
@@ -84,7 +90,10 @@ func (h *PushHandler) Subscribe(c *echo.Context) error {
 // @Failure      401 {object} models.HTTPError
 // @Router       /notifications/push/subscribe [delete]
 func (h *PushHandler) Unsubscribe(c *echo.Context) error {
-	userID := GetUserID(c)
+	userID, _, err := currentDeviceIdentity(c)
+	if err != nil {
+		return err
+	}
 	endpoint := c.QueryParam("endpoint")
 	if endpoint == "" {
 		var req models.PushUnsubscribeRequest
@@ -95,10 +104,10 @@ func (h *PushHandler) Unsubscribe(c *echo.Context) error {
 		}
 	}
 	if endpoint == "" {
-		return echo.NewHTTPError(http.StatusBadRequest, "endpoint is required")
+		return echo.NewHTTPError(http.StatusBadRequest, "Не указан адрес подписки")
 	}
-	if err := h.service.Unsubscribe(c.Request().Context(), userID, endpoint); err != nil {
-		return echo.NewHTTPError(http.StatusBadRequest, err.Error())
+	if err := h.service.Unsubscribe(c.Request().Context(), userID, browserDeviceKey(c), endpoint); err != nil {
+		return err
 	}
 	return RespondMessage(c, "Подписка снята")
 }

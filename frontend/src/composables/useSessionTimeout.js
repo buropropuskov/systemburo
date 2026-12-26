@@ -1,4 +1,5 @@
 import { reactive, watch } from 'vue'
+import { DEVICE_CHANGED } from '@/api/devices'
 import { useAuthStore } from '@/stores/auth'
 import { usePermissionsStore } from '@/stores/permissions'
 import { invalidateTab, sessionBlocked, sessionIdentity, sessionStamp } from '@/utils/sessionSync'
@@ -118,7 +119,7 @@ export function useSessionTimeout() {
       else sync()
     }
     function storage(event) {
-      if (event.key === CHANGED) sync()
+      if (event.key === CHANGED || event.key === DEVICE_CHANGED) sync()
     }
 
     async function run(action, finalCheck = false) {
@@ -215,6 +216,7 @@ export function useSessionTimeout() {
       }
     } catch { /* При запрете канала используем событие хранилища. */ }
     window.addEventListener('storage', storage)
+    window.addEventListener(DEVICE_CHANGED, sync)
     window.addEventListener('focus', resume)
     window.addEventListener('online', resume)
     window.addEventListener('pageshow', resume)
@@ -227,6 +229,7 @@ export function useSessionTimeout() {
       pending?.abort()
       channel?.close()
       window.removeEventListener('storage', storage)
+      window.removeEventListener(DEVICE_CHANGED, sync)
       window.removeEventListener('focus', resume)
       window.removeEventListener('online', resume)
       window.removeEventListener('pageshow', resume)

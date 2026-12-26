@@ -40,6 +40,8 @@ func AllModels() []interface{} {
 		&models.AccountOwnerVerification{},
 		&models.UserBanHistory{},
 		&models.RefreshToken{},
+		&models.BrowserDevice{},
+		&models.UserDevice{},
 		&models.AuthSession{},
 		&models.AuthEvent{},
 		// Прежние пароли учётной записи: по ним отсекается повтор при смене.
@@ -249,6 +251,9 @@ func AutoMigrate(db *gorm.DB) error {
 		return err
 	}
 	if err := InitializeAuthSessions(db); err != nil {
+		return err
+	}
+	if err := InitializeDeviceBindings(db); err != nil {
 		return err
 	}
 	if err := InstallPublicationConstraints(db); err != nil {

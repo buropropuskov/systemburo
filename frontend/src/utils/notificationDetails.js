@@ -108,6 +108,7 @@ const EXACT_CATEGORY = {
   application_withdrawn: 'passage',
   application_passage_first: 'passage',
   password_changed: 'security',
+  device_access_reset: 'security',
   user_banned: 'security',
   user_unbanned: 'security',
   login_blocked: 'security',

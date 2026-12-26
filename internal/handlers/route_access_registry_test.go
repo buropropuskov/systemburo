@@ -332,7 +332,14 @@ var routeAccessRegistry = map[string]routeAccess{
 	"POST /api/license-plate-formats/bulk/restore": perm("page.admin.directories"),
 
 	// login
-	"POST /api/login": public("вход"),
+	"POST /api/login":                                  public("вход"),
+	"POST /api/push/preview":                           public("краткосрочный сигнал привязанного браузера с повторной проверкой владельца"),
+	"GET /api/devices":                                 self("свои устройства"),
+	"POST /api/devices/bind":                           self("привязка своего входа"),
+	"PUT /api/devices/current":                         self("режим своего браузера"),
+	"POST /api/devices/:id/:action":                    self("управление своим устройством"),
+	"GET /api/admin/users/:userId/devices":             perm("page.admin.users", "action.devices.revoke"),
+	"POST /api/admin/users/:userId/devices/:id/revoke": perm("page.admin.users", "action.devices.revoke"),
 
 	// logout
 	"POST /api/logout": self("отзыв своей сессии"),

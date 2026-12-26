@@ -19,6 +19,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	webpush "github.com/SherClockHolmes/webpush-go"
+	"github.com/google/uuid"
 	"gorm.io/gorm"
 
 	"systemburo/internal/models"
@@ -84,8 +85,20 @@ func seedPushUser(t *testing.T, db *gorm.DB, td testutil.TestData, username stri
 func seedSubscription(t *testing.T, db *gorm.DB, userID int, endpoint string) {
 	t.Helper()
 	p256dh, auth := fakeSubscriberKeys(t)
-	sub := models.PushSubscription{UserID: userID, Endpoint: endpoint, P256dh: p256dh, Auth: auth}
+	sub := boundTestSubscription(t, db, userID, endpoint, p256dh, auth)
 	require.NoError(t, db.Create(&sub).Error)
+}
+
+func boundTestSubscription(t *testing.T, db *gorm.DB, userID int, endpoint, p256dh, auth string) models.PushSubscription {
+	t.Helper()
+	now := time.Now().UTC()
+	device := models.BrowserDevice{KeyHash: services.BrowserKeyHash(services.NewBrowserKey()), BindingVersion: uuid.NewString(), LastUsedAt: now}
+	require.NoError(t, db.Create(&device).Error)
+	until := now.Add(time.Hour)
+	require.NoError(t, db.Create(&models.UserDevice{UserID: userID, DeviceID: device.ID, PushEnabled: true,
+		IsPersonal: true, TrustedUntil: &until, LastLoginAt: now}).Error)
+	return models.PushSubscription{UserID: userID, Endpoint: endpoint, P256dh: p256dh, Auth: auth,
+		DeviceID: &device.ID, BindingVersion: device.BindingVersion, FamilyID: uuid.NewString()}
 }
 
 // TestPushService_Send_DeliversAndRecordsSuccess: push-сервис отвечает 201 - подписка
@@ -137,7 +150,7 @@ func TestPushService_Send_SetsHighUrgency(t *testing.T) {
 	svc.Send(context.Background(), userID, services.PushPayload{Title: "T", Message: "M", Type: "application_created", NotificationID: 1})
 
 	assert.Equal(t, "high", gotUrgency)
-	assert.Equal(t, "86400", gotTTL, "сутки хранения недоставленного сообщения")
+	assert.Equal(t, "600", gotTTL, "десять минут хранения сигнала до истечения срока")
 }
 
 // TestPushService_Send_SubjectHasSingleMailtoScheme: в подписи VAPID адрес контакта

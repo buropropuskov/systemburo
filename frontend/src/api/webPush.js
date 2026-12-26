@@ -7,7 +7,7 @@ import { apiRequest } from './client';
  */
 async function unwrap(res, fallback) {
   const body = await res.json();
-  if (!res.ok) throw new Error(body?.message || fallback);
+  if (!res.ok) throw Object.assign(new Error(body?.message || fallback), { status: res.status });
   return body;
 }
 
@@ -27,10 +27,11 @@ export async function getWebPushStatus() {
  * endpoint и вложенные keys.p256dh/keys.auth. User-Agent сервер берёт из заголовка
  * запроса сам, в теле его передавать не нужно.
  */
-export async function subscribeWebPush({ endpoint, p256dh, auth }) {
+export async function subscribeWebPush({ endpoint, p256dh, auth, auto = false }) {
   const res = await apiRequest('/notifications/push/subscribe', {
     method: 'POST',
-    body: JSON.stringify({ endpoint, keys: { p256dh, auth } }),
+    body: JSON.stringify({ endpoint, keys: { p256dh, auth }, ...(auto && { auto: true }) }),
+    ...(auto && { silent: true, silent403: true, localServerErrors: true }),
   });
   return unwrap(res, 'Не удалось включить push-уведомления');
 }

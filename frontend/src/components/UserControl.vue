@@ -410,32 +410,10 @@
         v-if="selectedUser"
         class="modal-body-inner"
       >
-        <nav
-          class="modal-tabs"
-          role="tablist"
-        >
-          <button
-            type="button"
-            class="modal-tab"
-            :class="{ 'modal-tab--active': activeTab === 'profile' }"
-            role="tab"
-            :aria-selected="activeTab === 'profile'"
-            @click="activeTab = 'profile'"
-          >
-            Профиль
-          </button>
-          <button
-            type="button"
-            class="modal-tab"
-            :class="{ 'modal-tab--active': activeTab === 'logins' }"
-            role="tab"
-            :aria-selected="activeTab === 'logins'"
-            data-testid="user-tab-logins"
-            @click="activeTab = 'logins'"
-          >
-            История входов
-          </button>
-        </nav>
+        <UserEditorTabs
+          v-model="activeTab"
+          :show-devices="canRevokeDevices"
+        />
 
         <div
           v-show="activeTab === 'profile'"
@@ -724,6 +702,11 @@
             :current-user-name="currentUserName"
           />
         </div>
+        <AdminUserDevices
+          v-if="activeTab === 'devices' && canRevokeDevices"
+          :key="selectedUser.id"
+          :user-id="selectedUser.id"
+        />
       </div>
     </BaseModal>
 
@@ -1043,11 +1026,13 @@ import HintTooltip from './ui/HintTooltip.vue';
 import ToggleSwitch from './ui/ToggleSwitch.vue';
 import UserHistoryModal from './UserHistoryModal.vue';
 import UserLoginHistory from './UserLoginHistory.vue';
+import AdminUserDevices from './admin/AdminUserDevices.vue';
 import UserAccessModal from './admin/UserAccessModal.vue';
 import UserAccessPlacesModal from './admin/UserAccessPlacesModal.vue';
 import UserBulkOperationsModal from './UserBulkOperationsModal.vue';
 import { useDeletionsStore } from '@/stores/deletions';
-import { usePermissionsStore } from '@/stores/permissions';
+import UserEditorTabs from './admin/UserEditorTabs.vue';
+import { userEditorAccess } from './admin/userEditorAccess';
 import { useAuthStore } from '@/stores/auth';
 import { emptyNewUser, userCreationSession } from './userCreationForm';
 import { startImpersonation } from '@/api/impersonation';
@@ -1081,6 +1066,8 @@ export default {
     ToggleSwitch,
     UserHistoryModal,
     UserLoginHistory,
+    AdminUserDevices,
+    UserEditorTabs,
     UserAccessModal,
     UserAccessPlacesModal,
     UserBulkOperationsModal,
@@ -1160,29 +1147,8 @@ export default {
     };
   },
   computed: {
+    ...userEditorAccess,
     ...mapState(useOrganizationsStore, { organizations: 'items' }),
-    // Кнопка режима «войти как пользователь» (#1912). Право - не единственное
-    // условие: от имени самого себя входить некуда, а архивная и заблокированная
-    // учётные записи не пускают и собственного владельца.
-    canImpersonate() {
-      if (!usePermissionsStore().hasPermission('user.impersonate')) return false;
-      const user = this.selectedUser;
-      if (!user || user.is_active === false || user.is_banned) return false;
-      const auth = useAuthStore();
-      if (user.username === auth.username) return false;
-      // Заведомо закрытые случаи прячем, чтобы кнопка не обещала невозможного.
-      // Полное правило - на бэкенде: набор прав цели клиенту неизвестен, и
-      // именно бэкенд остаётся тем, кто отказывает.
-      if (user.is_super_admin) return false;
-      return !user.is_admin || auth.isSuperAdmin;
-    },
-    // Окно прав доступа целиком стоит на permission.audit.manage: этим правом на
-    // бэкенде закрыты и каталог ключей, и эффективные права цели, и роли с
-    // группами. Без права окно открывалось бы пустым и с чередой отказов, поэтому
-    // прячем сам вход в него.
-    canManageAccess() {
-      return usePermissionsStore().hasPermission('permission.audit.manage');
-    },
     ...mapState(useCompaniesStore, { companies: 'items' }),
     showArchive() {
       return this.listMode === 'archive';
@@ -2864,45 +2830,6 @@ export default {
   width: auto;
 }
 
-/* Вкладки модалки редактирования */
-.modal-tabs {
-  display: flex;
-  gap: 4px;
-  border-bottom: 1px solid var(--border);
-  margin-bottom: 20px;
-}
-
-.modal-tab {
-  border: none;
-  background: none;
-  font: inherit;
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--text-muted);
-  padding: 8px 16px 12px;
-  cursor: pointer;
-  position: relative;
-  transition: color 0.15s ease;
-}
-
-.modal-tab:hover {
-  color: var(--text);
-}
-
-.modal-tab--active {
-  color: var(--accent-text);
-}
-
-.modal-tab--active::after {
-  content: '';
-  position: absolute;
-  left: 12px;
-  right: 12px;
-  bottom: -1px;
-  height: 3px;
-  border-radius: 3px 3px 0 0;
-  background: var(--accent);
-}
 
 .tab-panel {
   animation: tab-fade 0.18s ease;

@@ -39,6 +39,7 @@ type idorSwap struct {
 // проверен отдельным тестом (имя теста сверяется с исходниками пакета), либо объект
 // не принадлежит организации.
 var idorCoveredElsewhere = map[string]string{
+	"POST /api/devices/:id/:action":                              "проверка чужого устройства для всех действий в TestDeviceActionsAreOwnerScoped",
 	"GET /api/account-owner/users/:id":                           "доступ к статусу требует прямого полномочия (internal/services, TestAccountOwnerLookupHTTP)",
 	"POST /api/account-owner/users/:id":                          "требует прямого полномочия и не даёт подтвердить себя (internal/services, TestAccountOwnerLookupHTTP)",
 	"POST /api/applications/:id/history/:event_id/account-owner": "событие привязано к заявке, отдельное право проверено в internal/services (TestAccountOwnerLookupHTTP и TestAccountOwnerConfirmationForApproval)",

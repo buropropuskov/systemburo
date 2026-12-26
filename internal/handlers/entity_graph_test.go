@@ -136,14 +136,17 @@ func TestOrganizationGraph_NoUnaccountedCascades(t *testing.T) {
 	require.NotEmpty(t, rows, "обход information_schema не нашёл ни одного каскада от графа - "+
 		"замок сам ничего не проверил бы, это тоже повод остановиться")
 
-	// Рабочий сеанс живёт только на текущей установке. Он удаляется вместе
-	// с владельцем, но не должен вернуться при импорте организации.
-	require.False(t, inGraph["auth_sessions"])
-	sessionLinks := 0
+	// Сеансы, доверие и ключи доставки удаляются вместе с владельцем.
+	// Восстанавливать их на другой установке нельзя.
+	localLinks := map[string]int{"auth_sessions": 0, "user_devices": 0, "push_subscriptions": 0}
+	for table := range localLinks {
+		require.False(t, inGraph[table], table)
+	}
+	require.False(t, inGraph["browser_devices"])
 	var missing []string
 	for _, r := range rows {
-		if r.Parent == "users" && r.ParentColumn == "id" && r.Child == "auth_sessions" && r.Col == "user_id" {
-			sessionLinks++
+		if _, local := localLinks[r.Child]; local && r.Parent == "users" && r.ParentColumn == "id" && r.Col == "user_id" {
+			localLinks[r.Child]++
 			continue
 		}
 		if inGraph[r.Child] {
@@ -155,7 +158,9 @@ func TestOrganizationGraph_NoUnaccountedCascades(t *testing.T) {
 		}
 		missing = append(missing, fmt.Sprintf("%s (родитель %s, колонка %s)", r.Child, r.Parent, r.Col))
 	}
-	require.Equal(t, 1, sessionLinks, "должен остаться ровно один каскад от владельца к его сеансам")
+	for table, links := range localLinks {
+		require.Equal(t, 1, links, "должен остаться ровно один каскад от владельца к %s", table)
+	}
 	require.Empty(t, missing, "ON DELETE CASCADE от узла графа сносит таблицу вне графа и вне "+
 		"cascadeExemptions - добавь ей узел в organizationNodes() или явную причину в исключениях: %v", missing)
 }

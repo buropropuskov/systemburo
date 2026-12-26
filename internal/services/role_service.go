@@ -116,7 +116,7 @@ func (s *RoleService) Create(ctx context.Context, req models.CreateRoleRequest) 
 			return nil
 		}
 		var baseGrants []models.RolePermissionGrant
-		if err := tx.Where("role_id = ?", base.ID).Find(&baseGrants).Error; err != nil {
+		if err := tx.Where("role_id = ? AND permission_key <> ?", base.ID, KeyDevicesRevoke).Find(&baseGrants).Error; err != nil {
 			return fmt.Errorf("failed to load base role grants: %w", err)
 		}
 		if len(baseGrants) == 0 {
@@ -234,7 +234,7 @@ func (s *RoleService) SetPermissions(ctx context.Context, roleID int, keys []str
 		if !IsValidKey(k) {
 			return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("Неизвестный ключ права: %s", k))
 		}
-		if IsSuperOnly(k) {
+		if IsSuperOnly(k) || k == KeyDevicesRevoke {
 			return echo.NewHTTPError(http.StatusForbidden, "Эти права нельзя выдать через роль")
 		}
 		unique = append(unique, k)

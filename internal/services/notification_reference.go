@@ -33,6 +33,9 @@ type notificationReference struct {
 }
 
 type notificationEventFacts struct {
+	HadSession             bool      `json:"had_session,omitempty"`
+	HadPersonal            bool      `json:"had_personal,omitempty"`
+	HadPush                bool      `json:"had_push,omitempty"`
 	HiddenFromFeed         bool      `json:"hidden_from_feed,omitempty"`
 	AllChangesAcknowledged bool      `json:"all_changes_acknowledged,omitempty"`
 	AcknowledgedChanges    []int     `json:"acknowledged_changes,omitempty"`
@@ -185,6 +188,8 @@ func validNotificationReference(ref notificationReference) bool {
 		return false
 	}
 	switch ref.Type {
+	case NotificationTypeDeviceAccessReset:
+		return f.HadSession || f.HadPersonal || f.HadPush
 	case NotificationTypeApplicationElementsChanged:
 		if ref.ApplicationID <= 0 || ref.ActorID <= 0 || len(ref.EventKey) != 32 {
 			return false

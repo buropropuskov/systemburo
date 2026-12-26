@@ -67,6 +67,7 @@ type Dependencies struct {
 	News                *handlers.NewsHandler
 	Notifications       *handlers.NotificationHandler
 	Push                *handlers.PushHandler
+	Devices             *handlers.DeviceHandler
 	RequestLogs         *handlers.RequestLogsHandler
 	EmployeesHistory    *handlers.EmployeesHistoryHandler
 	BugReport           *handlers.BugReportHandler
@@ -300,6 +301,7 @@ func Setup(e *echo.Echo, d Dependencies) {
 	loginHandlers = append(loginHandlers, mw.SmallAuthBodyBudget)
 	api.POST("/login", auth.Login, loginHandlers...)
 	api.POST("/refresh-token", auth.RefreshToken, mw.SmallAuthBodyBudget)
+	api.POST("/push/preview", push.Preview, mw.SmallAuthBodyBudget, mw.RateLimit(120, 60))
 	api.GET("/user-types", auth.GetUserTypes)
 	// Публичный статус техработ - без JWT, чтобы страница /maintenance и форма /login
 	// могли его опросить.
@@ -375,6 +377,10 @@ func Setup(e *echo.Echo, d Dependencies) {
 	protected.POST("/auth/session/confirm", handlers.SessionTimeout(d.SessionClock, services.SessionConfirm), mw.SmallAuthBodyBudget)
 	protected.POST("/auth/session/extend", handlers.SessionTimeout(d.SessionClock, services.SessionExtend), mw.SmallAuthBodyBudget)
 	protected.POST("/logout-all", auth.LogoutAll, mw.SmallAuthBodyBudget)
+	protected.POST("/devices/bind", d.Devices.Bind, mw.SmallAuthBodyBudget)
+	protected.GET("/devices", d.Devices.List)
+	protected.PUT("/devices/current", d.Devices.Update, mw.SmallAuthBodyBudget)
+	protected.POST("/devices/:id/:action", d.Devices.Action, mw.SmallAuthBodyBudget)
 	protected.GET("/user-data", auth.GetUserData)
 	protected.GET("/users/me", auth.GetCurrentUser)
 	protected.GET("/users/current", auth.GetCurrentUser)
@@ -722,6 +728,9 @@ func Setup(e *echo.Echo, d Dependencies) {
 	// Управление пользователями - page.admin.users (Ф5, ранее service checkAdmin
 	// по type-коду manager/buropropuskov). Тот же ключ, что и у FE-роута раздела.
 	requireUsers := mw.RequirePermissionV2(permResolver, denialLog, services.KeyPageAdminUsers)
+	requireDeviceRevoke := mw.RequirePermissionV2(permResolver, denialLog, services.KeyDevicesRevoke)
+	protected.GET("/admin/users/:userId/devices", d.Devices.AdminList, requireUsers, requireDeviceRevoke)
+	protected.POST("/admin/users/:userId/devices/:id/revoke", d.Devices.AdminRevoke, requireUsers, requireDeviceRevoke, mw.SmallAuthBodyBudget)
 	protected.GET("/account-owner/access", d.AccountOwner.Access)
 	protected.GET("/account-owner/users/:id", d.AccountOwner.Confirmation)
 	protected.POST("/account-owner/users/:id", d.AccountOwner.Confirm, mw.SmallAuthBodyBudget)

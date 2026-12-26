@@ -573,4 +573,7 @@ func SweepRoutine(ctx context.Context, db *gorm.DB, tokenDays, notificationDays,
 			slog.Info("уборка выполнена", "target", p.target, "deleted", res.Deleted, "older_than", p.cutoff.Format(time.DateOnly))
 		}
 	}
+	if err := SweepDeviceBindings(ctx, db, now, pushSubscriptionDays); err != nil {
+		slog.Error("не удалось очистить неиспользуемые привязки устройств", "error", err)
+	}
 }

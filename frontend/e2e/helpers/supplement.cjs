@@ -63,7 +63,6 @@ async function createUser(request, token, { username, organizationId, lastName }
   const users = await apiGet(request, token, '/users/all');
   const created = users.find((u) => u.username === username);
   if (!created) throw new Error(`user ${username} not found after create`);
-  await changeInitialPassword(request, username);
   return { id: created.id, username, password: PASSWORD, lastName };
 }
 
@@ -112,7 +111,7 @@ async function markOnboardingDone(request, user) {
  * ответственным, ActionBar схлопывает два шага в одну кнопку «Согласовать и принять»
  * и раздельные круги согласования проверить уже нечем.
  */
-async function createSupplementFixture(request) {
+async function createSupplementFixture(request, newUserContext) {
   const token = await loginAsSuperAdmin(request);
   const sfx = uniqSuffix();
 
@@ -164,7 +163,15 @@ async function createSupplementFixture(request) {
     await apiPost(request, token, `/users/${user.id}/permission-groups/${group.id}`);
   }
   for (const user of [applicant, approver, acceptor]) {
-    await markOnboardingDone(request, user);
+    // Вход другого сотрудника в том же браузере завершает сеанс администратора.
+    // Каждой роли нужен собственный набор cookie, как и в шагах сценария.
+    const employee = await newUserContext();
+    try {
+      await changeInitialPassword(employee, user.username);
+      await markOnboardingDone(employee, user);
+    } finally {
+      await employee.dispose();
+    }
   }
 
   // Согласующий по заявке - это required_approval в организации автора: заявка,

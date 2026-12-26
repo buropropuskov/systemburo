@@ -30,8 +30,9 @@ import (
 // IP и User-Agent нужны и для audit log (AuthEvent), и для binding на refresh
 // токен. nil допустим (обратная совместимость / тесты без meta).
 type RequestMeta struct {
-	IPAddress string
-	UserAgent string
+	IPAddress  string
+	UserAgent  string
+	BrowserKey string `json:"-"`
 }
 
 // AuthService defines the auth business logic interface.
@@ -547,6 +548,17 @@ func (s *authService) Login(ctx context.Context, req models.LoginRequest, meta *
 			if err := createAuthSession(ctx, tx, current.ID, familyID, now); err != nil {
 				return err
 			}
+			if meta != nil && meta.BrowserKey != "" {
+				loginStage = "device binding"
+				if err := BindDeviceLogin(ctx, tx, current.ID, familyID, meta.BrowserKey, meta.UserAgent, now); err != nil {
+					return err
+				}
+				if current.IsBanned {
+					if err := pauseDeviceFamily(tx, current.ID, familyID, now, true); err != nil {
+						return err
+					}
+				}
+			}
 			user = *current
 			return nil
 		})
@@ -638,6 +650,10 @@ func (s *authService) RefreshToken(ctx context.Context, req models.RefreshTokenR
 		if !user.IsActive {
 			return apperr.Forbidden("Учётная запись отключена")
 		}
+		stage = "browser lock"
+		if err := lockRefreshBrowser(tx, user.ID, hashRefreshToken(raw)); err != nil {
+			return err
+		}
 		var stored models.RefreshToken
 		stage = "token lookup"
 		err = tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("user_id = ? AND token_hash = ?", user.ID, hashRefreshToken(raw)).First(&stored).Error
@@ -658,6 +674,9 @@ func (s *authService) RefreshToken(ctx context.Context, req models.RefreshTokenR
 			}
 			stage = "family invalidation"
 			if err := tx.Model(&models.RefreshToken{}).Where("user_id = ? AND family_id = ? AND is_revoked = false", user.ID, stored.FamilyID).Updates(map[string]any{"is_revoked": true, "revoked_at": now}).Error; err != nil {
+				return err
+			}
+			if err := pauseDeviceFamily(tx, user.ID, stored.FamilyID, now, true); err != nil {
 				return err
 			}
 			reused = true
@@ -726,8 +745,12 @@ func (s *authService) Logout(ctx context.Context, username string, req models.Lo
 		if _, err := lockSessionUser(ctx, tx, user.ID); err != nil {
 			return err
 		}
+		hash := hashRefreshToken(req.GetRefreshToken())
+		if err := lockRefreshBrowser(tx, user.ID, hash); err != nil {
+			return err
+		}
 		var stored models.RefreshToken
-		err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("user_id = ? AND token_hash = ?", user.ID, hashRefreshToken(req.GetRefreshToken())).First(&stored).Error
+		err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("user_id = ? AND token_hash = ?", user.ID, hash).First(&stored).Error
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil
 		}
@@ -740,7 +763,12 @@ func (s *authService) Logout(ctx context.Context, username string, req models.Lo
 		} else {
 			q = q.Where("family_id = ?", stored.FamilyID)
 		}
-		return q.Updates(map[string]any{"is_revoked": true, "revoked_at": time.Now().UTC()}).Error
+		now := time.Now().UTC()
+		result := q.Updates(map[string]any{"is_revoked": true, "revoked_at": now})
+		if result.Error != nil || result.RowsAffected == 0 {
+			return result.Error
+		}
+		return pauseDeviceFamily(tx, user.ID, stored.FamilyID, now, false)
 	})
 	if err != nil {
 		return sessionTransactionError(err)
@@ -765,7 +793,7 @@ func (s *authService) LogoutAll(ctx context.Context, username string) (int, erro
 			return err
 		}
 		var err error
-		count, err = revokeUserSessions(ctx, tx, user.ID, "", time.Now().UTC())
+		count, err = revokeUserSessions(ctx, tx, user.ID, "", time.Now().UTC(), false)
 		return err
 	})
 	if err != nil {

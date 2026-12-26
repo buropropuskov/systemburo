@@ -16,6 +16,7 @@ import (
 
 	"systemburo/internal/crypto"
 	"systemburo/internal/models"
+	"systemburo/internal/services"
 
 	"gorm.io/gorm"
 )
@@ -65,6 +66,7 @@ const (
 	// диске (см. applicationFileRows в export.go). Список файлов пакета (manifest.Files)
 	// ссылается сюда через RowID.
 	applicationFilesTable = "application_files"
+	legacyPushTable       = "push_subscriptions"
 	// importConflictExamples - сколько занятых id показывать в отказе на таблицу: список
 	// не обязан быть полным, оператору нужно только опознать конфликт и понять, где смотреть.
 	importConflictExamples = 5
@@ -133,7 +135,8 @@ func Import(ctx context.Context, db *gorm.DB, dir string, opt ImportOptions) (Im
 	// или ослабит чек внутри Verify в будущей правке. insertTable/findConflicts строят SQL
 	// по имени таблицы через quoteIdent - оно обязано быть в белом списке графа, а не
 	// просто существовать в базе, независимо от результата Verify.
-	if err := checkTablesInGraph(v.Manifest.Type, v.Manifest.Tables); err != nil {
+	restoreFiles := restorableTables(v.Manifest)
+	if err := checkTablesInGraph(v.Manifest.Type, restoreFiles); err != nil {
 		res.Problems = append(res.Problems, err.Error())
 		return res, err
 	}
@@ -146,9 +149,14 @@ func Import(ctx context.Context, db *gorm.DB, dir string, opt ImportOptions) (Im
 			"лягут нечитаемым шифротекстом, и разворот об этом не узнает")
 	}
 
-	tables, err := loadPackageTables(dir, v.Manifest.Tables, opt.Decrypt)
+	tables, err := loadPackageTables(dir, restoreFiles, opt.Decrypt)
 	if err != nil {
 		return res, err
+	}
+	var skipped int
+	tables, skipped = excludeDeviceGrants(tables)
+	if skipped > 0 {
+		res.Warnings = append(res.Warnings, fmt.Sprintf("Пропущено разрешений на отзыв доступа устройств: %d. Их выдаёт суперадминистратор этой установки.", skipped))
 	}
 	for _, t := range tables {
 		res.Rows += int64(len(t.rows))
@@ -197,6 +205,18 @@ func Import(ctx context.Context, db *gorm.DB, dir string, opt ImportOptions) (Im
 		return res, fmt.Errorf("запись пакета в базу: %w", err)
 	}
 	return res, nil
+}
+
+// Never load delivery addresses or keys from old organization packages.
+// Keep the verified manifest intact for the caller and for integrity checks.
+func restorableTables(m Manifest) []TableFile {
+	files := make([]TableFile, 0, len(m.Tables))
+	for _, file := range m.Tables {
+		if m.Type != TypeOrganization || file.Table != legacyPushTable {
+			files = append(files, file)
+		}
+	}
+	return files
 }
 
 // checkTablesInGraph отказывает, если манифест ссылается хоть на одну таблицу вне графа
@@ -276,6 +296,32 @@ func loadPackageTables(dir string, files []TableFile, dec Decryptor) ([]packageT
 		out = append(out, t)
 	}
 	return out, nil
+}
+
+// Only a local superadministrator can grant device revocation. Keep explicit
+// denials and other overrides. Drop matching IDs before checking for conflicts.
+func excludeDeviceGrants(tables []packageTable) ([]packageTable, int) {
+	kept := tables[:0]
+	skipped := 0
+	for _, table := range tables {
+		if table.name == "user_permission_overrides" {
+			rows, ids := table.rows[:0], table.ids[:0]
+			for i, row := range table.rows {
+				if row["permission_key"] == services.KeyDevicesRevoke && row["value"] == "allow" {
+					skipped++
+					continue
+				}
+				rows = append(rows, row)
+				ids = append(ids, table.ids[i])
+			}
+			if len(rows) == 0 && len(table.rows) != 0 {
+				continue
+			}
+			table.rows, table.ids = rows, ids
+		}
+		kept = append(kept, table)
+	}
+	return kept, skipped
 }
 
 // An archive proves integrity of a backup, not provenance of a live server event.

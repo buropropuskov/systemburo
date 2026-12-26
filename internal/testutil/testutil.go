@@ -135,7 +135,7 @@ var tables = []string{
 	"citizenships",
 	"companies_users", "organization_users",
 	"user_onboarding_progress",
-	"auth_events", "auth_sessions", "refresh_tokens", "used_passwords", "users",
+	"auth_events", "auth_sessions", "user_devices", "browser_devices", "refresh_tokens", "used_passwords", "users",
 	"roles",
 	"companies", "organizations", "user_types",
 }
@@ -661,6 +661,7 @@ func setupTestApp(t *testing.T, withConsentGate, withPasswordGate bool, gates *S
 		News:                newsHandler,
 		Notifications:       notificationHandler,
 		Push:                pushHandler,
+		Devices:             handlers.NewDeviceHandler(services.NewDeviceService(db)),
 		RequestLogs:         requestLogsHandler,
 		EmployeesHistory:    employeesHistoryHandler,
 		BugReport:           bugReportHandler,

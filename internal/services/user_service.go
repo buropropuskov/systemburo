@@ -604,7 +604,7 @@ func (s *userService) updatePassword(ctx context.Context, callerUserID int, user
 				return err
 			}
 		}
-		if _, err := revokeUserSessions(ctx, tx, user.ID, keepFamily, now); err != nil {
+		if _, err := revokeUserSessions(ctx, tx, user.ID, keepFamily, now, !selfChange); err != nil {
 			return err
 		}
 		if selfChange || !s.mailReady() || user.Email == nil || *user.Email == "" {
@@ -1023,7 +1023,7 @@ func (s *userService) setActive(ctx context.Context, username string, active boo
 		if !active {
 			// Отзываем активные refresh-токены: существующая сессия гаснет в пределах
 			// TTL access-токена (login/refresh уже блокируются по is_active).
-			if _, err := revokeUserSessions(ctx, tx, user.ID, "", time.Now().UTC()); err != nil {
+			if _, err := revokeUserSessions(ctx, tx, user.ID, "", time.Now().UTC(), true); err != nil {
 				return err
 			}
 		}
