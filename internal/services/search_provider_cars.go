@@ -13,8 +13,7 @@ import (
 // uniqueCarSearchProvider ищет по реестру машин (unique_cars).
 //
 // Зеркалит buildCarsQuery (unique_car_service.go): тот же набор колонок (номер, марка,
-// формат, организация, компания), та же ветка слитно-раздельного номера через
-// normalize.Plate и тот же фильтр видимости -- свои записи, своей организации, своей
+// формат, организация, компания) и тот же фильтр видимости -- свои записи, своей организации, своей
 // компании, полный срез только по разрешению системного раздела реестра.
 type uniqueCarSearchProvider struct{}
 
@@ -22,17 +21,24 @@ func (uniqueCarSearchProvider) Type() SearchEntityType { return SearchTypeCars }
 func (uniqueCarSearchProvider) Title() string          { return "Автомобили" }
 func (uniqueCarSearchProvider) PermissionKey() string  { return KeyEntityCarsRead }
 
-func (uniqueCarSearchProvider) Search(ctx context.Context, db *gorm.DB, req searchRequest) ([]SearchItem, error) {
+func globalCarSearchCondition(raw string) (string, []interface{}) {
+	if key := fullPlateKey(raw); key != "" {
+		return fullPlateCondition("uc.number"), []interface{}{key}
+	}
 	cols := []string{"uc.number", "uc.mark", "lpf.name", "o.name", "c.name"}
-	cond, args := searchCondition(cols, req.Raw)
+	cond, args := searchCondition(cols, raw)
 	// Номер с пробелами и без: "А 777 АА" находится по "А777АА" и наоборот. Условие
 	// повторяет buildCarsQuery -- расходиться этим двум местам нельзя, иначе поиск и
 	// реестр начнут отвечать по-разному на один и тот же номер.
-	if strings.ContainsAny(req.Raw, "0123456789") {
+	if strings.ContainsAny(raw, "0123456789") {
 		cond += " OR REPLACE(uc.number, ' ', '') ILIKE ?"
-		args = append(args, "%"+normalize.Plate(req.Raw)+"%")
+		args = append(args, "%"+normalize.Plate(raw)+"%")
 	}
+	return cond, args
+}
 
+func (uniqueCarSearchProvider) Search(ctx context.Context, db *gorm.DB, req searchRequest) ([]SearchItem, error) {
+	cond, args := globalCarSearchCondition(req.Raw)
 	cond, args, nearOnly, rankArgs := searchWithNearPlate(cond, args, "uc.number", req.Raw)
 	rows := make([]searchRow, 0, req.Limit+1)
 	// Запрос строится на соединении транзакции: порог нечёткого сравнения выставляется
