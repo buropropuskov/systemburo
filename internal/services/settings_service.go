@@ -160,6 +160,9 @@ func (s *settingsService) loadCache() {
 	var settings []models.SystemSetting
 	s.db.Find(&settings)
 	for _, st := range settings {
+		if st.Key == SessionPolicyKey || st.Key == "migration.auth_sessions_v1" {
+			continue
+		}
 		s.cache[st.Key] = st
 	}
 }

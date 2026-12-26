@@ -131,8 +131,12 @@ func (s *sessionAccessService) verify(ctx context.Context, identity models.Sessi
 		}
 		return models.SessionIdentity{}, apperr.Forbidden("Учётная запись отключена")
 	}
+	now := s.now().UTC()
+	family := liveSessionTokens(s.db.WithContext(ctx).Model(&models.RefreshToken{}), now).
+		Select("1").
+		Where("refresh_tokens.user_id = ? AND refresh_tokens.family_id = ? AND refresh_tokens.is_revoked = false AND refresh_tokens.expires_at > ?", owner.ID, identity.FamilyID, now)
 	var live bool
-	err = s.db.WithContext(ctx).Raw(`SELECT EXISTS (SELECT 1 FROM refresh_tokens WHERE user_id = ? AND family_id = ? AND is_revoked = false AND expires_at > ?)`, owner.ID, identity.FamilyID, s.now().UTC()).Scan(&live).Error
+	err = s.db.WithContext(ctx).Raw("SELECT EXISTS (?)", family).Scan(&live).Error
 	if err != nil {
 		return models.SessionIdentity{}, sessionCheckUnavailable(err)
 	}
@@ -218,8 +222,12 @@ func (s *sessionAccessService) ResolveRefreshCookie(ctx context.Context, raw str
 	if s.db == nil {
 		return models.SessionIdentity{}, sessionCheckUnavailable(nil)
 	}
+	now := s.now().UTC()
 	var token models.RefreshToken
-	err = s.db.WithContext(ctx).Where("token_hash = ? AND is_revoked = false AND expires_at > ?", hashRefreshToken(raw), s.now().UTC()).First(&token).Error
+	err = liveSessionTokens(s.db.WithContext(ctx).Model(&models.RefreshToken{}), now).
+		Select("refresh_tokens.*").
+		Where("refresh_tokens.token_hash = ? AND refresh_tokens.is_revoked = false AND refresh_tokens.expires_at > ?", hashRefreshToken(raw), now).
+		First(&token).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return models.SessionIdentity{}, invalidSession()
 	}

@@ -2,6 +2,7 @@
   <div
     v-if="!sessionClosing"
     id="app"
+    :class="{ 'session-checking': sessionTimeout.state.verifying }"
   >
     <NavMenu
       v-if="showChrome"
@@ -62,12 +63,25 @@
       @changed="onPasswordChanged"
       @logout="logout"
     />
+    <SessionExpiredModal
+      v-if="sessionTimeout.state.mode && !sessionTimeout.state.leaving"
+      :mode="sessionTimeout.state.mode"
+      :time-remaining="sessionTimeout.state.timeRemaining"
+      :max-time="sessionTimeout.state.maxTime"
+      :busy="sessionTimeout.state.busy"
+      :error="sessionTimeout.state.error"
+      @logout="sessionTimeout.logout(logout)"
+      @extend-session="sessionTimeout.extend"
+      @confirm-presence="sessionTimeout.confirm"
+    />
   </div>
 </template>
 
 <script>
 import { defineAsyncComponent } from 'vue'
 import sessionExit from '@/sessionExit'
+import { useSessionTimeout } from '@/composables/useSessionTimeout'
+import SessionExpiredModal from './components/SessionExpiredModal.vue'
 import { useAuthStore } from '@/stores/auth'
 import { usePermissionsStore } from '@/stores/permissions'
 import { useOnboardingStore } from '@/stores/onboarding'
@@ -83,7 +97,6 @@ import ScrollTopButton from './components/ScrollTopButton.vue';
 import ConfirmDialog from './components/ConfirmDialog.vue';
 import DirtyConfirmModal from './components/DirtyConfirmModal.vue';
 import PassageRevertModal from './components/PassageRevertModal.vue';
-import OnboardingTour from './components/onboarding/OnboardingTour.vue';
 import ImpersonationBanner from './components/ImpersonationBanner.vue';
 import BanOverlay from './components/BanOverlay.vue';
 import PDConsentOverlay from './components/PDConsentOverlay.vue';
@@ -100,13 +113,18 @@ export default {
     PassageRevertModal,
     DeleteNotifications: defineAsyncComponent(() => import('./components/DeleteNotifications.vue')),
     GlobalSearchPanel: defineAsyncComponent(() => import('./components/GlobalSearchPanel.vue')),
-    OnboardingTour,
+    // Проверка срока нужна сразу, обучение — только после входа.
+    OnboardingTour: defineAsyncComponent(() => import('./components/onboarding/OnboardingTour.vue')),
     ImpersonationBanner,
     BanOverlay,
     PDConsentOverlay,
     ChangePasswordModal,
+    SessionExpiredModal,
   },
   mixins: [sessionExit],
+  setup() {
+    return { sessionTimeout: useSessionTimeout() }
+  },
   data() {
     return {
       menuUnreadCount: 0,
@@ -358,6 +376,11 @@ export default {
 </script>
 
 <style>
+/* При проверке истёкшего срока скрываем также окна, перенесённые в body. */
+body:has(#app.session-checking) > * {
+  display: none !important;
+}
+
 * {
     font-family: 'Montserrat', sans-serif;
     padding: 0;

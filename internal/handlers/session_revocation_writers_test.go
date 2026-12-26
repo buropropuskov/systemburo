@@ -52,7 +52,7 @@ func s4WriterFailRevoke(t *testing.T, db *gorm.DB, userID int, deferred bool) {
 }
 
 func TestSessionWriters_OwnPasswordFamily(t *testing.T) {
-	for _, cookieKind := range []string{"live", "foreign", "revoked", "expired", "legacy", "missing"} {
+	for _, cookieKind := range []string{"live", "foreign", "revoked", "expired", "legacy", "missing", "no-session"} {
 		t.Run(cookieKind, func(t *testing.T) {
 			_, db, cleanup := testutil.SetupTestApp(t)
 			defer cleanup()
@@ -63,6 +63,12 @@ func TestSessionWriters_OwnPasswordFamily(t *testing.T) {
 			now := time.Now().UTC()
 			const currentFamily = "d4cbdcf8-52dd-45b1-b149-bae7cf2ff651"
 			current := s4WriterToken(t, db, owner.ID, "current-cookie", currentFamily, now, false)
+			if cookieKind != "no-session" {
+				require.NoError(t, db.Create(&models.AuthSession{
+					UserID: owner.ID, FamilyID: currentFamily, LastActivityAt: now,
+					ExpiresAt: now.Add(time.Hour), SessionPolicy: models.DefaultSessionPolicy(),
+				}).Error)
+			}
 			// More than one active row in a family must survive together.
 			sibling := s4WriterToken(t, db, owner.ID, "current-sibling", currentFamily, now, false)
 			second := s4WriterToken(t, db, owner.ID, "second-cookie", "d4cbdcf8-52dd-45b1-b149-bae7cf2ff652", now, false)
@@ -72,7 +78,7 @@ func TestSessionWriters_OwnPasswordFamily(t *testing.T) {
 			require.NoError(t, db.Model(&expired).Update("expires_at", now.Add(-time.Hour)).Error)
 			s4WriterToken(t, db, owner.ID, "legacy-cookie", "", now, false)
 			cookie := cookieKind + "-cookie"
-			if cookieKind == "live" {
+			if cookieKind == "live" || cookieKind == "no-session" {
 				cookie = "current-cookie"
 			}
 			require.NoError(t, services.NewUserService(db, nil).ChangeOwnPassword(context.Background(), owner.ID,

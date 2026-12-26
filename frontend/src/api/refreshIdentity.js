@@ -9,7 +9,7 @@ export function requestIdentity(auth) {
 }
 
 function assertCurrent(flight) {
-  if (inFlight !== flight || sessionBlocked() || requestIdentity(flight.auth) !== flight.identity) {
+  if (flight.signal.aborted || inFlight !== flight || sessionBlocked() || requestIdentity(flight.auth) !== flight.identity) {
     throw new Error('refresh: session changed')
   }
 }
@@ -35,6 +35,7 @@ async function performRefresh(flight) {
   for (let attempt = 0; ; attempt++) {
     assertCurrent(flight)
     const response = await fetch(`${API_BASE_URL}/refresh-token`, {
+      signal: flight.signal,
       method: 'POST',
       credentials: 'include',
       headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
@@ -70,9 +71,19 @@ export function ensureRefreshed(auth, returnToActor = false) {
   }
   const identity = requestIdentity(auth)
   if (inFlight?.auth === auth && inFlight.identity === identity) return inFlight.promise
-  const flight = { auth, identity, returnToActor }
+  // Общий запрос переживает отмену одного потребителя, но имеет свой предел.
+  const controller = new AbortController()
+  const flight = { auth, identity, returnToActor, signal: controller.signal }
   inFlight = flight
-  flight.promise = performRefresh(flight).finally(() => {
+  let timer
+  const limit = new Promise((_, reject) => {
+    timer = setTimeout(() => {
+      controller.abort()
+      reject(new Error('refresh: timeout'))
+    }, 10000)
+  })
+  flight.promise = Promise.race([performRefresh(flight), limit]).finally(() => {
+    clearTimeout(timer)
     if (inFlight === flight) inFlight = null
   })
   return flight.promise

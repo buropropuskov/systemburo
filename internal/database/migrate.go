@@ -40,6 +40,7 @@ func AllModels() []interface{} {
 		&models.AccountOwnerVerification{},
 		&models.UserBanHistory{},
 		&models.RefreshToken{},
+		&models.AuthSession{},
 		&models.AuthEvent{},
 		// Прежние пароли учётной записи: по ним отсекается повтор при смене.
 		&models.UsedPassword{},
@@ -245,6 +246,9 @@ func AutoMigrate(db *gorm.DB) error {
 		return err
 	}
 	if err := db.AutoMigrate(AllModels()...); err != nil {
+		return err
+	}
+	if err := InitializeAuthSessions(db); err != nil {
 		return err
 	}
 	if err := InstallPublicationConstraints(db); err != nil {
