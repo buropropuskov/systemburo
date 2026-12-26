@@ -235,6 +235,79 @@ if [ "$ENCRYPTED" = false ]; then
   log "ВНИМАНИЕ: копия НЕ шифруется по явному разрешению BACKUP_ALLOW_UNENCRYPTED=yes и содержит персональные данные в открытом виде"
 fi
 
+# Отбираем только контейнер сервиса текущего проекта, в том числе остановленный.
+# Отказ при двух экземплярах или замене контейнера безопаснее смешанной копии.
+uploads_container() {
+  local service=backend id
+  if [[ "$ENVIRONMENT" == local ]]; then service=go-backend; fi
+  id="$("${COMPOSE[@]}" ps --all --quiet "$service")" || return 1
+  [[ "$id" =~ ^[a-zA-Z0-9][a-zA-Z0-9_.-]*$ ]] || return 1
+  printf '%s\n' "$id"
+}
+
+select_uploads_source() {
+  local info key dest type source extra workdir="" configured="" parent="" exact="" kind="" expected
+  UPLOADS_CONTAINER="$(uploads_container)" || return 1
+  # inspect не выводит остальные параметры контейнера, в том числе пароли.
+  # %q экранирует разделители. Не исполняем вывод как команды оболочки.
+  info="$(docker inspect --format '{{printf "workdir\t%q\n" .Config.WorkingDir}}
+{{- range .Config.Env}}{{if and (ge (len .) 12) (eq (slice . 0 12) "UPLOAD_PATH=")}}{{printf "path\t%q\n" .}}{{end}}{{end}}
+{{- range .Mounts}}{{if or (eq .Destination "/app") (and (ge (len .Destination) 12) (eq (slice .Destination 0 12) "/app/uploads"))}}
+{{- printf "mount\t%q\t%q\t" .Destination .Type}}{{if eq .Type "volume"}}{{printf "%q\n" .Name}}{{else}}{{printf "%q\n" .Source}}{{end}}
+{{- end}}{{end}}' "$UPLOADS_CONTAINER")" || return 1
+  while IFS=$'\t' read -r key dest type source extra; do
+    [[ -z "$extra" ]] || return 1
+    case "$key" in
+      workdir) [[ -z "$workdir" && "$dest" == '"/app"' ]] || return 1; workdir=$dest ;;
+      path)
+        [[ -z "$configured" && "$dest" =~ ^\"UPLOAD_PATH=(\./|/app/)?uploads/?\"$ ]] || return 1
+        configured=$dest ;;
+      mount)
+        [[ "$source" == \"*\" && "$source" != *\\* ]] || return 1
+        source=${source:1:${#source}-2}
+        case "$dest" in
+          '"/app/uploads/'*) return 1 ;; # отдельная привязка внутри каталога
+          '"/app/uploads"')
+            [[ -z "$exact" && -n "$source" ]] || return 1
+            exact=$source; kind=$type ;;
+          '"/app"')
+            [[ -z "$parent" && "$type" == '"bind"' && -n "$source" ]] || return 1
+            parent=$source ;;
+        esac ;;
+      *) return 1 ;;
+    esac
+  done <<< "$info"
+  # Без UPLOAD_PATH сервер берёт ./uploads относительно WORKDIR /app.
+  [[ -n "$workdir" ]] || return 1
+  UPLOADS_HOST=""
+  if [[ -n "$exact" ]]; then
+    case "$kind" in
+      '"volume"') [[ "$exact" =~ ^[a-zA-Z0-9][a-zA-Z0-9_.-]*$ ]] || return 1; return 0 ;;
+      '"bind"') UPLOADS_HOST=$exact ;;
+      *) return 1 ;;
+    esac
+  else
+    [[ "$parent" == "$(pwd -P)" ]] || return 1
+    UPLOADS_HOST="$parent/uploads"
+  fi
+  [[ -d "$UPLOADS_HOST" && "$UPLOADS_HOST" == "$(realpath -e -- "$UPLOADS_HOST")" ]] || return 1
+  expected="$(realpath -e -- "${UPLOAD_HOST_PATH:-$UPLOADS_HOST}")" || return 1
+  [[ "$expected" == "$UPLOADS_HOST" && "$UPLOADS_HOST" == /*/* ]] || return 1
+  local backups
+  backups="$(realpath -e -- "$BACKUP_DIR")" || return 1
+  [[ "$backups/" != "$UPLOADS_HOST/"* && "$UPLOADS_HOST/" != "$backups/"* && "$(pwd -P)/" != "$UPLOADS_HOST/"* ]] || return 1
+  UPLOADS_ID="$(stat -c '%d:%i' -- "$UPLOADS_HOST")" || return 1
+  # При упаковке bind на хосте не захватывать вложенные точки монтирования.
+  awk -v prefix="$UPLOADS_HOST/" '{gsub(/\\040/, " ", $5); if (index($5, prefix)==1) exit 1}' /proc/self/mountinfo
+}
+
+WITH_FILES=false
+if [[ "$BACKUP_UPLOADS_MODE" == daily || "$TODAY_DOW" == 7 || "$TODAY_DOM" == 01 ]]; then
+  WITH_FILES=true
+  FAIL_REASON="не подтверждён каталог вложений текущей установки. Проверьте контейнер приложения, UPLOAD_PATH и подключённые каталоги"
+  select_uploads_source || on_error
+fi
+
 # --- база данных ---
 journal_checkpoint() {
   local -a server=(backend ./server)
@@ -245,7 +318,7 @@ journal_checkpoint() {
 JOURNAL_POSITION=""
 CHECKPOINT_FILE=""
 if [ -n "${DESTRUCTION_JOURNAL_WRITER_DSN:-}${DESTRUCTION_JOURNAL_INSTALLATION:-}${DESTRUCTION_JOURNAL_KEY:-}" ] &&
-   { [ "$BACKUP_UPLOADS_MODE" = daily ] || [ "$TODAY_DOW" = 7 ] || [ "$TODAY_DOM" = 01 ]; }; then
+   [ "$WITH_FILES" = true ]; then
   if ! JOURNAL_POSITION="$(journal_checkpoint)"; then
     JOURNAL_POSITION=""
     log "Независимое восстановление недоступно для этой копии: журнал не подтвердил начальную позицию"
@@ -283,37 +356,28 @@ encrypt_file "$DB_RAW" "$DB_FILE"
 UPLOADS_FILE=""
 ARCHIVE_FILE=""
 
-# pack_files собирает tar.gz из тома или каталога хоста. Локально uploads смонтирован
-# каталогом проекта, на сервере - именованным томом; поддержаны оба варианта, иначе
-# скрипт нельзя проверить там, где его пишут.
-pack_files() {
-  local out="$1" volume="$2" host_dir="$3"
-  if [ -n "$volume" ]; then
-    # umask задаётся внутри контейнера: маска процесса-хозяина на процесс в
-    # контейнере не распространяется, и без этой строки архив тома ложился бы
-    # с правами 644 при закрытых остальных файлах копии.
-    docker run --rm -v "$volume":/data:ro -v "$WORK_DIR":/out alpine:3.20 \
-      sh -c "umask 077 && tar czf '/out/$(basename "$out")' -C /data ."
+if [ "$WITH_FILES" = true ]; then
+  FAIL_REASON="не удалось заархивировать вложения текущей установки"
+  UPLOADS_RAW="${WORK_DIR}/buro-uploads-${STAMP}.tar.gz"
+  if [[ -n "$UPLOADS_HOST" ]]; then
+    [[ "$(stat -c '%d:%i' -- "$UPLOADS_HOST")" == "$UPLOADS_ID" ]] || on_error
+    tar czf "$UPLOADS_RAW" -C "$UPLOADS_HOST" .
+    [[ "$(stat -c '%d:%i' -- "$UPLOADS_HOST")" == "$UPLOADS_ID" ]] || on_error
   else
-    tar czf "$out" -C "$host_dir" .
+    # Подключение от уже найденного контейнера не создаёт новый том по имени.
+    # Файл с правами 600 создаёт оператор на хосте. Контейнеру не нужен доступ к копиям.
+    docker run --rm --network none --volumes-from "$UPLOADS_CONTAINER:ro" alpine:3.20 \
+      tar czf - -C /app/uploads . > "$UPLOADS_RAW"
   fi
-}
+  FAIL_REASON="контейнер приложения сменился или стал недоступен во время копирования. Повторите копирование"
+  [[ "$(uploads_container)" == "$UPLOADS_CONTAINER" ]] || on_error
+  FAIL_REASON="архив вложений текущей установки не читается"
+  tar -tzf "$UPLOADS_RAW" >/dev/null
+  log "загруженные файлы заархивированы: $(numfmt --to=iec "$(stat -c %s "$UPLOADS_RAW")" 2>/dev/null || stat -c %s "$UPLOADS_RAW")"
 
-if [ "$BACKUP_UPLOADS_MODE" = "daily" ] || [ "$TODAY_DOW" = "7" ] || [ "$TODAY_DOM" = "01" ]; then
-  UPLOADS_VOL="$(docker volume ls --format '{{.Name}}' | grep '_uploads$' | head -1 || true)"
-  UPLOADS_HOST="${UPLOAD_PATH:-./uploads}"
-  if [ -n "$UPLOADS_VOL" ] || [ -d "$UPLOADS_HOST" ]; then
-    FAIL_REASON="не удалось заархивировать загруженные файлы"
-    UPLOADS_RAW="${WORK_DIR}/buro-uploads-${STAMP}.tar.gz"
-    pack_files "$UPLOADS_RAW" "$UPLOADS_VOL" "$UPLOADS_HOST"
-    log "загруженные файлы заархивированы: $(numfmt --to=iec "$(stat -c %s "$UPLOADS_RAW")" 2>/dev/null || stat -c %s "$UPLOADS_RAW")"
-
-    FAIL_REASON="не удалось зашифровать архив файлов"
-    UPLOADS_FILE="${UPLOADS_RAW}$(suffix)"
-    encrypt_file "$UPLOADS_RAW" "$UPLOADS_FILE"
-  else
-    log "ВНИМАНИЕ: ни тома, ни каталога загруженных файлов не найдено, файлы в копию не вошли"
-  fi
+  FAIL_REASON="не удалось зашифровать архив файлов"
+  UPLOADS_FILE="${UPLOADS_RAW}$(suffix)"
+  encrypt_file "$UPLOADS_RAW" "$UPLOADS_FILE"
 
   ARCHIVE_HOST="${ARCHIVE_HOST_PATH:-./archive}"
   if [ -d "$ARCHIVE_HOST" ]; then
