@@ -36,6 +36,9 @@ func (applicationSearchProvider) Title() string          { return "Заявки"
 func (applicationSearchProvider) PermissionKey() string { return KeyPagePersonal }
 
 func applicationSearchCondition(raw string, viewerID int) (string, []interface{}) {
+	if number := fullApplicationNumber(raw); number != "" {
+		return exactApplicationNumber("a.application_number", number)
+	}
 	if key := fullPlateKey(raw); key != "" {
 		return visibleFullPlate(key, viewerID)
 	}

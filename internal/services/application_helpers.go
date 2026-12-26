@@ -719,6 +719,9 @@ func applyOwnApplicationFilters(query *gorm.DB, filter ApplicationFilter, userID
 }
 
 func centerSearchCondition(raw string, includeUserSearch bool, viewerID int) (string, []interface{}) {
+	if number := fullApplicationNumber(raw); number != "" {
+		return exactApplicationNumber("a.application_number", number)
+	}
 	if key := fullPlateKey(raw); key != "" {
 		return visibleFullPlate(key, viewerID)
 	}

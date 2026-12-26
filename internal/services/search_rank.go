@@ -51,8 +51,13 @@ func scoreMatch(value, raw string) float64 {
 // совпадениями.
 func rankItems(items []SearchItem, raw string) {
 	plate := fullPlateKey(raw)
+	number := fullApplicationNumber(raw)
 	for i := range items {
 		items[i].Score = scoreMatch(items[i].Title, raw)
+		if number != "" && items[i].Type == SearchTypeApplications &&
+			fullApplicationNumber(strings.TrimPrefix(items[i].Title, "Заявка ")) == number {
+			items[i].Score = scoreExact
+		}
 		if plate != "" && (items[i].Type == SearchTypeCars || items[i].Target.Entity == "vehicle_blacklist") &&
 			fullPlateKey(items[i].Title) == plate {
 			items[i].Score = scoreExact
