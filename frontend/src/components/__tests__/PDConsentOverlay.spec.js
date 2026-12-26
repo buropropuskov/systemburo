@@ -155,6 +155,32 @@ describe('PDConsentOverlay (#1567)', () => {
     wrapper.unmount();
   });
 
+  it.each(['политика', 'согласие'])('%s: быстрая прокрутка на телефоне может проскочить конец текста', async (kind) => {
+    const store = primeStore();
+    if (kind === 'политика') {
+      store.pendingPolicy = { version: 2, hash: store.hash, publication_id: 10, text: '<p>Политика</p>' };
+    }
+    const wrapper = mountOverlay();
+    await flushPromises();
+    const columns = wrapper.get('.pdc-modal__columns');
+    const end = wrapper.get('.pdc-doc__end').element;
+    Object.defineProperties(columns.element, {
+      scrollHeight: { value: 1159 }, clientHeight: { value: 278 },
+    });
+    columns.element.getBoundingClientRect = () => ({ top: 177, bottom: 455, height: 278 });
+    end.getBoundingClientRect = () => ({ bottom: 999 - columns.element.scrollTop, height: 1 });
+    columns.element.scrollTop = 500;
+    await columns.trigger('scroll');
+    expect(wrapper.get('[data-testid="pdc-accept"]').element.disabled).toBe(true);
+    expect(wrapper.get('.pdc-progress-count').text()).toBe('57%');
+    columns.element.scrollTop = 881;
+    await columns.trigger('scroll');
+    expect(wrapper.get('.pdc-progress-count').text()).toBe('100%');
+    expect(wrapper.get('[data-testid="pdc-accept"]').element.disabled).toBe(kind === 'согласие');
+    if (kind === 'согласие') expect(wrapper.get('[data-testid="pdc-agree"]').element.disabled).toBe(false);
+    wrapper.unmount();
+  });
+
   it('показывает политику отдельно и заново требует прочтения согласия с тем же номером', async () => {
     const store = primeStore({ document: { stored_name: 'consent.pdf' } });
     store.publicationId = 11;
