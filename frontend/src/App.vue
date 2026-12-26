@@ -97,7 +97,6 @@ import ScrollTopButton from './components/ScrollTopButton.vue';
 import ConfirmDialog from './components/ConfirmDialog.vue';
 import DirtyConfirmModal from './components/DirtyConfirmModal.vue';
 import PassageRevertModal from './components/PassageRevertModal.vue';
-import OnboardingTour from './components/onboarding/OnboardingTour.vue';
 import ImpersonationBanner from './components/ImpersonationBanner.vue';
 import BanOverlay from './components/BanOverlay.vue';
 import PDConsentOverlay from './components/PDConsentOverlay.vue';
@@ -114,7 +113,8 @@ export default {
     PassageRevertModal,
     DeleteNotifications: defineAsyncComponent(() => import('./components/DeleteNotifications.vue')),
     GlobalSearchPanel: defineAsyncComponent(() => import('./components/GlobalSearchPanel.vue')),
-    OnboardingTour,
+    // Проверка срока нужна сразу, обучение — только после входа.
+    OnboardingTour: defineAsyncComponent(() => import('./components/onboarding/OnboardingTour.vue')),
     ImpersonationBanner,
     BanOverlay,
     PDConsentOverlay,
