@@ -341,6 +341,7 @@ async function confirm() {
 </script>
 
 <style scoped>
+.editor, .question { padding: 16px 20px; box-sizing: border-box; }
 .device-list, .editor { min-width: 0; color: var(--text); overflow-wrap: anywhere; }
 .device-list { container-type: inline-size; border-top: 1px solid var(--border); padding-top: 18px; }
 .line { display: flex; align-items: center; gap: 14px; }
@@ -363,7 +364,6 @@ strong, label, .revoke { font-size: 14px; font-weight: 600; }
 .active { color: var(--success-text); background: var(--success-bg); }
 .arrow { font-size: 21px; }
 .others { display: flex; justify-content: flex-end; padding-top: 16px; }
-.editor, .question { padding: 16px 20px; box-sizing: border-box; }
 .editor input { display: block; width: 100%; box-sizing: border-box; margin-top: 8px; }
 .editor p { margin: 4px 0 0; }
 .option, button.option { margin-top: 16px; padding: 16px 0 0; border-top: 1px solid var(--border); }

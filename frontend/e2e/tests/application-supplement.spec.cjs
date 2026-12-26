@@ -63,8 +63,10 @@ function employeeFor(role) {
 }
 
 test.describe.serial('Дополнение поданной заявки (#1685)', () => {
-  test.beforeAll(async ({ request }) => {
-    fixture = await createSupplementFixture(request);
+  test.beforeAll(async ({ request, playwright, baseURL, httpCredentials }) => {
+    fixture = await createSupplementFixture(request, () => playwright.request.newContext({
+      baseURL, httpCredentials, storageState: { cookies: [], origins: [] },
+    }));
     firstEmployee = employeeFor('Первый');
     secondEmployee = employeeFor('Второй');
   });
