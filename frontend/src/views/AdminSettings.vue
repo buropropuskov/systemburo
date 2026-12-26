@@ -1412,8 +1412,9 @@ export default {
     width: 100%;
   }
 
-  .admin-settings__content {
-    border-radius: 20px;
+  /* Контейнер сеансов с inline-size не задаёт ширину родителю в колонке. */
+  .admin-settings__content:has(.session-policy) {
+    align-self: stretch;
   }
 
   .form-range {
