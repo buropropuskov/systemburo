@@ -265,6 +265,15 @@ function updateProgress() {
     return;
   }
   scrollFraction.value = Math.min(1, Math.max(0, el.scrollTop / max));
+  // На телефоне за текстом идёт памятка. При резком движении маркер
+  // может проскочить всё окно между двумя кадрами IntersectionObserver.
+  if (!atEnd.value && el === columns.value && el.scrollTop > 0) {
+    const end = sentinel.value?.getBoundingClientRect();
+    const viewport = el.getBoundingClientRect();
+    if (end?.height > 0 && viewport.height > 0 && end.bottom <= viewport.top) {
+      atEnd.value = true;
+    }
+  }
 }
 
 function observe() {
