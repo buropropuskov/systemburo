@@ -195,14 +195,15 @@ export async function getApplicationParticipants(id) {
  * @param {string} fallback
  */
 async function unwrapSupplement(res, fallback) {
-  const body = await res.json();
   if (!res.ok) {
-    const error = new Error(body?.message || fallback);
-    error.documentRevisionChanged = res.headers?.get('X-Document-Revision-Changed') === 'true';
+    const changed = res.status === 409 && res.headers?.get('X-Document-Revision-Changed') === 'true';
+    const message = changed ? 'Подтвердите актуальную редакцию документа' : (await res.json())?.message;
+    const error = new Error(message || fallback);
+    error.documentRevisionChanged = changed;
     error.status = res.status;
     throw error;
   }
-  return body;
+  return res.json();
 }
 
 /**
