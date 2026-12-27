@@ -271,6 +271,7 @@
 <script>
 import { apiRequest } from '@/api/client'
 import eventStream from '@/services/eventStream'
+import { initialStreamLoad } from '@/utils/initialStreamLoad'
 import RefreshButton from '../components/RefreshButton.vue'
 import AnnouncementModal from '../components/AnnouncementModal.vue'
 import LoaderSpinner from '@/components/ui/LoaderSpinner.vue'
@@ -289,8 +290,6 @@ import { setModalOpen, releaseModal, isTopModal, isEscapeHandled, markEscapeHand
 import { useOnboardingStore } from '@/stores/onboarding'
 import { openFromSearchLink } from '@/mixins/openFromSearchLink'
 import { formatDateTime } from '@/utils/datetime';
-
-const NEWS_STREAM_WAIT_MS = 300
 
 export default {
   name: 'LatestNews',
@@ -352,8 +351,7 @@ export default {
       guideLoading: false,
       guideLoaded: false,
       eventStreamOff: null,
-      initialStatusOff: null,
-      initialLoadTimer: null,
+      initialLoad: null,
       newsRefresh: null,
       refreshQueued: false,
       disposed: false,
@@ -363,26 +361,12 @@ export default {
     window.addEventListener('keydown', this.handleEscKey)
 
     eventStream.connect()
-    this.eventStreamOff = eventStream.subscribe('news', this.fetchAllData, { fallback: true })
-
-    // onStatus сразу сообщает текущее состояние. Пока идёт первое подключение,
-    // resync при открытии потока может заменить стартовое чтение обеих лент.
-    let status
-    this.initialStatusOff = eventStream.onStatus?.((next) => {
-      status = next
-      if (this.initialLoadTimer !== null && (next === 'reconnecting' || next === 'fallback')) {
-        this.fetchAllData()
-      }
-    })
-    if (status === 'disconnected') {
-      this.initialLoadTimer = setTimeout(this.fetchAllData, NEWS_STREAM_WAIT_MS)
-    } else {
-      this.fetchAllData()
-    }
+    this.initialLoad = initialStreamLoad(eventStream, this.fetchAllData)
+    this.eventStreamOff = eventStream.subscribe('news', this.initialLoad.trigger, { fallback: true })
   },
   beforeUnmount() {
     this.disposed = true
-    this.stopInitialWait()
+    this.initialLoad?.cancel()
     this.dialogFocus?.close()
     releaseModal(this)
     releaseBodyScrollLock(this)
@@ -428,12 +412,6 @@ export default {
     },
     formatDate: formatDateTime,
 
-    stopInitialWait() {
-      clearTimeout(this.initialLoadTimer)
-      this.initialLoadTimer = null
-      this.initialStatusOff?.()
-      this.initialStatusOff = null
-    },
     async fetchNews() {
       this.loadingNews = true
       try {
@@ -463,7 +441,7 @@ export default {
     },
     fetchAllData() {
       if (this.disposed) return
-      this.stopInitialWait()
+      this.initialLoad?.stopWaiting()
       // Пока идёт чтение, изменение могло уже произойти на сервере.
       // Для ручного обновления и событий сохраняем одну последующую сверку.
       if (this.newsRefresh) {

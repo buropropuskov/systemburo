@@ -516,6 +516,7 @@
 import passageTableIntegration from './passageTableIntegration';
 import { carsTablePeriodDetails } from '@/components/entityPeriodParentMixins';
 import { apiRequest } from '@/api/client'
+import { readCarStatus } from '@/api/initialCarStatus'
 import { getSystemTables } from '@/api/system-tables'
 import { fetchJson } from '@/api/fetchJson'
 import PostPlateLabel from './PostPlateLabel.vue';
@@ -894,7 +895,7 @@ export default {
         if (seq !== this.refreshSeq) return;
         await this.fetchCarUnloadPlaces(seq);
         if (seq !== this.refreshSeq) return;
-        await this.fetchCarHistoryStatus(seq);
+        await this.fetchCarHistoryStatus(seq, initial?.getCarStatus);
         return true;
       } catch (error) {
         console.error('Ошибка при загрузке машин:', error);
@@ -1058,19 +1059,16 @@ export default {
       return lastMarkDirection(item) === type && canQuickRevertMark(item, this.tableId, this.passageNow);
     },
 
-    async fetchCarHistoryStatus(seq) {
+    async fetchCarHistoryStatus(seq, getCarStatus = readCarStatus) {
       try {
-        const response = await apiRequest("/cars/history/current-status", {});
-        if (response.ok) {
-          const statuses = await response.json();
-          if (seq !== undefined && seq !== this.refreshSeq) return; // устарел
-          const statusMap = {};
-          statuses.forEach(status => { statusMap[status.car_id] = status; });
-          this.itemsData.forEach(item => {
-            const status = statusMap[item.id];
-            if (status) this.mergePassageStatus(item, status);
-          });
-        }
+        const statuses = await getCarStatus();
+        if (!statuses || (seq !== undefined && seq !== this.refreshSeq)) return;
+        const statusMap = {};
+        statuses.forEach(status => { statusMap[status.car_id] = status; });
+        this.itemsData.forEach(item => {
+          const status = statusMap[item.id];
+          if (status) this.mergePassageStatus(item, status);
+        });
       } catch (error) {
         console.error("Ошибка при загрузке статусов въезда/выезда:", error);
       }

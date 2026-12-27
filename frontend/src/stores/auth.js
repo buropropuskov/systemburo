@@ -128,6 +128,7 @@ export const useAuthStore = defineStore('auth', {
         fullName: session.target.full_name,
         expiresAt: session.expires_at,
       };
+      this.resetIdentity();
       await this.reloadIdentity();
     },
 
@@ -168,6 +169,8 @@ export const useAuthStore = defineStore('auth', {
         if (this.token === token) this.clearTokens();
         return false;
       }
+      // setTokens уже сбросил данные при смене владельца. Повторный сброс
+      // здесь отменил бы начавшееся в шапке чтение собственного профиля.
       await this.reloadIdentity();
       return true;
     },
@@ -178,7 +181,6 @@ export const useAuthStore = defineStore('auth', {
      * прав - и показывает разделы, которых у человека нет.
      */
     async reloadIdentity() {
-      this.resetIdentity();
       const permissions = usePermissionsStore();
       await Promise.all([
         this.loadUserTypeCode(),
