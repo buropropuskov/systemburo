@@ -32,7 +32,7 @@ async function tabletFixtures(page, options = {}) {
     if (path === '/onboarding') return send({ completed: { user: 999, guard: 999, approve: 999, accept: 999, admin: 999 }, finished: ['user', 'guard', 'approve', 'accept', 'admin'] });
     if (path === '/user-data') return send({ id: 1, last_name: 'Учебный', first_name: 'Заявитель', organization: 'Учебная организация', organization_id: 1, phone: '79990000000' });
     if (path === '/attachments') return send(templates);
-    if (/^\/attachments\/\d+\/field-config$/.test(path)) return send({});
+    if (/^\/attachments\/\d+\/field-config$/.test(path)) return send({ base: [], custom: [] });
     if (path === '/application-approvers/recipients') return send(Array.from({ length: 5 }, (_, i) => ({ user_id: i + 2, name: `Учебный получатель ${i + 1}` })));
     if (path.endsWith('/ownership-info')) return send({ user_id: 1, organization_id: 1, company_id: 1 });
     if (path.startsWith('/system-tables/name/')) return send({ table: { id: 991, name: path.split('/').at(-1), display_name: 'Учебный КПП', table_type: path.includes('people') ? 'people' : 'cars', font_size: 14 }, fields: tableFields(path.includes('people') ? 'people' : 'cars') });

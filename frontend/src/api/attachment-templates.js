@@ -157,7 +157,13 @@ export async function getTemplateFields(uniqueAttachmentID) {
  */
 export async function getFieldConfig(uniqueAttachmentID) {
   const res = await apiRequest(`/attachments/${uniqueAttachmentID}/field-config`);
-  return res.json();
+  const data = await res.json();
+  // Формы запоминают даже пустую настройку. Отказ или неполный ответ
+  // должен оставить возможность повторить запрос при выборе вложения.
+  if (!res.ok || !Array.isArray(data?.base) || !Array.isArray(data?.custom)) {
+    throw new Error('Не удалось загрузить настройки полей вложения');
+  }
+  return data;
 }
 
 /**
