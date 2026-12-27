@@ -418,7 +418,8 @@ import { takePendingDuplicate } from './pendingDuplicate'
 import applicationLifetime from './applicationLifetime'
 import { prepareApplicationCommand, finishApplicationCommand, resetApplicationCommand } from '@/services/applicationCommand'
 import { usePermissionsStore } from '@/stores/permissions'
-import { downloadBlankTemplate as fetchBlankTemplate, uploadImportList } from '@/api/blankImport'
+import { downloadBlankTemplate as fetchBlankTemplate } from '@/api/blankImport'
+import applicationImportUpload from './applicationImportUpload'
 import { saveBlobAs } from '@/api/attachment-templates'
 import { toAttachmentContent } from '@/utils/applicationEntityPayload';
 import { formatPublicUserName } from '@/utils/formatName';
@@ -481,7 +482,7 @@ const isPendingRow = (row) => !!row && row.isPending === true;
 const submittedRows = (rows) => (rows || []).filter((row) => !isPendingRow(row));
 
 export default {
-    mixins: [applicationLifetime, applicationCommandRecovery, applicationConfirmationState('attachments', 'vehiclesByAttachment', 'employeesByAttachment', 'itemsByAttachment'), applicationDocumentRule],
+    mixins: [applicationLifetime, applicationImportUpload, applicationCommandRecovery, applicationConfirmationState('attachments', 'vehiclesByAttachment', 'employeesByAttachment', 'itemsByAttachment'), applicationDocumentRule],
     name: 'CreateApplication',
     components: {
         ApplicationFilesUpload,
@@ -548,9 +549,6 @@ export default {
             // Режим импорта из бланка (blank-import-ux, U4): панель вместо формы
             // ручного ввода. Живёт на вложение - переключение вложения его гасит.
             importMode: false,
-            importUploading: false,
-            // {rows, summary} последнего разбора - показывается панелью вместо дропзона.
-            importResult: null,
             // Правка строки списка при открытом импорте: панель уступает место форме и
             // возвращается, когда правка завершена. Режим при этом не выключается -
             // разбор файла и выбор мест переживают правку.
@@ -623,6 +621,7 @@ export default {
             // Номер последнего выбора вложения: пока грузится конфиг, пользователь
             // мог кликнуть другое - поздний ответ не должен открыть чужую форму.
             attachmentSelectSeq: 0,
+            pendingAttachmentKey: null,
         }
     },
     computed: {
@@ -638,7 +637,7 @@ export default {
         // участников - у ТМЦ (items) списочной части в бланке нет.
         canImportList() {
             const бланк = this.selectedAttachment; // blank_import_ready: без шаблона со списком импорт даёт 404
-            return usePermissionsStore().hasPermission(ACTION_IMPORT_LIST_PERMISSION) && !!бланк
+            return this.pendingAttachmentKey == null && usePermissionsStore().hasPermission(ACTION_IMPORT_LIST_PERMISSION) && !!бланк
                 && бланк.blank_import_ready !== false && ['cars', 'people'].includes(бланк.attachment_type);
         },
 
@@ -1447,6 +1446,7 @@ export default {
         // вернуться к ручному вводу и снова открыть импорт - это новая загрузка, а не
         // продолжение старой сводки.
         toggleImportMode() {
+            if (this.pendingAttachmentKey != null) return;
             if (this.importMode) {
                 this.closeImportMode();
                 return;
@@ -1465,9 +1465,7 @@ export default {
          */
         closeImportMode() {
             const dropped = this.dropPendingRows();
-            this.importMode = false;
-            this.importPausedForEdit = false;
-            this.importResult = null;
+            this.resetImportPanel();
 
             if (dropped > 0) {
                 useDeletionsStore().notify({
@@ -1501,10 +1499,6 @@ export default {
             return dropped;
         },
 
-        resetImportResult() {
-            this.importResult = null;
-        },
-
         /**
          * Список рядом с панелью импорта остаётся кликабельным, а правка строки живёт в
          * форме ручного ввода, которую занимает панель. Панель уступает ей место, но
@@ -1528,30 +1522,6 @@ export default {
          */
         resumeImportAfterEdit() {
             if (this.importPausedForEdit) this.importPausedForEdit = false;
-        },
-
-        // Загрузка заполненного бланка (эпик blank-import, D1D2). Файл уходит сразу по
-        // выбору/сбросу - интерфейс рассчитан на неопытного пользователя, отдельного шага
-        // "подтвердить загрузку" нет. 200/207 оба показывают сводку (D2); строки с
-        // ошибками разбирает сама сводка, здесь их не фильтруем.
-        async uploadImportFile(file) {
-            if (!this.selectedAttachment || this.importUploading) return;
-            const selected = this.selectedAttachment;
-            const uaId = selected.template_id || selected.id;
-            this.importUploading = true;
-            try {
-                const result = await uploadImportList(uaId, file);
-                if (!this.formClosed && this.selectedAttachment === selected) this.importResult = result;
-            } catch (error) {
-                if (this.formClosed || this.selectedAttachment !== selected) return;
-                useDeletionsStore().notify({
-                    prefix: 'Не удалось загрузить список: ',
-                    bold: error.message || 'ошибка сервера',
-                    type: 'error',
-                });
-            } finally {
-                this.importUploading = false;
-            }
         },
 
         /**
@@ -1712,15 +1682,29 @@ export default {
                 return;
             }
 
-            const uaId = attachment.template_id || attachment.id;
-            // Конфиг ждём ДО показа формы: без него fieldVisible деградирует к
-            // «видимы все» и тумблеры «Дополнительно» моргают полным списком шаблона.
-            const seq = ++this.attachmentSelectSeq;
-            await this.loadFieldConfig(uaId);
-            if (seq !== this.attachmentSelectSeq) return;
+            return this.withAttachmentConfig(attachment, () => {
+                this.selectedAttachment = attachment;
+                this.restoreAttachmentData(attachment);
+            });
+        },
 
-            this.selectedAttachment = attachment;
-            this.restoreAttachmentData(attachment);
+        // Пока загружаются настройки следующего вложения, прежняя форма ещё видна.
+        // В этот промежуток нельзя заново открыть в ней импорт.
+        async withAttachmentConfig(attachment, activate) {
+            const seq = ++this.attachmentSelectSeq;
+            this.pendingAttachmentKey = this.attachmentKey(attachment);
+            try {
+                await this.loadFieldConfig(attachment.template_id || attachment.id);
+            } finally {
+                if (seq === this.attachmentSelectSeq) this.pendingAttachmentKey = null;
+            }
+            if (seq === this.attachmentSelectSeq && !this.formClosed) activate();
+        },
+
+        resetAttachmentSelection() {
+            this.attachmentSelectSeq++;
+            this.pendingAttachmentKey = null;
+            this.resetImportPanel();
         },
 
         attachmentKey(attachment) {
@@ -1804,6 +1788,7 @@ export default {
         },
 
         async handleAttachmentAdded(attachment) {
+            this.closeImportMode();
             this.attachments.push(attachment);
 
             const key = this.attachmentKey(attachment);
@@ -1817,12 +1802,7 @@ export default {
 
             this.attachmentDatesByAttachment[key] = this.getDefaultDateData();
 
-            const uaId = attachment.template_id || attachment.id;
-            const seq = ++this.attachmentSelectSeq;
-            await this.loadFieldConfig(uaId);
-            if (seq !== this.attachmentSelectSeq) return;
-
-            this.selectAttachment(attachment);
+            return this.withAttachmentConfig(attachment, () => this.selectAttachment(attachment));
         },
 
         selectAttachment(attachment) {
@@ -1850,6 +1830,7 @@ export default {
 
         handleAttachmentRemoved(attachment) {
             const key = this.attachmentKey(attachment);
+            const removedSelection = key === (this.pendingAttachmentKey ?? this.attachmentKey(this.selectedAttachment));
             this.attachments = this.attachments.filter(a => this.attachmentKey(a) !== key);
 
             if (attachment.attachment_type === 'cars') {
@@ -1862,12 +1843,15 @@ export default {
 
             delete this.attachmentDatesByAttachment[key];
 
-            if (this.selectedAttachment && this.attachmentKey(this.selectedAttachment) === key) {
+            if (removedSelection) {
+                this.resetAttachmentSelection();
                 this.selectedAttachment = null;
                 // П.25: при удалении выбранного вложения открываем первое оставшееся (сверху).
                 if (this.attachments.length > 0) {
                     this.handleAttachmentSelected(this.attachments[0]);
                 }
+            } else if (this.attachmentKey(this.selectedAttachment) === key) {
+                this.selectedAttachment = null;
             }
 
             this.clearFormData();
@@ -2607,6 +2591,7 @@ export default {
         },
 
         clearAllAttachments() {
+            this.resetAttachmentSelection();
             this.resetFileSelection();
             this.vehiclesByAttachment = {};
             this.employeesByAttachment = {};
@@ -2877,6 +2862,7 @@ export default {
         },
 
         resetForm() {
+            this.resetAttachmentSelection();
             resetApplicationCommand('application.submit').catch(() => {});
             this.resetFileSelection();
             this.applicationNumber++;
@@ -2962,6 +2948,7 @@ export default {
             const seq = ++this.restoreSeq;
             try {
                 if (parsedData) {
+                    this.resetAttachmentSelection();
 
                     this.message = parsedData.message || '';
                     // Дубликат без шапки сохраняет сведения из текущего профиля.
@@ -2995,16 +2982,11 @@ export default {
                     if (hasAttachments) {
                         // Открываем первое вложение сверху, чтобы форма дубля не осталась пустой (#952).
                         const first = this.attachments[0];
-                        // Конфиг полей ждём ДО показа формы: без него fieldVisible деградирует
-                        // к «видимы все» и в «Дополнительно» встают лишние тумблеры шаблона.
-                        const selectSeq = ++this.attachmentSelectSeq;
-                        await this.loadFieldConfig(first.template_id || first.id);
-                        if (seq !== this.restoreSeq) return;
-                        // Список вложений кликабелен, пока грузится конфиг: явный выбор
-                        // пользователя за это время важнее нашего «открыть первое».
-                        if (selectSeq !== this.attachmentSelectSeq) return;
-                        this.selectedAttachment = first;
-                        this.restorePendingImport();
+                        await this.withAttachmentConfig(first, () => {
+                            if (seq !== this.restoreSeq) return;
+                            this.selectedAttachment = first;
+                            this.restorePendingImport();
+                        });
                     }
                 }
             } catch {
