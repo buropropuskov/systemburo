@@ -69,16 +69,20 @@ export async function prepareApplicationCommand(scope, payload) {
   return { key: state.key, storeKey, session }
 }
 
-export function finishApplicationCommand(command, status) {
+export function finishApplicationCommand(command, status, { documentRevisionChanged = false } = {}) {
   if (!command) return
   try { if (identity() !== command.session) return } catch { return }
   const state = read(command.storeKey)
   if (!state || state.key !== command.key) return
   if (status === 'success') { sessionStorage.removeItem(command.storeKey); volatileDrafts.delete(command.storeKey) }
   else {
-    // A 409 may mean an expired operation or an unresolved prior command.
-    state.status = status >= 400 && status < 500 && status !== 409 ? 'failed' : 'unknown'
-    if (state.status === 'failed') volatileDrafts.delete(command.storeKey)
+    // Только явный отказ по редакции подтверждает откат этой операции при 409.
+    // Для остальных конфликтов сначала нужно выяснить результат прежней отправки.
+    const revisionRejected = status === 409 && documentRevisionChanged === true
+    const rejected = revisionRejected || (status >= 400 && status < 500 && status !== 409)
+    state.status = rejected ? 'failed' : 'unknown'
+    // При смене редакции остаются те же строки дополнения, требуется только новая отметка.
+    if (rejected && !revisionRejected) volatileDrafts.delete(command.storeKey)
     sessionStorage.setItem(command.storeKey, JSON.stringify(state))
   }
 }
@@ -100,7 +104,7 @@ export async function restoreApplicationCommandDraft(scope) {
   if (identity() !== session) return null
   const state = read(key)
   const cached = volatileDrafts.get(key)
-  return state && state.status !== 'failed' && cached?.key === state.key ? JSON.parse(JSON.stringify(cached.draft)) : null
+  return state && cached?.key === state.key ? JSON.parse(JSON.stringify(cached.draft)) : null
 }
 
 // Absence can mean an in-flight or lost operation; it never authorizes a new key.

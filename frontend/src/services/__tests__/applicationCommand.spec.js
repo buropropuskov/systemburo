@@ -58,6 +58,26 @@ describe('application command metadata', () => {
     await expect(prepareApplicationCommand('application.submit', { a: 2 })).rejects.toThrow('не подтверждена')
   })
 
+  it.each(['application.submit', 'application.supplement:42'])('отказ по редакции разрешает исправить %s без потери защиты следующей попытки', async scope => {
+    const first = await prepareApplicationCommand(scope, { document_revision: 1 })
+    finishApplicationCommand(first, 409, { documentRevisionChanged: true })
+    const second = await prepareApplicationCommand(scope, { document_revision: 2 })
+    expect(second.key).not.toBe(first.key)
+    expect(request).not.toHaveBeenCalled()
+
+    finishApplicationCommand(first, 409, { documentRevisionChanged: true })
+    await expect(prepareApplicationCommand(scope, { document_revision: 3 })).rejects.toThrow('не подтверждена')
+    expect(JSON.parse(sessionStorage.getItem(second.storeKey)).key).toBe(second.key)
+  })
+
+  it.each([[409, false], [409, 'true'], [503, true], [undefined, true]])('не снимает неопределённость при статусе %s и признаке %s', async (status, documentRevisionChanged) => {
+    const scope = 'application.submit'
+    const first = await prepareApplicationCommand(scope, { document_revision: 1 })
+    finishApplicationCommand(first, status, { documentRevisionChanged })
+    await expect(prepareApplicationCommand(scope, { document_revision: 2 })).rejects.toThrow('не подтверждена')
+    expect((await prepareApplicationCommand(scope, { document_revision: 1 })).key).toBe(first.key)
+  })
+
   it('success and explicit new-form reset permit another intentional command', async () => {
     const one = await prepareApplicationCommand('application.submit', { a: 1 })
     finishApplicationCommand(one, 'success')
@@ -65,6 +85,20 @@ describe('application command metadata', () => {
     expect(two.key).not.toBe(one.key)
     await resetApplicationCommand('application.submit')
     expect((await prepareApplicationCommand('application.submit', { a: 1 })).key).not.toBe(two.key)
+  })
+
+  it('сохраняет дополнение в памяти при обновлении редакции до нового подтверждения', async () => {
+    const scope = 'application.supplement:42'
+    const first = await prepareApplicationCommand(scope, { document_revision: 1 })
+    const draft = { comment: 'Сохранить до повтора', rowsByAttachment: { 3: [{ quantity: 2 }] } }
+    rememberApplicationCommandDraft(first, draft)
+    finishApplicationCommand(first, 409, { documentRevisionChanged: true })
+    expect(await restoreApplicationCommandDraft(scope)).toEqual(draft)
+    expect(sessionStorage.getItem(first.storeKey)).not.toContain(draft.comment)
+    const second = await prepareApplicationCommand(scope, { document_revision: 2 })
+    rememberApplicationCommandDraft(second, draft)
+    finishApplicationCommand(second, 400)
+    expect(await restoreApplicationCommandDraft(scope)).toBeNull()
   })
 
   it('expires after 24h and uses existing synchronized server clock', async () => {

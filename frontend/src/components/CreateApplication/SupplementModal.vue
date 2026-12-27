@@ -743,8 +743,9 @@ export default {
                 finishApplicationCommand(command, 'success');
                 this.acceptSubmittedResult(result);
             } catch (e) {
-                finishApplicationCommand(command, e.status);
-                if (e.documentRevisionChanged) {
+                const documentRevisionChanged = e.status === 409 && e.documentRevisionChanged === true;
+                finishApplicationCommand(command, e.status, { documentRevisionChanged });
+                if (documentRevisionChanged) {
                     this.refreshConfirmation();
                 }
                 deletions.notify({

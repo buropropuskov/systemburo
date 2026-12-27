@@ -2808,12 +2808,11 @@ export default {
                     finishApplicationCommand(command, 'success');
                     if (!this.formClosed) this.handleSubmissionResult(result);
                 } else {
-                    finishApplicationCommand(command, response.status);
+                    const documentRevisionChanged = response.status === 409 && response.headers.get('X-Document-Revision-Changed') === 'true';
+                    finishApplicationCommand(command, response.status, { documentRevisionChanged });
                     if (this.formClosed) return;
-                    if (response.headers.get('X-Document-Revision-Changed') === 'true') {
-                        this.refreshConfirmation();
-                    }
-                    const detail = await response.text();
+                    if (documentRevisionChanged) this.refreshConfirmation();
+                    const detail = documentRevisionChanged ? 'Подтвердите актуальную редакцию документа' : await response.text();
                     if (!this.formClosed) notifyApiError('Ошибка отправки заявки: ', detail, undefined, response.status);
                 }
             } catch (error) {
