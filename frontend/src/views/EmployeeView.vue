@@ -4,7 +4,11 @@
     class="employeesview"
     data-testid="employees-page"
   >
-    <PassageRegistrySummary kind="employee" class="employeesview__header">
+    <PassageRegistrySummary
+      kind="employee"
+      class="employeesview__header"
+      :class="{ 'has-list': canReadRegistry }"
+    >
       <h2 class="employeesview__title">
         Список <span class="blue">сотрудников</span>
       </h2>
@@ -13,11 +17,9 @@
       </p>
     </PassageRegistrySummary>
 
-    <!-- Десктоп: поиск и табы области над карточкой. На мобилке этот блок физически
-         переезжает под шапку списка (.employeesview__toolbar) - через v-if, а не
-         скрытой копией: иначе data-testid и якорь тура задвоились бы в DOM. -->
+    <!-- Разные размеры экрана используют один якорь обучения, без копий в DOM. -->
     <div
-      v-if="!isNarrow"
+      v-if="canReadRegistry && !isNarrow"
       class="employeesview__filters"
     >
       <div
@@ -38,10 +40,8 @@
       </div>
     </div>
 
-    <!-- Мобилка: табы области в bottom-sheet. Место в разметке роли не играет -
-         FilterSheet рендерится через BaseModal, а тот телепортирует себя в body. -->
     <FilterSheet
-      v-if="isNarrow"
+      v-if="canReadRegistry && isNarrow"
       :show="showScopeSheet"
       :has-active-filters="scopeFilterActive"
       @close="showScopeSheet = false"
@@ -63,8 +63,10 @@
       </div>
     </FilterSheet>
 
-    <div class="employeesview__container">
-      <!-- Таблица сотрудников -->
+    <div
+      v-if="canReadRegistry"
+      class="employeesview__container"
+    >
       <div
         class="employees-card"
         data-testid="ob-employees-table"
@@ -92,8 +94,7 @@
                 class="highlight-text"
               >Мои <span class="blue">сотрудники</span></span>
             </h3>
-            <!-- Счётчик записей рядом с заголовком - только на мобилке: на десктопе
-                 то же число уже стоит в футере таблицы («Показано X из Y»). -->
+            <!-- На широком экране счётчик находится внизу таблицы. -->
             <span
               v-if="isNarrow"
               class="card-header__count"
@@ -101,8 +102,6 @@
             >{{ employeesTotal }}</span>
           </div>
           <div class="card-header__settings">
-            <!-- На мобилке «Добавить» переезжает в панель у нижнего края экрана
-                 (.employeesview__action-bar), в шапке остаётся одно действие. -->
             <button
               v-if="!isNarrow && currentFilter !== 'all_system' && canWriteEmployees"
               class="add-button"
@@ -206,7 +205,6 @@
             </div>
           </div>
                     
-          <!-- Тело таблицы -->
           <div class="employees-container">
             <div class="employees-table-area">
               <div
@@ -315,9 +313,7 @@
                   </div>
                 </div>
 
-                <!-- Бесшовная подгрузка (#1158): sentinel внизу СКРОЛЛИРУЕМОГО
-                     employees-body - IntersectionObserver триггерит loadMore без
-                     кнопки "Показать ещё". -->
+                <!-- Подгрузка следующей страницы в конце списка. -->
                 <div
                   v-if="hasMoreEmployees"
                   :ref="setEmployeesSentinelRef"
@@ -328,8 +324,6 @@
                     v-if="listLoading"
                     label="Загрузка…"
                   />
-                  <!-- Ошибка догрузки следующей порции (#1173): список уже частично
-                       загружен, автодогрузка остановлена circuit-breaker'ом. -->
                   <div
                     v-else-if="listError"
                     class="sentinel-error"
@@ -347,9 +341,7 @@
                   </div>
                 </div>
               </div>
-              <!-- In-flight retry при пустом списке (#1173): пока listLoading -
-                   спиннер, не проваливаемся в error/"Сотрудников нет". listLoading
-                   выставляет composable из retry() (this.loading он не трогает). -->
+              <!-- Повтор после ошибки использует listLoading (#1173). -->
               <div
                 v-else-if="listLoading"
                 class="loading-message"
@@ -357,8 +349,6 @@
               >
                 <LoaderSpinner label="Загрузка…" />
               </div>
-              <!-- Первичная загрузка упала (#1173): список пуст из-за ошибки бэка, а
-                   не потому что сотрудников реально нет. -->
               <div
                 v-else-if="listError"
                 class="list-error-state"
@@ -436,9 +426,15 @@
       </div>
     </div>
 
-    <!-- Мобилка: главное действие экрана - широкая кнопка в панели, прижатой к низу
-         экрана, у пальца. data-bottom-action-bar - контракт для ScrollTopButton:
-         кнопка «наверх» поднимается над панелью, чтобы не лечь на «Добавить». -->
+    <p
+      v-else
+      class="no-data-message"
+      role="status"
+    >
+      Нет доступа к записям
+    </p>
+
+    <!-- data-bottom-action-bar поднимает ScrollTopButton над кнопкой добавления. -->
     <div
       v-if="isNarrow && currentFilter !== 'all_system' && canWriteEmployees"
       class="employeesview__action-bar"
@@ -454,12 +450,15 @@
     </div>
 
     <RegistryLogModal
+      v-if="canReadRegistry"
       :show="showRegistryLog"
       entity="employees"
       @close="showRegistryLog = false"
     />
 
     <EmployeeEditModal
+      v-if="canWriteEmployees"
+      ref="employeeEditor"
       :visible="showModal"
       :editing-employee="editingEmployee"
       :citizenships="availableCitizenships"
@@ -470,6 +469,7 @@
     />
 
     <EmployeeDetailsModal
+      v-if="canReadRegistry"
       v-bind="entityDetailsProps"
       @period-changed="onEntityPeriodChanged"
       @close="closeDetailsModal"
@@ -496,7 +496,7 @@ import { employeesRegistryPeriodDetails } from '@/components/entityPeriodParentM
 import { readSearchFromRoute, writeSearchToRoute } from '@/utils/searchQueryParam';
 import { apiRequest } from '@/api/client'
 import { getUniqueEmployeesPaginated } from '@/api/employees'
-import { useInfiniteList } from '@/composables/useInfiniteList'
+import { useRegistryAccess } from '@/composables/useRegistryAccess'
 import { useApplicationDetailLink } from '@/composables/useApplicationDetailLink'
 import { registryScopeForRoute } from '@/utils/openQueryParam'
 import { openRegistrySearchLink } from '@/utils/openRegistrySearchResult'
@@ -538,26 +538,16 @@ export default {
         AppIcon,
     },
     setup() {
-        // Бесшовная подгрузка реестра сотрудников порциями (#1158, срез 3): composable
-        // инкапсулирует page/per_page/аккумуляцию/hasMore/seq-guard, тот же паттерн,
-        // что useInfiniteList в CarsView. employeesData - алиас infiniteList.items:
-        // pre-existing спека (EmployeeViewPermissionGating) пишет wrapper.vm.employeesData
-        // напрямую, переименование сломало бы её без пользы.
-        const infiniteList = useInfiniteList({ perPage: EMPLOYEES_PER_PAGE });
-        // Мобилка (<=768): табы области сворачиваются в кнопку «Фильтр» + FilterSheet
-        // (эпик mobile-filter-collapse, S3); десктоп-табы остаются инлайн.
+        const { infiniteList, ...access } = useRegistryAccess('employees', EMPLOYEES_PER_PAGE);
         const { isNarrow } = useNarrowScreen();
         return {
             isNarrow,
+            ...access,
             ...useApplicationDetailLink(),
             employeesData: infiniteList.items,
             employeesTotal: infiniteList.total,
             employeesPage: infiniteList.page,
             hasMoreEmployees: infiniteList.hasMore,
-            // canLoadMoreEmployees/listError/retryEmployeesList (#1173) - устойчивость
-            // бесшовной подгрузки к ошибкам бэка (5xx/сеть): canLoadMore гейтит АВТОдогрузку
-            // (observer + loadAllRemaining), hasMoreEmployees по-прежнему гейтит видимость
-            // sentinel-контейнера (внутри него рисуется error+retry).
             canLoadMoreEmployees: infiniteList.canLoadMore,
             listLoading: infiniteList.loading,
             listError: infiniteList.error,
@@ -565,7 +555,6 @@ export default {
             loadMoreEmployeesList: infiniteList.loadMore,
             retryEmployeesList: infiniteList.retry,
             observeEmployeesSentinel: infiniteList.observeSentinel,
-            disconnectEmployeesSentinel: infiniteList.disconnectObserver,
         };
     },
     data() {
@@ -576,12 +565,7 @@ export default {
             searchQuery: readSearchFromRoute(this.$route),
             sortField: null,
             sortDirection: 'desc',
-            // employeesData/employeesTotal/hasMoreEmployees/listLoading выставлены из
-            // useInfiniteList в setup() (#1158, срез 3).
             searchTimeout: null,
-            // seq-guard (#632/#1158): смена фильтра/поиска до резолва предыдущего
-            // fetchEmployees не должна запускать/продолжать устаревший
-            // loadAllRemainingEmployees.
             fetchSeq: 0,
             currentFilter: registryScopeForRoute(this.$route, (p) => usePermissionsStore().hasPermission(p)),
             // Мобилка: bottom-sheet с табами области (S3 эпика mobile-filter-collapse).
@@ -591,6 +575,7 @@ export default {
             showRegistryLog: false,
             availableCitizenships: [],
             editingEmployee: null,
+            deleteConfirmation: null,
             showDetailsModal: false,
             detailsEmployee: null,
         };
@@ -599,7 +584,7 @@ export default {
         // Право изменять реестр сотрудников (кнопки «Добавить»/«Редактировать»).
         // Базовая роль выдаёт его по умолчанию; админ может отозвать ролью.
         canWriteEmployees() {
-            return usePermissionsStore().hasPermission('entity.employees.read') && usePermissionsStore().hasPermission('entity.employees.write');
+            return this.canReadRegistry && usePermissionsStore().hasPermission('entity.employees.write');
         },
         // Право удалять из реестра сотрудников (кнопка «Удалить»). Базовая роль
         // выдаёт по умолчанию; админ может отозвать ролью, не затрагивая изменение.
@@ -609,7 +594,7 @@ export default {
             return this.ownershipInfo?.can_manage_all === true;
         },
         canDeleteEmployees() {
-            return usePermissionsStore().hasPermission('entity.employees.read') && usePermissionsStore().hasPermission('entity.employees.delete');
+            return this.canReadRegistry && usePermissionsStore().hasPermission('entity.employees.delete');
         },
         // Поиск по тексту выполняется на бэке через search_query (#1158, срез 3) -
         // здесь не дублируем, employeesData уже отфильтрован сервером.
@@ -701,6 +686,7 @@ export default {
         // Поиск - на сервере (#1158, срез 3): дебаунс 300мс перед fetchEmployees
         // (reset на стр.1 + очистка аккумулятора уже даёт loadEmployeesList({reset:true})).
         searchQuery(val) {
+            if (!this.canReadRegistry) return;
             writeSearchToRoute(this.$router, this.$route, val);
             clearTimeout(this.searchTimeout);
             this.searchTimeout = setTimeout(() => {
@@ -708,23 +694,27 @@ export default {
             }, 300);
         }
     },
-    async mounted() {
-        await Promise.all([
-            this.fetchOwnershipInfo(),
-            this.fetchCitizenships()
-        ]);
-        await this.fetchEmployees();
-        this.openFromSearchLink();
+    mounted() {
+        this.startRegistry(this);
         attachRegistryViewport(this);
     },
     beforeUnmount() {
-        this.disconnectEmployeesSentinel();
-        if (this.searchTimeout) {
-            clearTimeout(this.searchTimeout);
-        }
         detachRegistryViewport(this);
     },
     methods: {
+        clearRegistryDetails() { this.closeDetailsModal(); },
+        cancelRegistryDelete() {
+            const ui = useUiStore();
+            if (this.deleteConfirmation && ui.confirmState === this.deleteConfirmation) ui.resolveConfirm(false);
+            this.deleteConfirmation = null;
+        },
+        async loadRegistry(epoch) {
+            this.loading = true;
+            await Promise.all([this.fetchOwnershipInfo(epoch), this.fetchCitizenships()]);
+            if (epoch !== this.registryEpoch) return;
+            await this.fetchEmployees();
+            if (epoch === this.registryEpoch) this.openFromSearchLink();
+        },
         openFromSearchLink() {
             return openRegistrySearchLink(this, this.employeesData, this.openEmployeeDetails, getUniqueEmployeesPaginated, usePermissionsStore().hasPermission('section.registry.all_system'));
         },
@@ -777,6 +767,7 @@ export default {
         },
 
         async fetchEmployees() {
+            if (!this.canReadRegistry) return;
             const seq = ++this.fetchSeq;
             this.loading = true;
             try {
@@ -816,6 +807,7 @@ export default {
          * как только видит per_page (internal/handlers/unique_employees.go).
          */
         async buildEmployeesPage(page, perPage) {
+            if (!this.canReadRegistry) return { items: [], total: 0 };
             const params = { filter_type: this.currentFilter, page, per_page: perPage };
             if (this.searchQuery.trim()) {
                 params.search_query = this.searchQuery.trim();
@@ -826,7 +818,9 @@ export default {
 
         // На планшете наблюдаем viewport, на десктопе — внутреннее тело списка.
         setEmployeesSentinelRef(el) {
-            this.observeEmployeesSentinel(el, this.buildEmployeesPage, { root: registryScrollRoot(this.$refs.employeesBody || null, window.innerWidth) });
+            // Маркер — прямой потомок списка. При первом рендере Vue ещё не установил класс и ref списка.
+            const body = el?.parentElement ?? null;
+            this.observeEmployeesSentinel(el, this.buildEmployeesPage, { root: registryScrollRoot(body, window.innerWidth) });
         },
 
         // Ручной повтор упавшей страницы (первичной или догрузки, #1173) - composable
@@ -845,22 +839,16 @@ export default {
             }
         },
 
-        async fetchOwnershipInfo() {
+        async fetchOwnershipInfo(epoch) {
             try {
                 const response = await apiRequest("/unique-employees/ownership-info", {
                     method: "GET"});
 
-                if (response.ok) {
-                    this.ownershipInfo = await response.json();
-                } else {
-                    // Если эндпоинт не существует, используем эндпоинт для машин (они используют одну логику)
-                    const carResponse = await apiRequest("/unique-cars/ownership-info", {
-                        method: "GET"});
-                    
-                    if (carResponse.ok) {
-                        this.ownershipInfo = await carResponse.json();
-                    }
-                }
+                if (epoch !== this.registryEpoch) return;
+                const owner = response.ok ? response : await apiRequest("/unique-cars/ownership-info", { method: "GET" });
+                if (!owner.ok) return;
+                const info = await owner.json();
+                if (epoch === this.registryEpoch) this.ownershipInfo = info;
             } catch (error) {
                 console.error("Ошибка при загрузке информации о владельце:", error);
             }
@@ -880,19 +868,27 @@ export default {
         },
 
         async deleteEmployee(employee) {
+            if (!this.canDeleteEmployees) return;
+            const epoch = this.registryEpoch;
             const fullName = this.formatFullName(employee);
-            const ok = await useUiStore().confirm({
+            const ui = useUiStore();
+            const pending = ui.confirm({
                 title: 'Удаление сотрудника',
                 message: `Вы уверены, что хотите удалить сотрудника ${fullName}?`,
                 confirmText: 'Удалить',
                 danger: true,
             });
-            if (!ok) return;
+            const confirmation = this.deleteConfirmation = ui.confirmState;
+            const ok = await pending;
+            if (this.deleteConfirmation === confirmation) this.deleteConfirmation = null;
+            if (!ok || epoch !== this.registryEpoch || !this.canDeleteEmployees) return;
             try {
                 const response = await deleteRegistryEmployee(employee.id);
+                if (epoch !== this.registryEpoch) return;
 
                 if (response.ok) {
                     await this.fetchEmployees();
+                    if (epoch !== this.registryEpoch) return;
                     useDeletionsStore().notify({
                         prefix: 'Сотрудник ',
                         bold: fullName,
@@ -955,6 +951,7 @@ export default {
         },
 
         closeModal() {
+            this.$refs.employeeEditor?.resetForm?.();
             this.showModal = false;
             this.editingEmployee = null;
         },
@@ -1492,7 +1489,7 @@ export default {
     /* Заголовок страницы с подзаголовком на мобилке не показываем: то же название
        («Мои сотрудники») несёт шапка списка, а поясняющий абзац дублирует блок
        подсказки под таблицей. Освобождённые ~60px уходят под сами карточки. */
-    .employeesview__header {
+    .employeesview__header.has-list {
         display: none;
     }
 

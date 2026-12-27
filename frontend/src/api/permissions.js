@@ -1,4 +1,5 @@
 import { apiRequest } from './client';
+import { editableCatalog } from '@/utils/permissionCatalog';
 
 // Legacy (#229 переехало на новые ключи через permission_groups, оставлено для совместимости).
 export async function getMyPermissions() {
@@ -30,7 +31,7 @@ export async function getUserEffectivePermissions(userId) {
 // Иерархический каталог точечных прав (категория -> листья, super_only, table.*).
 export async function getPermissionCatalog() {
   const res = await apiRequest('/permissions/catalog');
-  return res.json();
+  return editableCatalog(await res.json());
 }
 
 // Выдача/снятие флага "Администратор" целевому юзеру (super-only).

@@ -139,6 +139,23 @@ describe('RolePermissionsModal', () => {
     expect(lastSave(w).directKeys).toEqual(['entity.cars.read']);
   });
 
+  it('сохраняет старые назначения страниц без лишних тумблеров и счётчиков', async () => {
+    const initialDirectKeys = ['page.cars', 'page.employees', 'entity.cars.read'];
+    const w = mountModal({
+      initialDirectKeys,
+      groups: [{ id: 5, name: 'Реестры', keys: ['page.employees', 'page.center'] }],
+      initialGroupIds: [5],
+    });
+    expect(w.vm.ownCount).toBe(1);
+    expect(w.vm.groupCount).toBe(1);
+    expect(w.vm.effectiveCount).toBe(2);
+    expect(toggle(w, 'page.cars').exists()).toBe(false);
+    await toggle(w, 'entity.cars.read').trigger('click');
+    await save(w);
+    expect(lastSave(w)).toEqual({ directKeys: ['page.cars', 'page.employees'], groupIds: [5] });
+    w.unmount();
+  });
+
   it('право архивной таблицы каталог не показывает, но сохранение его не теряет', async () => {
     // Таблица в архиве -> её права не приходят в каталоге (#1881), поэтому строки
     // в дереве нет. Отфильтровать такой ключ на сохранении значило бы снять права

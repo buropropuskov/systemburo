@@ -4,7 +4,11 @@
     class="carsview"
     data-testid="cars-page"
   >
-    <PassageRegistrySummary kind="car" class="carsview__header">
+    <PassageRegistrySummary
+      kind="car"
+      class="carsview__header"
+      :class="{ 'has-list': canReadRegistry }"
+    >
       <h2 class="carsview__title">
         Список <span class="blue">автомобилей</span>
       </h2>
@@ -12,12 +16,9 @@
         Вкладка для просмотра автомобилей, которые вы или ваша организация/компания когда-либо привязывали к заявкам.
       </p>
     </PassageRegistrySummary>
-
-    <!-- Десктоп: поиск и табы области над карточкой. На мобилке этот блок физически
-         переезжает под шапку списка (.carsview__toolbar) - через v-if, а не скрытой
-         копией: иначе data-testid и якорь тура задвоились бы в DOM. -->
+    <!-- Разные размеры экрана используют один якорь обучения, без копий в DOM. -->
     <div
-      v-if="!isNarrow"
+      v-if="canReadRegistry && !isNarrow"
       class="carsview__filters"
     >
       <div
@@ -38,10 +39,8 @@
       </div>
     </div>
 
-    <!-- Мобилка: табы области в bottom-sheet. Место в разметке роли не играет -
-         FilterSheet рендерится через BaseModal, а тот телепортирует себя в body. -->
     <FilterSheet
-      v-if="isNarrow"
+      v-if="canReadRegistry && isNarrow"
       :show="showScopeSheet"
       :has-active-filters="scopeFilterActive"
       @close="showScopeSheet = false"
@@ -63,8 +62,10 @@
       </div>
     </FilterSheet>
 
-    <div class="carsview__container">
-      <!-- Таблица автомобилей -->
+    <div
+      v-if="canReadRegistry"
+      class="carsview__container"
+    >
       <div
         class="cars-card"
         data-testid="ob-cars-table"
@@ -92,8 +93,7 @@
                 class="highlight-text"
               >Мои <span class="blue">автомобили</span></span>
             </h3>
-            <!-- Счётчик записей рядом с заголовком - только на мобилке: на десктопе
-                 то же число уже стоит в футере таблицы («Показано X из Y»). -->
+            <!-- На широком экране счётчик находится внизу таблицы. -->
             <span
               v-if="isNarrow"
               class="card-header__count"
@@ -101,8 +101,6 @@
             >{{ carsTotal }}</span>
           </div>
           <div class="card-header__settings">
-            <!-- На мобилке «Добавить» переезжает в панель у нижнего края экрана
-                 (.carsview__action-bar), в шапке остаётся одно действие. -->
             <button
               v-if="!isNarrow && currentFilter !== 'all_system' && canWriteCars"
               class="add-button"
@@ -213,7 +211,6 @@
             </div>
           </div>
                     
-          <!-- Тело таблицы -->
           <div class="cars-container">
             <div class="cars-table-area">
               <div
@@ -326,8 +323,7 @@
                   </div>
                 </div>
 
-                <!-- Бесшовная подгрузка (#1158): sentinel внизу СКРОЛЛИРУЕМОГО cars-body -
-                     IntersectionObserver триггерит loadMore без кнопки "Показать ещё". -->
+                <!-- Подгрузка следующей страницы в конце списка. -->
                 <div
                   v-if="hasMoreCars"
                   :ref="setCarsSentinelRef"
@@ -338,8 +334,6 @@
                     v-if="listLoading"
                     label="Загрузка…"
                   />
-                  <!-- Ошибка догрузки следующей порции (#1173): список уже частично
-                       загружен, автодогрузка остановлена circuit-breaker'ом. -->
                   <div
                     v-else-if="listError"
                     class="sentinel-error"
@@ -357,9 +351,7 @@
                   </div>
                 </div>
               </div>
-              <!-- In-flight retry при пустом списке (#1173): пока listLoading -
-                   спиннер, не проваливаемся в error/"Автомобилей нет". listLoading
-                   выставляет composable из retry() (this.loading он не трогает). -->
+              <!-- Повтор после ошибки использует listLoading (#1173). -->
               <div
                 v-else-if="listLoading"
                 class="loading-message"
@@ -367,8 +359,6 @@
               >
                 <LoaderSpinner label="Загрузка…" />
               </div>
-              <!-- Первичная загрузка упала (#1173): список пуст из-за ошибки бэка, а
-                   не потому что машин реально нет. -->
               <div
                 v-else-if="listError"
                 class="list-error-state"
@@ -446,9 +436,15 @@
       </div>
     </div>
 
-    <!-- Мобилка: главное действие экрана - широкая кнопка в панели, прижатой к низу
-         экрана, у пальца. data-bottom-action-bar - контракт для ScrollTopButton:
-         кнопка «наверх» поднимается над панелью, чтобы не лечь на «Добавить». -->
+    <p
+      v-else
+      class="no-data-message"
+      role="status"
+    >
+      Нет доступа к записям
+    </p>
+
+    <!-- data-bottom-action-bar поднимает ScrollTopButton над кнопкой добавления. -->
     <div
       v-if="isNarrow && currentFilter !== 'all_system' && canWriteCars"
       class="carsview__action-bar"
@@ -466,6 +462,7 @@
     <!-- Модальное окно добавления машины - контракт окна из BaseModal (крестик,
          overlay, Escape, свайп-вниз/bottom-sheet на мобилке), а не своя разметка. -->
     <BaseModal
+      v-if="canWriteCars"
       :show="showModal && (currentFilter !== 'all_system' || !!editingCar)"
       :title="editingCar ? 'Редактирование' : 'Добавление Т/С'"
       width="500px"
@@ -692,12 +689,14 @@
       </div>
     </BaseModal>
     <RegistryLogModal
+      v-if="canReadRegistry"
       :show="showRegistryLog"
       entity="cars"
       @close="showRegistryLog = false"
     />
 
     <ConfirmationModal
+      v-if="canDeleteCars"
       :show="showDeleteCarModal"
       title="Подтверждение удаления"
       :message="`Вы уверены, что хотите удалить автомобиль ${carToDelete?.number || ''}?`"
@@ -705,10 +704,11 @@
       cancel-text="Отмена"
       :confirm-button-style="{ background: '#ff4444', borderColor: '#ff4444' }"
       @confirm="confirmDeleteCar"
-      @cancel="cancelDeleteCar"
+      @cancel="cancelRegistryDelete"
     />
 
     <VehicleDetailsModal
+      v-if="canReadRegistry"
       v-bind="entityDetailsProps"
       @period-changed="onEntityPeriodChanged"
       @close="closeCarDetails"
@@ -735,7 +735,7 @@ import { carsRegistryPeriodDetails } from '@/components/entityPeriodParentMixins
 import { readSearchFromRoute, writeSearchToRoute } from '@/utils/searchQueryParam';
 import { apiRequest } from '@/api/client'
 import { getUniqueCarsPaginated } from '@/api/cars'
-import { useInfiniteList } from '@/composables/useInfiniteList'
+import { useRegistryAccess } from '@/composables/useRegistryAccess'
 import { useApplicationDetailLink } from '@/composables/useApplicationDetailLink'
 import { registryScopeForRoute } from '@/utils/openQueryParam'
 import { openRegistrySearchLink } from '@/utils/openRegistrySearchResult'
@@ -778,26 +778,16 @@ export default {
         AppIcon,
     },
     setup() {
-        // Бесшовная подгрузка реестра машин порциями (#1158, срез 2): composable
-        // инкапсулирует page/per_page/аккумуляцию/hasMore/seq-guard, тот же паттерн,
-        // что useInfiniteList в ApplicationsCenter. carsData - алиас infiniteList.items:
-        // pre-existing спека (CarsViewPermissionGating) пишет wrapper.vm.carsData
-        // напрямую, переименование сломало бы её без пользы.
-        const infiniteList = useInfiniteList({ perPage: CARS_PER_PAGE });
-        // Мобилка (<=768): табы области сворачиваются в кнопку «Фильтр» + FilterSheet
-        // (эпик mobile-filter-collapse, S3); десктоп-табы остаются инлайн.
+        const { infiniteList, ...access } = useRegistryAccess('cars', CARS_PER_PAGE);
         const { isNarrow } = useNarrowScreen();
         return {
             isNarrow,
+            ...access,
             ...useApplicationDetailLink(),
             carsData: infiniteList.items,
             carsTotal: infiniteList.total,
             carsPage: infiniteList.page,
             hasMoreCars: infiniteList.hasMore,
-            // canLoadMoreCars/listError/retryCarsList (#1173) - устойчивость бесшовной
-            // подгрузки к ошибкам бэка (5xx/сеть): canLoadMore гейтит АВТОдогрузку
-            // (observer + loadAllRemaining), hasMoreCars по-прежнему гейтит видимость
-            // sentinel-контейнера (внутри него рисуется error+retry).
             canLoadMoreCars: infiniteList.canLoadMore,
             listLoading: infiniteList.loading,
             listError: infiniteList.error,
@@ -805,7 +795,6 @@ export default {
             loadMoreCarsList: infiniteList.loadMore,
             retryCarsList: infiniteList.retry,
             observeCarsSentinel: infiniteList.observeSentinel,
-            disconnectCarsSentinel: infiniteList.disconnectObserver,
         };
     },
     data() {
@@ -816,11 +805,7 @@ export default {
             searchQuery: readSearchFromRoute(this.$route),
             sortField: null,
             sortDirection: 'desc',
-            // carsData/carsTotal/hasMoreCars/listLoading выставлены из useInfiniteList
-            // в setup() (#1158, срез 2).
             searchTimeout: null,
-            // seq-guard (#632/#1158): смена фильтра/поиска до резолва предыдущего
-            // fetchCars не должна запускать/продолжать устаревший loadAllRemainingCars.
             fetchSeq: 0,
             currentFilter: registryScopeForRoute(this.$route, (p) => usePermissionsStore().hasPermission(p)),
             // Мобилка: bottom-sheet с табами области (S3 эпика mobile-filter-collapse).
@@ -864,12 +849,12 @@ export default {
         // Право изменять реестр авто (кнопки «Добавить»/«Редактировать»). Базовая
         // роль выдаёт его по умолчанию; админ может отозвать ролью.
         canWriteCars() {
-            return usePermissionsStore().hasPermission('entity.cars.read') && usePermissionsStore().hasPermission('entity.cars.write');
+            return this.canReadRegistry && usePermissionsStore().hasPermission('entity.cars.write');
         },
         // Право удалять из реестра авто (кнопка «Удалить»). Базовая роль выдаёт
         // по умолчанию; админ может отозвать ролью, не затрагивая изменение.
         canDeleteCars() {
-            return usePermissionsStore().hasPermission('entity.cars.read') && usePermissionsStore().hasPermission('entity.cars.delete');
+            return this.canReadRegistry && usePermissionsStore().hasPermission('entity.cars.delete');
         },
         // Административная область берётся из серверного ownership-info; журнал дополнительно требует прав чтения.
         canReadRegistryLog() { return canReadRegistryHistory(usePermissionsStore(), 'cars'); },
@@ -1006,6 +991,7 @@ export default {
         // стр.1 + очистка аккумулятора уже даёт loadCarsList({reset:true})). withPlaces:false
         // - места разгрузки от search_query не зависят, тянуть их на каждый ввод не нужно.
         searchQuery(val) {
+            if (!this.canReadRegistry) return;
             writeSearchToRoute(this.$router, this.$route, val);
             clearTimeout(this.searchTimeout);
             this.searchTimeout = setTimeout(() => {
@@ -1013,37 +999,32 @@ export default {
             }, 300);
         }
     },
-    async mounted() {
-        await Promise.all([
-            this.fetchOwnershipInfo(),
-            this.fetchFormats(),
-            this.loadMarks()
-        ]);
-        // fetchCars сам подтягивает места разгрузки (allUnloadingPlaces + карта по машинам).
-        await this.fetchCars();
-        this.openFromSearchLink();
-        
-        // Закрытие dropdown при клике вне
-        document.addEventListener('click', (e) => {
-            if (!e.target.closest('.format__dropdown')) {
-                this.isFormatDropdownOpen = false;
-            }
-
-            if (!e.target.closest('.mark__dropdown')) {
-                this.isMarkDropdownOpen = false;
-            }
-        });
-
+    mounted() {
+        this.startRegistry(this);
+        document.addEventListener('click', this.closeDropdowns);
         attachRegistryViewport(this);
     },
     beforeUnmount() {
-        this.disconnectCarsSentinel();
-        if (this.searchTimeout) {
-            clearTimeout(this.searchTimeout);
-        }
+        document.removeEventListener('click', this.closeDropdowns);
         detachRegistryViewport(this);
     },
     methods: {
+        closeDropdowns(e) {
+            if (!e.target.closest('.format__dropdown')) this.isFormatDropdownOpen = false;
+            if (!e.target.closest('.mark__dropdown')) this.isMarkDropdownOpen = false;
+        },
+        clearRegistryDetails() {
+            this.closeCarDetails();
+            this.carUnloadPlacesMap = {};
+            this.allUnloadingPlaces = [];
+        },
+        async loadRegistry(epoch) {
+            this.loading = true;
+            await Promise.all([this.fetchOwnershipInfo(epoch), this.fetchFormats(), this.loadMarks()]);
+            if (epoch !== this.registryEpoch) return;
+            await this.fetchCars();
+            if (epoch === this.registryEpoch) this.openFromSearchLink();
+        },
         openFromSearchLink() {
             return openRegistrySearchLink(this, this.carsData, this.openCarDetails, getUniqueCarsPaginated, usePermissionsStore().hasPermission('section.registry.all_system'));
         },
@@ -1114,6 +1095,7 @@ export default {
          *   грузятся. seq-токен защищает от продолжения устаревшего прохода (#632).
          */
         async fetchCars(opts = {}) {
+            if (!this.canReadRegistry) return;
             const withPlaces = opts.withPlaces !== false;
             const seq = ++this.fetchSeq;
             this.loading = true;
@@ -1132,7 +1114,7 @@ export default {
                 // active_car_id и набор мест, иначе карта устаревает после рефреша.
                 // При поиске (withPlaces=false) не трогаем - от search_query не зависят.
                 if (withPlaces) {
-                    await Promise.all([this.fetchUnloadingPlaces(), this.fetchCarUnloadPlaces()]);
+                    await Promise.all([this.fetchUnloadingPlaces(this.registryEpoch), this.fetchCarUnloadPlaces(this.registryEpoch)]);
                 }
             } catch (error) {
                 console.error("Ошибка при загрузке машин:", error);
@@ -1161,6 +1143,7 @@ export default {
          * как только видит per_page (internal/handlers/unique_cars.go).
          */
         async buildCarsPage(page, perPage) {
+            if (!this.canReadRegistry) return { items: [], total: 0 };
             const params = { filter_type: this.currentFilter, page, per_page: perPage };
             if (this.searchQuery.trim()) {
                 params.search_query = this.searchQuery.trim();
@@ -1171,7 +1154,9 @@ export default {
 
         // На планшете наблюдаем viewport, на десктопе — внутреннее тело списка.
         setCarsSentinelRef(el) {
-            this.observeCarsSentinel(el, this.buildCarsPage, { root: registryScrollRoot(this.$refs.carsBody || null, window.innerWidth) });
+            // Маркер — прямой потомок списка. При первом рендере Vue ещё не установил класс и ref списка.
+            const body = el?.parentElement ?? null;
+            this.observeCarsSentinel(el, this.buildCarsPage, { root: registryScrollRoot(body, window.innerWidth) });
         },
 
         // Ручной повтор упавшей страницы (первичной или догрузки, #1173) - composable
@@ -1190,14 +1175,14 @@ export default {
             }
         },
 
-        async fetchOwnershipInfo() {
+        async fetchOwnershipInfo(epoch) {
             try {
                 const response = await apiRequest("/unique-cars/ownership-info", {
                     method: "GET"});
 
-                if (response.ok) {
-                    this.ownershipInfo = await response.json();
-                }
+                if (!response.ok) return;
+                const info = await response.json();
+                if (epoch === this.registryEpoch) this.ownershipInfo = info;
             } catch (error) {
                 console.error("Ошибка при загрузке информации о владельце:", error);
             }
@@ -1220,10 +1205,12 @@ export default {
             }
         },
 
-        async fetchUnloadingPlaces() {
+        async fetchUnloadingPlaces(epoch) {
             try {
                 const response = await apiRequest('/unload-places', { method: 'GET' });
-                if (response.ok) this.allUnloadingPlaces = await response.json();
+                if (!response.ok) return;
+                const places = await response.json();
+                if (epoch === this.registryEpoch) this.allUnloadingPlaces = places;
             } catch (error) {
                 console.error('Ошибка при загрузке мест разгрузки:', error);
             }
@@ -1231,11 +1218,12 @@ export default {
 
         // Карта active_car_id -> [unload_place_id]. Реестр /unique-cars не несёт места
         // разгрузки (они в заявочной cars), поэтому мапим по id активной заявочной строки.
-        async fetchCarUnloadPlaces() {
+        async fetchCarUnloadPlaces(epoch) {
             try {
                 const response = await apiRequest('/cars/unload-places', { method: 'GET' });
                 if (!response.ok) return;
                 const rows = await response.json();
+                if (epoch !== this.registryEpoch) return;
                 const map = {};
                 (rows || []).forEach(cup => {
                     if (!map[cup.car_id]) map[cup.car_id] = [];
@@ -1254,22 +1242,25 @@ export default {
             this.showDeleteCarModal = true;
         },
 
-        cancelDeleteCar() {
+        cancelRegistryDelete() {
             this.showDeleteCarModal = false;
             this.carToDelete = null;
         },
 
         async confirmDeleteCar() {
-            if (!this.carToDelete) return;
+            if (!this.carToDelete || !this.canDeleteCars) return;
+            const epoch = this.registryEpoch;
             const car = this.carToDelete;
             this.showDeleteCarModal = false;
             this.carToDelete = null;
 
             try {
                 const response = await deleteRegistryCar(car.id);
+                if (epoch !== this.registryEpoch) return;
 
                 if (response.ok) {
                     await this.fetchCars();
+                    if (epoch !== this.registryEpoch) return;
                     const num = car.number || '';
                     useDeletionsStore().notify({
                         prefix: 'Автомобиль ',
@@ -1417,6 +1408,8 @@ export default {
         closeModal() {
             this.showModal = false;
             this.editingCar = null;
+            this.originalCarData = this.selectedMarkId = null;
+            this.isFormatDropdownOpen = this.isMarkDropdownOpen = false;
             this.resetNewCar();
         },
 
@@ -1615,6 +1608,8 @@ export default {
         },
 
         async saveCar() {
+            if (!this.canWriteCars) return;
+            const epoch = this.registryEpoch;
             if (!this.canSaveCar) {
                 useDeletionsStore().notify({ bold: 'Заполните обязательные поля', type: 'error' });
                 return;
@@ -1658,6 +1653,7 @@ export default {
                     response = await createRegistryCar(carData);
                 }
 
+                if (epoch !== this.registryEpoch) return;
                 if (response.ok) {
                     const action = this.editingCar ? 'обновлён' : 'добавлен';
                     useDeletionsStore().notify({ prefix: 'Автомобиль ', bold: action, type: 'success' });
@@ -2586,7 +2582,7 @@ export default {
     /* Заголовок страницы с подзаголовком на мобилке не показываем: то же название
        («Мои автомобили») несёт шапка списка, а поясняющий абзац дублирует блок
        подсказки под таблицей. Освобождённые ~60px уходят под сами карточки. */
-    .carsview__header {
+    .carsview__header.has-list {
         display: none;
     }
 

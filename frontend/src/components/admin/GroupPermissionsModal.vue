@@ -92,7 +92,7 @@
 
 <script>
 import EffectivePermissionsTree from './EffectivePermissionsTree.vue';
-import { filterCatalog, flattenCatalog } from '@/utils/permissionCatalog';
+import { activePermissionCount, filterCatalog, flattenCatalog } from '@/utils/permissionCatalog';
 import { isEscapeHandled, isTopModal, markEscapeHandled, releaseModal, setModalOpen } from '@/utils/modalStack';
 
 /**
@@ -136,7 +136,7 @@ export default {
       return result;
     },
     selectedCount() {
-      return this.selected.size;
+      return activePermissionCount(this.selected);
     },
     filteredCatalog() {
       return filterCatalog(this.catalog, this.search);

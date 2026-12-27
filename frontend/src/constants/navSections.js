@@ -67,8 +67,8 @@ export const MAIN_SECTIONS = [
   { label: 'Центр заявок', icon: 'center', path: '/center', permission: 'page.center' },
   { label: 'Новая заявка', icon: 'new-application', path: '/new-application', permission: 'page.new_application' },
   { label: 'Доступные мне', icon: 'available', path: '/accessible-attachments' },
-  { label: 'Сотрудники', icon: 'employees', path: '/employeesview', permission: 'page.employees' },
-  { label: 'Автомобили', icon: 'cars', path: '/carsview', permission: 'page.cars' },
+  { label: 'Сотрудники', icon: 'employees', path: '/employeesview' },
+  { label: 'Автомобили', icon: 'cars', path: '/carsview' },
   { label: 'Аналитика', icon: 'statistics', path: '/analytics', permission: 'page.statistics' },
   {
     // Раздел живёт в поиске и открывается прямой ссылкой; пункта в рельсе у него нет
@@ -80,6 +80,6 @@ export const MAIN_SECTIONS = [
     permission: 'page.statistics',
     keywords: ['отчёт', 'отчёты', 'выгрузка', 'экспорт', 'excel', 'сводка'],
   },
-  { label: 'Обзор и новости', icon: 'news', path: '/news', permission: 'page.news' },
-  { label: 'Личный кабинет', icon: 'personal-cabinet', path: '/personal-cabinet', permission: 'page.personal_cabinet' },
+  { label: 'Обзор и новости', icon: 'news', path: '/news' },
+  { label: 'Личный кабинет', icon: 'personal-cabinet', path: '/personal-cabinet' },
 ];

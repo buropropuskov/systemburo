@@ -48,6 +48,7 @@ export async function lookupUniqueEmployee({ last_name, first_name, middle_name 
 export async function getUniqueEmployeesPaginated(params = {}) {
   const query = new URLSearchParams(params).toString();
   const res = await apiRequestRaw(`/unique-employees${query ? '?' + query : ''}`);
+  if (res.status === 403) throw Object.assign(new Error('Нет доступа к записям'), { status: 403 });
   const body = await res.json();
   if (!res.ok || !body || !body.success) {
     throw new Error(body?.error || 'Не удалось загрузить сотрудников');

@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { mount, flushPromises } from '@vue/test-utils';
 import { setActivePinia, createPinia } from 'pinia';
+import { usePermissionsStore } from '@/stores/permissions';
 
 import CarsView from '../CarsView.vue';
 
@@ -45,6 +46,8 @@ let wrapper;
 describe('CarsView — привязка машины к организации и компании независима', () => {
   beforeEach(async () => {
     setActivePinia(createPinia());
+    usePermissionsStore().effective['entity.cars.read'] = { value: 'allow', source: 'role' };
+    usePermissionsStore().effective['entity.cars.write'] = { value: 'allow', source: 'role' };
     wrapper = mountView();
     await flushPromises();
 

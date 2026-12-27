@@ -119,6 +119,28 @@ describe('AdminRoles master-detail', () => {
     expect(wrapper.vm.currentDirectKeys).toEqual(['page.center']);
   });
 
+  it.each([[], { success: false }].map(catalog => ({ catalog })))(
+    'не сохраняет роль с пустым или недоступным каталогом и допускает повтор загрузки',
+    async ({ catalog }) => {
+      const wrapper = await mountReady();
+      await wrapper.vm.selectRole(ROLES[0]);
+      wrapper.vm.openPermsModal();
+      expect(wrapper.vm.permsModal.show).toBe(true);
+      getPermissionCatalog.mockResolvedValueOnce(catalog);
+      await wrapper.vm.refresh();
+      wrapper.vm.openPermsModal();
+      expect(wrapper.vm.permsModal.show).toBe(false);
+      await wrapper.vm.handleSavePerms({ directKeys: [], groupIds: [] });
+      expect(setRolePermissions).not.toHaveBeenCalled();
+      expect(setRoleDefaultGroups).not.toHaveBeenCalled();
+      await wrapper.vm.refresh();
+      wrapper.vm.openPermsModal();
+      expect(wrapper.vm.permsModal.show).toBe(true);
+      expect(wrapper.vm.currentDirectKeys).toEqual(['page.center']);
+      wrapper.unmount();
+    },
+  );
+
   it('openCopy предзаполняет модалку «Копия: X», код и описание источника', async () => {
     const wrapper = await mountReady();
     await wrapper.vm.selectRole(ROLES[0]);

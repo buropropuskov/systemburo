@@ -49,6 +49,7 @@ let wrapper;
 describe('CarsView - серверный поиск и пагинация (#1158, срез 2)', () => {
   beforeEach(() => {
     setActivePinia(createPinia());
+    usePermissionsStore().effective['entity.cars.read'] = { value: 'allow', source: 'role' };
     getUniqueCarsPaginated.mockReset();
     getUniqueCarsPaginated.mockResolvedValue({ items: [], meta: { total: 0, page: 1, per_page: 30 } });
   });
@@ -184,6 +185,7 @@ describe('CarsView - открытие карточки по ссылке из с
 
   beforeEach(() => {
     setActivePinia(createPinia());
+    usePermissionsStore().effective['entity.cars.read'] = { value: 'allow', source: 'role' };
     getUniqueCarsPaginated.mockReset();
     getUniqueCarsPaginated.mockResolvedValue({ items: [CAR], meta: { total: 1, page: 1, per_page: 30 } });
   });
@@ -222,7 +224,7 @@ describe('CarsView - область реестра при переходе из 
   function seedPerms(allow) {
     const perms = usePermissionsStore();
     perms.mode = 'normal';
-    perms.effective = Object.fromEntries(allow.map((k) => [k, { value: 'allow', source: 'role' }]));
+    perms.effective = Object.fromEntries(['entity.cars.read', ...allow].map((k) => [k, { value: 'allow', source: 'role' }]));
   }
 
   function mountWithRoute(query) {

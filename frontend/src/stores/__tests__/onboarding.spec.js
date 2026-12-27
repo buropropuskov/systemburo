@@ -86,7 +86,7 @@ function grant(...keys) {
 // requires берём из конфигурации, а полный fixture явно включает входы в разделы
 // и чтение/запись реестров. Специальные запреты проверяются отдельно, без super.
 const USER_REQUIRES_STEPS = onboardingSteps.filter((s) => s.requires);
-const USER_PAGE_RIGHTS = ['page.cars', 'page.employees', 'page.new_application',
+const USER_PAGE_RIGHTS = ['page.new_application',
   'entity.cars.read', 'entity.cars.write', 'entity.employees.read', 'entity.employees.write'];
 const USER_TOUR_RIGHTS = [...new Set([...USER_REQUIRES_STEPS.map((s) => s.requires), ...USER_PAGE_RIGHTS])];
 

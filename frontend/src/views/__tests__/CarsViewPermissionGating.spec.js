@@ -84,15 +84,19 @@ describe('CarsView — гейтинг реестра по правам (срез
     seedPerms({ mode, allow: ['entity.cars.write', 'entity.cars.delete', 'section.registry.organization'] });
     wrapper = mountView(); await withOwnedRow(wrapper, 'organization');
     wrapper.vm.ownershipInfo.can_manage_all = mode === 'admin';
-    wrapper.vm.carsData[0].user_id = 2; await wrapper.vm.$nextTick();
+    const row = wrapper.vm.carsData[0];
+    row.user_id = 2; await wrapper.vm.$nextTick();
     expect(editBtn(wrapper).exists()).toBe(true); expect(deleteBtn(wrapper).exists()).toBe(true);
     const perms = usePermissionsStore();
     if (mode === 'admin') perms.denied = new Set(['section.registry.organization', 'section.registry.company', 'section.registry.all_system']);
     else delete perms.effective['section.registry.organization'];
     await wrapper.vm.$nextTick();
     expect(editBtn(wrapper).exists()).toBe(false); expect(deleteBtn(wrapper).exists()).toBe(false);
-    expect(wrapper.vm.carBelongsToUser(wrapper.vm.carsData[0])).toBe(true);
-    expect(wrapper.vm.canEditTooltip(wrapper.vm.carsData[0])).toBe('Запись недоступна для изменения');
+    expect(wrapper.vm.carBelongsToUser(row)).toBe(true);
+    expect(wrapper.vm.canEditTooltip(row)).toBe('Запись недоступна для изменения');
+    expect(wrapper.vm.carsData).toEqual([]);
+    expect(wrapper.vm.currentFilter).toBe('user');
+    expect(wrapper.find('.car-row').exists()).toBe(false);
   });
 
   describe('Вкладки разделов реестра (section.registry.*)', () => {

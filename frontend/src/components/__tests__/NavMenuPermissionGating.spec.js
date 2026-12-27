@@ -89,15 +89,20 @@ describe('NavMenu: гейтинг навигации по правам', () => {
     expect(wrapper.find('[data-testid="nav-link-admin"]').exists()).toBe(false);
   });
 
-  it('юзер без прав: вкладок нет, выход остаётся', async () => {
-    useAuthStore.mockReturnValue({ isSuperAdmin: false, canViewAccessibleAttachments: false });
+  it('вошедший без назначенных прав видит четыре общих раздела и выход', async () => {
+    useAuthStore.mockReturnValue({ isAuthenticated: true, isSuperAdmin: false, canViewAccessibleAttachments: false });
     getMyPermissions.mockResolvedValue(permResponse('normal', []));
     wrapper = mountNav();
     await flushPromises();
 
-    expect(visible(wrapper, 'nav-link-cars')).toBe(false);
+    expect(visible(wrapper, 'nav-link-cars')).toBe(true);
+    expect(visible(wrapper, 'nav-link-employees')).toBe(true);
+    expect(visible(wrapper, 'nav-link-news')).toBe(true);
+    expect(visible(wrapper, 'nav-link-cabinet')).toBe(true);
     expect(visible(wrapper, 'nav-link-center')).toBe(false);
-    expect(visible(wrapper, 'nav-link-news')).toBe(false);
+    expect(visible(wrapper, 'nav-link-new-application')).toBe(false);
+    expect(visible(wrapper, 'nav-link-accessible-attachments')).toBe(false);
+    expect(visible(wrapper, 'nav-link-analytics')).toBe(false);
     expect(wrapper.find('[data-testid="nav-link-admin"]').exists()).toBe(false);
     // Выход не требует права.
     expect(visible(wrapper, 'nav-button-logout')).toBe(true);

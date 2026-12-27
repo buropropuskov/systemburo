@@ -19,12 +19,14 @@ vi.mock('@/stores/maintenance', () => ({ useMaintenanceStore: () => ({ enabled: 
 vi.mock('@/components/CreateApplication/CreateApplication.vue', () => ({
   default: { name: 'CreateApplication', render: () => null },
 }));
+vi.mock('@/views/CarsView.vue', () => ({ default: { name: 'CarsView', render: () => null } }));
+vi.mock('@/views/EmployeeView.vue', () => ({ default: { name: 'EmployeeView', render: () => null } }));
 vi.mock('@/stores/permissions', () => ({
   usePermissionsStore: () => ({
     hasPermission: (key) => ({
       'page.admin.settings': settingsAllowed,
       'page.new_application': newApplicationAllowed,
-    })[key] ?? true,
+    })[key] ?? false,
     fetchPermissions: vi.fn(),
     isStale: false,
     loaded: true,
@@ -34,6 +36,48 @@ vi.mock('@/stores/permissions', () => ({
 vi.mock('@/utils/dirtyTracker', () => ({ confirmIfAnyDirty: () => Promise.resolve(true) }));
 
 import router from '../router';
+
+describe('router: общие разделы и ограниченные соседние страницы', () => {
+  const commonPages = [
+    ['/news', 'NewsAndReview'],
+    ['/personal-cabinet', 'Account'],
+    ['/employeesview', 'EmployeeView'],
+    ['/carsview', 'CarsView'],
+  ];
+
+  beforeEach(async () => {
+    settingsAllowed = false;
+    newApplicationAllowed = false;
+    authState.isSuperAdmin = false;
+    authState.isAuthenticated = false;
+    await router.push('/');
+  });
+
+  it.each(commonPages)('вошедший без назначенных прав открывает %s напрямую', async (path, name) => {
+    authState.isAuthenticated = true;
+    await router.push(path);
+    expect(router.currentRoute.value.name).toBe(name);
+    expect(router.currentRoute.value.path).toBe(path);
+  });
+
+  it.each(commonPages)('переход на %s без входа сохраняет адрес для возврата', async path => {
+    await router.push(path);
+    expect(router.currentRoute.value.name).toBe('LoginComponent');
+    expect(router.currentRoute.value.query.redirect).toBe(path);
+  });
+
+  it.each([
+    ['/center', 'page.center'],
+    ['/analytics', 'page.statistics'],
+    ['/new-application', 'page.new_application'],
+    ['/admin/settings', 'page.admin.settings'],
+  ])('без назначенных прав прямой переход на %s запрещён', async (path, permission) => {
+    authState.isAuthenticated = true;
+    await router.push(path);
+    expect(router.currentRoute.value.name).toBe('Forbidden');
+    expect(router.currentRoute.value.query).toMatchObject({ permission, from: path });
+  });
+});
 
 describe('router: гейт /admin/settings правом page.admin.settings (#7)', () => {
   beforeEach(async () => {

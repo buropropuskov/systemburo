@@ -11,7 +11,7 @@ vi.mock('@/api/approvers', () => ({ getMyApprovalRole: vi.fn() }));
 vi.mock('@/api/applications', () => ({ getAccessibleAttachments: vi.fn(async () => ({ items: [{ id: 1 }], meta: { total: 1 } })),  getUserApplicationsPaginated: vi.fn(async () => ({ items: [], meta: { total: 0 } })) }));
 vi.mock('@/components/onboarding/demoBackend', () => ({ syncDemoBackend: vi.fn() }));
 
-const rights = ['page.cars', 'page.employees', 'page.new_application',
+const rights = ['page.new_application',
   'entity.cars.read', 'entity.cars.write', 'entity.employees.read', 'entity.employees.write'];
 function effective(keys = rights) { return Object.fromEntries(keys.map(key => [key, { value: 'allow' }])); }
 function fixture() {
@@ -48,7 +48,7 @@ describe('active learning set reconciliation', () => {
     store.setIndex(store.steps.findIndex(step => step.id === 'employees-table'));
     const previous = store.currentIndex;
     store.markSkipped(store.steps.findIndex(step => step.id === 'employees-add'));
-    permissions.effective = effective(rights.filter(key => key !== 'page.cars'));
+    permissions.effective = effective(rights.filter(key => key !== 'entity.cars.read'));
     await nextTick();
     expect(store.currentStepId).toBe('employees-table');
     expect(store.currentStep.id).toBe('employees-table');
@@ -62,7 +62,7 @@ describe('active learning set reconciliation', () => {
     store.setIndex(store.steps.findIndex(step => step.id === 'cars-table'));
     const priorIds = store.steps.map(step => step.id);
     const priorIndex = store.currentIndex;
-    permissions.effective = effective(rights.filter(key => key !== 'page.cars'));
+    permissions.effective = effective(rights.filter(key => key !== 'entity.cars.read'));
     await nextTick();
     const expectedId = priorIds.slice(priorIndex + 1).find(id => store.steps.some(step => step.id === id));
     expect(store.currentStepId).toBe(expectedId);
@@ -73,7 +73,7 @@ describe('active learning set reconciliation', () => {
   it('does not rebase on an intermediate mix of permission fields within one refresh', async () => {
     const { store, permissions } = fixture();
     store.setIndex(store.steps.findIndex(step => step.id === 'cars-table'));
-    permissions.effective = effective(rights.filter(key => key !== 'page.cars'));
+    permissions.effective = effective(rights.filter(key => key !== 'entity.cars.read'));
     permissions.effective = effective();
     await nextTick();
     expect(store.currentStepId).toBe('cars-table');

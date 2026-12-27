@@ -1,7 +1,7 @@
 import { adminRoutes } from '@/routes/admin';
 
 // Learning follows the actual entry points, without changing route/API access.
-const registryPages = { '/carsview': 'page.cars', '/employeesview': 'page.employees' };
+const registryRead = { '/carsview': 'entity.cars.read', '/employeesview': 'entity.employees.read' };
 const registryActions = { 'cars-add': 'cars', 'employees-add': 'employees' };
 const applicationActions = {
   'apr-detail-vote': 'action.approve.application',
@@ -13,8 +13,10 @@ const applicationActions = {
 export function isStepApplicable(step, context) {
   const can = context.can || (() => false);
   const canCreate = can('page.new_application');
-  const hasRegistryPage = can('page.cars') || can('page.employees');
-  if (registryPages[step.route] && !can(registryPages[step.route])) return false;
+  // Общая навигация доступна всем. За переходом из кабинета должны идти
+  // реальные шаги с фильтрами и записями хотя бы одного доступного реестра.
+  if (registryRead[step.route] && !can(registryRead[step.route])) return false;
+  if (step.id === 'cabinet-outro' && !Object.values(registryRead).some(key => can(key))) return false;
   if (step.route === '/new-application' && !canCreate) return false;
   if ((step.route === '/center' || ['apr-nav-center', 'acc-nav-center'].includes(step.id))
     && !can('page.center')) return false;
@@ -27,7 +29,6 @@ export function isStepApplicable(step, context) {
     const name = step.route?.startsWith('/table/') ? decodeURIComponent(step.route.slice(7)) : null;
     if (!name || !can(`table.${name}.report`)) return false;
   }
-  if (['nav-group-data', 'cabinet-outro'].includes(step.id) && !hasRegistryPage) return false;
 
   const registry = registryActions[step.id];
   if (registry && (!can(`entity.${registry}.read`) || !can(`entity.${registry}.write`))) return false;

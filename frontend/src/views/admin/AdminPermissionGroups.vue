@@ -95,7 +95,7 @@
                   class="table-col keys-col"
                   data-label="Прав"
                 >
-                  <span class="keys-count">{{ (group.keys || []).length }}</span>
+                  <span class="keys-count">{{ activePermissionCount(group.keys) }}</span>
                 </div>
               </div>
 
@@ -186,7 +186,7 @@
                     class="perms-count"
                     data-testid="group-keys-count"
                   >
-                    Выбрано прав: {{ selectedKeys.length }}
+                    Выбрано прав: {{ activePermissionCount(selectedKeys) }}
                   </span>
                   <button
                     class="lk-button lk-button--ghost perms-edit-btn"
@@ -288,7 +288,7 @@
                   v-if="modalMode === 'copy'"
                   class="copy-hint"
                 >
-                  Будут скопированы точечные права: {{ copySourceKeys.length }}.
+                  Будут скопированы точечные права: {{ activePermissionCount(copySourceKeys) }}.
                 </p>
 
                 <div
@@ -347,6 +347,7 @@
 
 <script>
 import AdminPageShell from './AdminPageShell.vue';
+import { activePermissionCount } from '@/utils/permissionCatalog';
 import SearchComponent from '@/components/SearchComponent.vue';
 import RefreshButton from '@/components/RefreshButton.vue';
 import ConfirmationModal from '@/components/ConfirmationModal.vue';
@@ -472,13 +473,15 @@ export default {
     document.removeEventListener('keydown', this.onKeydown);
   },
   methods: {
+    activePermissionCount,
     onKeydown(e) {
       if (e.key === 'Escape' && this.showMetaModal) this.requestCloseMeta();
     },
     async loadCatalog() {
       try {
         const json = await getPermissionCatalog();
-        this.catalog = Array.isArray(json) ? json : [];
+        if (!Array.isArray(json) || !json.length) throw new Error('Пустой каталог прав');
+        this.catalog = json;
       } catch {
         useDeletionsStore().notify({ prefix: 'Не удалось загрузить ', bold: 'каталог прав', type: 'error' });
       }
@@ -491,7 +494,7 @@ export default {
       return arr.sort((a, b) => {
         let r;
         if (this.sortField === 'id') r = a.id - b.id;
-        else if (this.sortField === 'keys') r = (a.keys || []).length - (b.keys || []).length;
+        else if (this.sortField === 'keys') r = activePermissionCount(a.keys) - activePermissionCount(b.keys);
         else r = a.name.localeCompare(b.name);
         return this.sortDirection === 'asc' ? r : -r;
       });
@@ -565,7 +568,10 @@ export default {
         this.isSaving = false;
       }
     },
-    openPermissions() {
+    async openPermissions() {
+      const selectedId = this.selectedGroup?.id;
+      if (!this.catalog.length) await this.loadCatalog();
+      if (!this.catalog.length || !this.selectedGroup || this.selectedGroup.id !== selectedId) return;
       this.permsModal = {
         show: true,
         title: `Права группы «${this.selectedGroup.name.trim() || this.original.name}»`,
@@ -576,7 +582,7 @@ export default {
       this.permsModal = { show: false, title: '', initialKeys: [] };
     },
     async handleSavePermissions(keys) {
-      if (this.isSavingPerms) return;
+      if (this.isSavingPerms || !this.catalog.length) return;
       this.isSavingPerms = true;
       try {
         await this.persist(keys);

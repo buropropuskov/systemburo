@@ -326,6 +326,7 @@ export default {
     emits: ['saved', 'close'],
     data() {
         return {
+            formVersion: 0,
             // Возражение, отмеченное прямо сейчас: null - смотрим на запись (#2361).
             objectionLocal: null,
             // Гражданство
@@ -454,6 +455,7 @@ export default {
     },
     watch: {
         visible(newVal) {
+            this.formVersion++;
             if (newVal) {
                 // Открыли другую запись - состояние возражения берём из неё заново,
                 // иначе прошлая отметка запирала бы чужую карточку.
@@ -482,20 +484,20 @@ export default {
         }
     },
     mounted() {
-        document.addEventListener('click', (e) => {
-            if (!e.target.closest('.citizenship__dropdown')) {
-                this.isCitizenshipDropdownOpen = false;
-            }
-            if (!e.target.closest('.permission__dropdown')) {
-                this.isPermissionDropdownOpen = false;
-            }
-        });
-
+        document.addEventListener('click', this.closeDropdowns);
         if (this.visible) {
             this.initForm();
         }
     },
+    beforeUnmount() {
+        this.formVersion++;
+        document.removeEventListener('click', this.closeDropdowns);
+    },
     methods: {
+        closeDropdowns(e) {
+            if (!e.target.closest?.('.citizenship__dropdown')) this.isCitizenshipDropdownOpen = false;
+            if (!e.target.closest?.('.permission__dropdown')) this.isPermissionDropdownOpen = false;
+        },
         initForm() {
             if (this.editingEmployee) {
                 this.originalEmployeeData = {
@@ -673,6 +675,11 @@ export default {
                 return;
             }
 
+            // Если доступ отозван или карточка закрыта, запоздалый ответ не должен
+            // менять новую форму или показывать имя из предыдущего сеанса.
+            const version = this.formVersion;
+            const id = this.editingEmployee?.id;
+            const current = () => this.visible && version === this.formVersion && id === this.editingEmployee?.id;
             try {
                 const employeeData = {
                     last_name: this.lastName.trim(),
@@ -708,8 +715,10 @@ export default {
                     response = await createRegistryEmployee(employeeData);
                 }
 
+                if (!current()) return;
                 if (response.ok) {
                     const savedEmployee = await response.json();
+                    if (!current()) return;
                     const action = this.editingEmployee ? 'обновлён' : 'добавлен';
                     useDeletionsStore().notify({ prefix: 'Сотрудник ', bold: `${this.lastName} ${this.firstName}`.trim() || 'запись', suffix: ` ${action}`, type: 'success' });
 
@@ -734,6 +743,7 @@ export default {
                     this.$emit('saved', savedEmployee);
                 } else {
                     const errorData = await response.json();
+                    if (!current()) return;
                     // Текст сервера показываем как есть: он различает три случая -
                     // запись уже у вас, у кого-то в организации или в компании. Прежде
                     // два последних подменялись на «уже привязан к вашему аккаунту», и
@@ -742,6 +752,7 @@ export default {
                     useDeletionsStore().notify({ bold: errorMessage, type: 'error' });
                 }
             } catch (error) {
+                if (!current()) return;
                 console.error('Ошибка при сохранении сотрудника:', error);
                 useDeletionsStore().notify({ prefix: 'Не удалось сохранить ', bold: 'сотрудника', type: 'error' });
             }

@@ -38,6 +38,37 @@ export const TABLE_VERB_ORDER = Object.keys(TABLE_VERB_TITLES);
  */
 export const TABLE_KEY_PREFIX = 'table.';
 
+// Старые назначения остаются на сервере для совместимости. Не показываем их
+// как действующие настройки и не снимаем при сохранении других прав.
+export function isRetiredPageKey(key) {
+  return key === 'page.employees' || key === 'page.cars';
+}
+
+export function activePermissionCount(keys) {
+  let count = 0;
+  for (const key of keys || []) {
+    if (!isRetiredPageKey(key)) count++;
+  }
+  return count;
+}
+
+// Эти два ключа всё ещё используются при выдаче результатов и уведомлений.
+// Меняем только представление в редакторах, не эффективные права пользователя.
+export function editableCatalog(nodes) {
+  if (!Array.isArray(nodes)) return nodes;
+  return nodes.filter(node => !isRetiredPageKey(node.key)).map(node => {
+    if (node.key === 'page.personal_cabinet') {
+      return { ...node, category: 'Центр заявок', display_name: 'Заявки в общем поиске',
+        description: 'Показывать в общем поиске заявки, к которым есть доступ.' };
+    }
+    if (node.key === 'page.news') {
+      return { ...node, category: 'Обзор и новости', display_name: 'Поиск публикаций и подробности уведомлений',
+        description: 'Искать новости, объявления и документы. Показывать подробности уведомлений о новостях и документах.' };
+    }
+    return node;
+  });
+}
+
 /**
  * Плоский список узлов каталога вместе с детьми (один уровень вложенности --
  * глубже бэкенд не отдаёт).

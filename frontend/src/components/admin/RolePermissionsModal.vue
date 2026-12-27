@@ -66,7 +66,7 @@
                     @change="onToggleGroup(g.id)"
                   >
                   <span class="rpm-group__name">{{ g.name }}</span>
-                  <span class="rpm-group__count">{{ (g.keys || []).length }} прав</span>
+                  <span class="rpm-group__count">{{ activePermissionCount(g.keys) }} прав</span>
                 </label>
                 <p
                   v-if="!groups.length"
@@ -129,7 +129,7 @@
 <script>
 import EffectivePermissionsTree from './EffectivePermissionsTree.vue';
 import { useOverlayClose } from '@/composables/useOverlayClose';
-import { filterCatalog, flattenCatalog, TABLE_KEY_PREFIX } from '@/utils/permissionCatalog';
+import { activePermissionCount, filterCatalog, flattenCatalog, isRetiredPageKey, TABLE_KEY_PREFIX } from '@/utils/permissionCatalog';
 
 /**
  * Единый редактор прав роли: дефолтные группы (чекбоксы) + собственные точечные
@@ -201,13 +201,13 @@ export default {
       return result;
     },
     ownCount() {
-      return this.selectedDirect.size;
+      return activePermissionCount(this.selectedDirect);
     },
     groupCount() {
-      return this.groupKeySet.size;
+      return activePermissionCount(this.groupKeySet);
     },
     effectiveCount() {
-      return new Set([...this.selectedDirect, ...this.groupKeySet]).size;
+      return activePermissionCount(new Set([...this.selectedDirect, ...this.groupKeySet]));
     },
     filteredCatalog() {
       return filterCatalog(this.catalog, this.search);
@@ -232,6 +232,7 @@ export default {
     document.removeEventListener('keydown', this.onKeydown);
   },
   methods: {
+    activePermissionCount,
     onKeydown(e) {
       if (e.key === 'Escape' && this.show) this.close();
     },
@@ -250,8 +251,7 @@ export default {
       this.selectedGroupIds = next;
     },
     emitSave() {
-      // Ключ, которого нет в каталоге, не рендерится и не управляем из UI, но
-      // причины отсутствия две, и обходятся они по-разному.
+      // Прежние назначения общих страниц сохраняем только для существующей роли.
       // Статический осиротевший (право выпилили из каталога) -- отбрасываем:
       // бэкенд SetPermissions отбил бы весь запрос 400 на первом неизвестном.
       // table.* -- каталог прячет его, пока таблица в архиве или удалена (#1881); бэкенд
@@ -260,7 +260,8 @@ export default {
       // права архивных таблиц, а восстановление таблицы их не вернёт.
       this.$emit('save', {
         directKeys: [...this.selectedDirect].filter(
-          (k) => this.catalogKeySet.has(k) || k.startsWith(TABLE_KEY_PREFIX),
+          (k) => this.catalogKeySet.has(k) || k.startsWith(TABLE_KEY_PREFIX)
+            || (isRetiredPageKey(k) && this.initialDirectKeys.includes(k)),
         ),
         groupIds: [...this.selectedGroupIds],
       });

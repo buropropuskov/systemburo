@@ -280,7 +280,8 @@ export default {
       if (!raw) return [];
       const variants = buildSearchVariants(raw);
 
-      const allowed = SEARCH_ACTIONS.filter(a => !a.permission || this.can(a.permission));
+      const allowed = SEARCH_ACTIONS.filter(a =>
+        (!a.permission || this.can(a.permission)) && (!a.readPermission || this.can(a.readPermission)));
       return matchingMenuItems(allowed, variants)
         .map((a) => ({
           key: a.key,
