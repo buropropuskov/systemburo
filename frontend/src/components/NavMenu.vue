@@ -604,6 +604,7 @@ import { apiRequest } from '@/api/client'
 import { getUnreadCount } from '@/api/applications'
 import { getFeedbackStats } from '@/api/feedback'
 import { useAuthStore } from '@/stores/auth'
+import { screenProfile } from '@/api/screenProfile'
 import { useUiStore } from '@/stores/ui'
 import { useSoundStore } from '@/stores/sound'
 import { usePermissionsStore } from '@/stores/permissions'
@@ -827,6 +828,9 @@ export default {
     },
   },
   watch: {
+    'permissionsStore.banned'(banned) {
+      if (this.permissionsStore.loaded) this.isBanned = banned;
+    },
     menuUnreadCount(count) {
       this.$emit('update:unread-count', count);
     },
@@ -861,8 +865,11 @@ export default {
     // Ждём загрузку (идемпотентно - вернёт кэш, если router-guard уже загрузил),
     // чтобы первый опрос не стартовал у пользователя без page.center.
     await this.permissionsStore.fetchPermissions();
+    if (this._stopped) return;
     await this.fetchBanStatus();
+    if (this._stopped) return;
     await this.fetchSystemTables();
+    if (this._stopped) return;
     this.startApplicationsPolling();
     this.startTablesPolling();
 
@@ -898,6 +905,7 @@ export default {
     document.addEventListener('mousedown', this._docClickHandler);
   },
   beforeUnmount() {
+    this._stopped = true;
     this.$emit('update:unread-count', 0);
     document.body.classList.remove('auth-active');
     document.body.style.removeProperty('--nav-ml');
@@ -1036,14 +1044,10 @@ export default {
 
     async fetchBanStatus() {
       try {
-        const res = await apiRequest('/users/me');
-        if (res.ok) {
-          // apiRequest разворачивает envelope ({success,data}->data), поэтому
-          // is_banned лежит плоско. Было data.data.is_banned (=undefined) - бан
-          // не детектился вовсе.
-          const data = await res.json();
-          this.isBanned = !!data?.is_banned;
-        }
+        const rights = this.permissionsStore;
+        const checkedAt = rights.fetchedAt;
+        const data = await screenProfile(this.authStore, 'menu');
+        if (checkedAt === rights.fetchedAt && data) this.isBanned = rights.banned || !!data.is_banned;
       } catch {
         // Не критично -- игнорируем сетевые ошибки
       }
@@ -1051,16 +1055,10 @@ export default {
 
     async fetchSystemTables() {
       try {
-        const response = await apiRequest("/system-tables", {
-        });
-        if (response.ok) {
+        const response = await apiRequest('/system-tables');
+        if (response.ok && !this._stopped) {
           const data = await response.json();
-
-          // Фильтруем только активные таблицы
-          this.systemTables = data.filter(table => {
-            const isActive = table.table ? table.table.is_active : table.is_active;
-            return isActive;
-          });
+          if (!this._stopped) this.systemTables = data.filter(item => (item.table || item).is_active);
         }
       } catch (error) {
         console.error("Error fetching system tables:", error);

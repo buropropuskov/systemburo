@@ -289,7 +289,7 @@ export default {
     if (authStore.token) {
       const permissionsStore = usePermissionsStore()
       permissionsStore.fetchPermissions()
-      authStore.loadUserTypeCode()
+      if (!authStore.userTypeCode) authStore.loadUserTypeCode()
       usePDConsentStore().refresh()
       // Тему профиля здесь НЕ запрашиваем: её тянет main.js до mount, иначе
       // интерфейс успевал отрисоваться в чужой/светлой теме (#1415).

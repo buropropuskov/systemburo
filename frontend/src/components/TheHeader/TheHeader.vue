@@ -152,6 +152,8 @@
 
 <script>
 import { apiRequest } from '@/api/client'
+import { screenProfile } from '@/api/screenProfile'
+import { sessionIdentity } from '@/utils/sessionSync'
 import { useAuthStore } from '@/stores/auth'
 import { useUiStore } from '@/stores/ui'
 import { usePermissionsStore } from '@/stores/permissions'
@@ -199,6 +201,7 @@ export default {
       showFeedbackModal: false,
       showAnnouncement: false,
       activeAnnouncement: null,
+      announcementLoaded: false,
       showNotifications: false,
       // Список открыл тур, а не человек: закрываем по гашению сигнала только то,
       // что открыли сами (тот же приём, что у панели поиска в App.vue).
@@ -213,6 +216,9 @@ export default {
     };
   },
   computed: {
+    profileOwner() {
+      return sessionIdentity(useAuthStore());
+    },
     displayName() {
       return this.userFirstName || this.userLastName || '';
     },
@@ -233,8 +239,14 @@ export default {
     },
   },
   watch: {
+    profileOwner() {
+      this.userFirstName = this.userLastName = '';
+      this.fetchUserData();
+    },
     '$route'() {
       this.fetchUserData();
+      // Ушли с новостей раньше, чем загрузилось объявление.
+      if (!this.announcementLoaded && this.$route.path !== '/news') this.fetchActiveAnnouncement();
     },
     /**
      * Тур просит показать список уведомлений (reveal.open): открываем его сам, а
@@ -257,7 +269,8 @@ export default {
   },
   mounted() {
     this.fetchUserData();
-    this.fetchActiveAnnouncement();
+    this.$bus?.on?.('news:announcement', this.showActiveAnnouncement);
+    if (this.$route?.path !== '/news') this.fetchActiveAnnouncement();
     this.startDateTimeTimer();
     this.$nextTick(() => {
       this.initIntersectionObserver();
@@ -275,6 +288,7 @@ export default {
     this.initMobileWatcher();
   },
   beforeUnmount() {
+    this.$bus?.off?.('news:announcement', this.showActiveAnnouncement);
     if (this.timer) {
       clearInterval(this.timer);
     }
@@ -297,14 +311,24 @@ export default {
     can(key) {
       return this.permissionsStore.hasPermission(key);
     },
+    showActiveAnnouncement(announcement) {
+      this.announcementLoaded = true;
+      this.activeAnnouncement = announcement;
+    },
     async fetchActiveAnnouncement() {
+      if (this._readingAnnouncement) return;
+      this._readingAnnouncement = true;
+      const owner = this.profileOwner;
       try {
         const response = await apiRequest('/announcements/active', { method: 'GET' });
         if (response.ok) {
-          this.activeAnnouncement = await response.json();
+          const item = await response.json();
+          if (!this.announcementLoaded && owner === this.profileOwner) this.showActiveAnnouncement(item);
         }
       } catch (error) {
         console.error('Ошибка при загрузке объявления:', error);
+      } finally {
+        this._readingAnnouncement = false;
       }
     },
     /** Открыть панель поиска и поставить в неё курсор. */
@@ -348,17 +372,11 @@ export default {
           return;
         }
 
-        const response = await apiRequest("/users/me", {
-          method: "GET",
-        });
-
-        if (response.ok) {
-          const userData = await response.json();
-          this.userFirstName = userData.first_name || '';
-          this.userLastName = userData.last_name || '';
-        } else {
-          console.error("Ошибка при загрузке данных пользователя");
-        }
+        const owner = this.profileOwner;
+        const userData = await screenProfile(authStore, 'header');
+        if (!userData || owner !== this.profileOwner) return;
+        this.userFirstName = userData.first_name || '';
+        this.userLastName = userData.last_name || '';
       } catch (error) {
         console.error("Ошибка сети при загрузке данных пользователя:", error);
       } finally {

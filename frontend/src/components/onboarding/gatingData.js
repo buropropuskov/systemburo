@@ -2,7 +2,7 @@ import { computed, ref, watch } from 'vue';
 import { getSecurityPostContext } from '@/api/onboarding';
 import { getMyApprovalRole } from '@/api/approvers';
 import { getUserApplicationsPaginated, getAccessibleAttachments } from '@/api/applications';
-import { getMe } from '@/api/auth';
+import { screenProfile } from '@/api/screenProfile';
 
 /** Per-user resources: successful emptiness is data, a failed request is not. */
 export function createGatingData({ factPolicyKey = () => '', availablePolicyKey = () => '' } = {}) {
@@ -60,7 +60,10 @@ export function createGatingData({ factPolicyKey = () => '', availablePolicyKey 
     return Boolean(meta?.total > 0 || items.length);
   });
   const type = resource(null, async () => {
-    const data = await getMe();
+    const current = generation;
+    const { useAuthStore } = await import('@/stores/auth');
+    if (current !== generation) throw new Error('Stale learning context');
+    const data = await screenProfile(useAuthStore(), 'onboarding');
     if (typeof data?.user_type_code !== 'string' || !data.user_type_code) throw new Error('Unknown learning type');
     return data.user_type_code;
   });

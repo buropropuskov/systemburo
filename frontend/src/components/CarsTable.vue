@@ -576,6 +576,24 @@ const MOBILE_CARD_FIELDS = [
   'status',
 ];
 
+const emptyPostRows = () => ({
+  itemsData: [],
+  pendingDeleteIds: [],
+  isLoading: false,
+  refreshing: false,
+  organizationsMap: {},
+  carUnloadPlacesMap: {},
+  allUnloadingPlaces: [],
+  allTables: [],
+  licensePlateFormats: [],
+  showVehicleDetails: false,
+  selectedVehicle: null,
+  showCarsTableHistory: false,
+  expandedRows: {},
+  bulkModalVisible: false,
+  bulkRemoveConfirmVisible: false,
+});
+
 export default {
     mixins: [carsTablePeriodDetails, passageTableIntegration, postSearch('/cars/active-for-table/', 'tableId')],
   name: 'CarsTable',
@@ -603,6 +621,7 @@ export default {
   },
   props: {
     tableName: { type: String, default: '' },
+    initialPost: { type: Object, default: null },
     // Отображаемое имя таблицы - показывается в заголовке истории.
     tableTitle: { type: String, default: '' },
     tableId: { type: Number, default: null },
@@ -629,27 +648,17 @@ export default {
     return {
       sortField: null,
       sortDirection: 'desc',
-      itemsData: [],
-      pendingDeleteIds: [],
-      isLoading: false,
-      refreshing: false,
-      organizationsMap: {},
-      carUnloadPlacesMap: {},
-      allUnloadingPlaces: [],
-      allTables: [],
-      licensePlateFormats: [],
-      showVehicleDetails: false,
-      selectedVehicle: null,
+      ...emptyPostRows(),
       // Столбцы, не поместившиеся по ширине (#1307): скрываются от наименее
       // важных, при равном приоритете - правые. Значения остаются в «Подробнее».
       overflowFields: [],
-      showCarsTableHistory: false,
       pollingInterval: null,
       // Real-time (#840): подписка на tables:<tableId>, статус SSE-соединения и seq-токен
       // против гонки конкурентных silentRefresh (таймер + SSE-сигнал, урок #632/#840).
       eventStreamOff: null,
       eventStreamStatusOff: null,
       sseConnected: false,
+      postVersion: 0,
       refreshSeq: 0,
       enlarged: false,
       fieldsVisibility: {},
@@ -661,22 +670,22 @@ export default {
       fieldsEnlargedWeight: {},
       tableFontSize: 14,
       rowDensity: 'normal',
-      expandedRows: {},
       compactPriorityThreshold: 2,
       // false до тех пор пока не подгрузим конфиг таблицы. Корневой class
       // config-not-ready подавляет transitions, чтобы шапка/столбцы не
       // "ездили" между дефолтом и сохранёнными значениями при первом рендере.
       configReady: false,
       // Групповые операции "Перенести"/"Добавить в таблицу" (#1194 S4).
-      bulkModalVisible: false,
       bulkModalMode: 'move',
       bulkSubmitting: false,
       // Групповое "Убрать" (#1194 S5).
-      bulkRemoveConfirmVisible: false,
       bulkRemoveSubmitting: false,
     };
   },
   computed: {
+    postKey() {
+      return [this.tableName, this.tableId];
+    },
     displayItems() {
       let filtered = this.itemsData.filter(i => !this.pendingDeleteIds.includes(i.id));
       filtered = this.filterPostRows(filtered, carsSearchFields);
@@ -754,25 +763,20 @@ export default {
     }
   },
   watch: {
-    tableName: {
+    postKey: {
       immediate: true,
-      handler(newVal) {
+      handler([name, id], previous) {
         if (this.preview) return;
-        if (newVal) {
-          this.stopPolling();
-          this.startPolling();
-        }
-      }
-    },
-    tableId: {
-      immediate: true,
-      handler(newVal) {
-        if (this.preview) return;
+        this.stopPolling();
+        if (previous) Object.assign(this, emptyPostRows());
+        this.clearSelection();
+        const table = this.initialPost?.tableData?.table;
+        const initial = !previous && name && table?.name === name && (table.id == null || table.id === id)
+          ? this.initialPost : null;
         this.loadEnlargedFromStorage();
-        if (newVal) {
-          this.fetchFieldsVisibility();
-        }
-        this.subscribeTableScope(newVal);
+        if (id) this.fetchFieldsVisibility(initial?.tableData);
+        this.subscribeTableScope(id);
+        if (name || id) this.startPolling(initial);
       }
     },
     enlarged(value) {
@@ -824,10 +828,8 @@ export default {
   },
   mounted() {
     if (this.preview) return;
-    this.startPolling();
-    this.loadEnlargedFromStorage();
     // Real-time (#840): по сигналу продюсера tables.refresh тихо перезагружаем строки
-    // вместо ожидания поллинга. Сама подписка на scope - в watch tableId (уже immediate).
+    // вместо ожидания поллинга. Сама подписка на scope - в watch postKey.
     eventStream.connect();
     this.eventStreamStatusOff = eventStream.onStatus((status) => {
       this.sseConnected = status === 'connected';
@@ -875,21 +877,23 @@ export default {
         this.eventStreamOff = null;
       }
       if (!tableId) return;
-      this.eventStreamOff = eventStream.subscribe(`tables:${tableId}`, () => {
-        this.silentRefresh();
-      });
+      this.eventStreamOff = eventStream.subscribe(`tables:${tableId}`, () => this.silentRefresh());
     },
     // Основной метод загрузки данных с флагом silent (без показа лоадера).
     // seq-токен против гонки конкурентных вызовов (поллинг + SSE-сигнал, #632/#840):
     // устаревший (медленно резолвнутый) ответ не должен затирать более свежие данные.
-    async _loadData(silent = false) {
+    async _loadData(silent = false, initial) {
+      const post = this.postVersion;
       const seq = ++this.refreshSeq;
       if (!silent && this.isLoading) return;
       if (!silent) this.isLoading = true;
       try {
-        await this.fetchReferences();
-        await this.fetchCarsData(seq, silent);
+        await this.fetchReferences(seq, initial);
+        if (post !== this.postVersion || (initial && seq !== this.refreshSeq)) return;
+        await this.fetchCarsData(seq, silent, initial);
+        if (seq !== this.refreshSeq) return;
         await this.fetchCarUnloadPlaces(seq);
+        if (seq !== this.refreshSeq) return;
         await this.fetchCarHistoryStatus(seq);
         return true;
       } catch (error) {
@@ -904,6 +908,7 @@ export default {
     // Заодно перечитываем настройки таблицы (видимость/порядок/ширина/шрифт/
     // плотность), чтобы изменения админа применились без перезагрузки страницы.
     async loadData() {
+      const post = this.postVersion;
       this.refreshing = true;
       try {
         const [ok] = await Promise.all([
@@ -912,11 +917,11 @@ export default {
         ]);
         // Тихий сбой оставляет прежние строки (не чистим таблицу), но на ЯВНОЕ
         // обновление пользователь должен получить сигнал, что данные не свежие.
-        if (!ok) {
+        if (post === this.postVersion && ok === false) {
           useDeletionsStore().notify({ prefix: 'Не удалось обновить таблицу: ', bold: 'показаны последние данные', type: 'error' });
         }
       } finally {
-        this.refreshing = false;
+        if (post === this.postVersion) this.refreshing = false;
       }
     },
 
@@ -930,22 +935,30 @@ export default {
      * клик по месту прохода отвечал «Информация о месте проезда недоступна» - карточка
      * ищет пост в этом списке, а таблица машин его не загружала вовсе.
      */
-    async fetchReferences() {
+    async fetchReferences(seq, initial) {
       const [места, посты, форматы] = await Promise.all([
-        fetchJson("/unload-places"), getSystemTables().catch(() => []), fetchJson("/license-plate-formats"),
+        initial?.unloadPlaces ?? fetchJson("/unload-places"),
+        getSystemTables().catch(() => []),
+        fetchJson("/license-plate-formats"),
       ]);
-      this.allUnloadingPlaces = места;
+      if (seq !== this.refreshSeq) return;
+      this.allUnloadingPlaces = места ?? [];
       this.allTables = посты;
       this.licensePlateFormats = форматы;
     },
 
-    async fetchCarsData(seq, silent = false) {
+    async fetchCarsData(seq = this.refreshSeq, silent = false, initial) {
       if (!this.tableId) return;
       try {
         const response = await apiRequest(`/cars/active-for-table/${this.tableId}`, {});
         if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
         const cars = await response.json();
-        await this.fetchOrganizations();
+        if (seq !== this.refreshSeq) return;
+        const organizations = await (initial?.organizations ?? fetchJson('/organizations', null));
+        if (seq !== this.refreshSeq) return;
+        if (Array.isArray(organizations)) {
+          this.organizationsMap = Object.fromEntries(organizations.map(org => [org.id, org.name]));
+        }
         const nameToIdMap = {};
         Object.keys(this.organizationsMap).forEach(id => {
           nameToIdMap[this.organizationsMap[id]] = id;
@@ -1017,7 +1030,6 @@ export default {
             ...this.passageFields(car)
           };
         });
-        if (seq !== undefined && seq !== this.refreshSeq) return; // устарел - новее уже в работе/загружен
         // Заменяем массив целиком – Vue отреагирует оптимально
         this.itemsData = newItems;
       } catch (error) {
@@ -1092,19 +1104,6 @@ export default {
       } catch (error) {
         console.error("Ошибка при загрузке связей машин с местами разгрузки:", error);
         if (seq === undefined || seq === this.refreshSeq) this.carUnloadPlacesMap = {};
-      }
-    },
-
-    async fetchOrganizations() {
-      try {
-        const response = await apiRequest("/organizations", {});
-        if (response.ok) {
-          const data = await response.json();
-          this.organizationsMap = {};
-          data.forEach(org => { this.organizationsMap[org.id] = org.name; });
-        }
-      } catch (error) {
-        console.error("Ошибка при загрузке организаций:", error);
       }
     },
 
@@ -1347,9 +1346,9 @@ export default {
       this.showCarsTableHistory = true;
     },
 
-    startPolling() {
+    startPolling(initial) {
       if (this.pollingInterval) return;
-      this.silentRefresh(); // сразу загружаем без лоадера
+      this._loadData(true, initial);
       this.pollingInterval = setInterval(() => {
         // На живом SSE поллинг молчит (обновление уже пришло сигналом tables.refresh) -
         // таймер остаётся подстраховкой на 60с и мгновенно подхватывает при разрыве (#840).
@@ -1359,10 +1358,10 @@ export default {
     },
 
     stopPolling() {
-      if (this.pollingInterval) {
-        clearInterval(this.pollingInterval);
-        this.pollingInterval = null;
-      }
+      this.postVersion++;
+      this.refreshSeq++;
+      clearInterval(this.pollingInterval);
+      this.pollingInterval = null;
     },
 
     enlargedStorageKey() {
@@ -1580,12 +1579,12 @@ export default {
       return Object.keys(style).length ? style : null;
     },
 
-    async fetchFieldsVisibility() {
+    async fetchFieldsVisibility(initial) {
       if (!this.tableId) return;
+      const post = this.postVersion;
       try {
-        const response = await apiRequest(`/system-tables/${this.tableId}`, {});
-        if (!response.ok) return;
-        const data = await response.json();
+        const data = initial ?? await fetchJson(`/system-tables/${this.tableId}`, null);
+        if (post !== this.postVersion || !data) return;
         const nextVis = {};
         const nextOrd = {};
         const nextW = {};
@@ -1632,7 +1631,7 @@ export default {
         // Снимаем флаг config-not-ready после первой загрузки.
         // 2 rAF + 100ms - гарантия что layout с итоговыми ширинами применился
         // и transition не сработает на стартовом расхождении.
-        this.markConfigReady();
+        if (post === this.postVersion) this.markConfigReady();
       }
     },
     markConfigReady() {

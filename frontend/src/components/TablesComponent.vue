@@ -423,9 +423,7 @@
     </FilterSheet>
 
     <!-- Мобилка: содержимое едет вместе с документом (владелец: "скроллится вся
-         страница, кроме шапки") - своей прокрутки у блока нет, .tables__sticky-head
-         выше липнет к верху. Таблица «по факту» и основная таблица идут одним
-         списком - не два раздельных скролла по компоненту. -->
+         страница, кроме шапки"). Обе таблицы прокручиваются вместе под .tables__sticky-head. -->
     <div class="tables__content">
       <div
         v-if="showFactTable"
@@ -437,6 +435,7 @@
           :table-type="tableType"
           :table-id="tableData?.table?.id"
           :table-data="tableData"
+          :initial-post="initialPost"
           :search-query="searchQuery"
           :selected-organization-ids="selectedOrganizationIds"
           :selected-company-ids="selectedCompanyIds"
@@ -501,7 +500,6 @@
           </div>
         </div>
       </div>
-            
       <!-- Основная таблица - разные компоненты для разных типов -->
       <CarsTable
         v-if="tableType === 'cars' && currentUserId"
@@ -510,6 +508,7 @@
         :table-name="tableSystemName"
         :table-title="tableDisplayName"
         :table-id="tableData?.table?.id"
+        :initial-post="initialPost"
         :search-query="searchQuery"
         :selected-organization-ids="selectedOrganizationIds"
         :selected-company-ids="selectedCompanyIds"
@@ -528,6 +527,7 @@
         ref="peopleTable"
         v-model:grid="gridMode"
         :table-name="tableSystemName"
+        :initial-post="initialPost"
         :search-query="searchQuery"
         :selected-organization-ids="selectedOrganizationIds"
         :selected-company-ids="selectedCompanyIds"
@@ -614,6 +614,8 @@
 import { setBodyScrollLock, releaseBodyScrollLock } from '@/utils/bodyScrollLock';
 import { ref, watch, onMounted, onBeforeUnmount } from 'vue';
 import { apiRequest } from '@/api/client'
+import { screenProfile } from '@/api/screenProfile'
+import { useAuthStore } from '@/stores/auth'
 import { sanitizeHtml } from '@/utils/sanitize';
 import { useOverlayClose } from '@/composables/useOverlayClose';
 import BaseDropdown from '@/components/ui/BaseDropdown.vue';
@@ -691,6 +693,9 @@ export default {
     data() {
         return {
             tableData: null,
+            initialPost: null,
+            profileRequest: null,
+            tableRequest: null,
             searchQuery: '',
             // Мультивыбор справочников (#1398): пустой массив - фильтр выключен.
             selectedOrganizationIds: [],
@@ -885,7 +890,19 @@ export default {
     },
     watch: {
         '$route.params.tableName': {
-            handler() {
+            handler(tableName) {
+                this.profileRequest?.abort();
+                this.tableRequest?.abort();
+                this.tableData = null;
+                this.initialPost = null;
+                this.currentUserId = null;
+                this.currentUserName = '';
+                this.organizations = [];
+                this.companies = [];
+                this.unloadPlaces = [];
+                if (!tableName) return;
+                this.profileRequest = new AbortController();
+                this.fetchCurrentUser(this.profileRequest.signal);
                 this.fetchTableData();
                 this.clearFilters();
                 this.loadGridMode();
@@ -913,14 +930,14 @@ export default {
             this.measureHeader();
         }
     },
-    async mounted() {
+    mounted() {
         useTableTourDisclosure(this);
         window.addEventListener('resize', this.measureHeader);
         this.measureHeader();
-        await this.fetchCurrentUser();  // Ждём загрузки пользователя
-        this.fetchTableData();          // потом таблицы
     },
     beforeUnmount() {
+        this.profileRequest?.abort();
+        this.tableRequest?.abort();
         window.removeEventListener('resize', this.measureHeader);
     },
     methods: {
@@ -1027,26 +1044,22 @@ export default {
             this.refreshData();
         },
 
-        async fetchCurrentUser() {
+        async fetchCurrentUser(signal) {
             try {
-                const response = await apiRequest("/users/me", {
-                });
-
-                if (response.ok) {
-                    const userData = await response.json();
+                const userData = await screenProfile(useAuthStore(), 'post', signal);
+                if (userData && !signal.aborted) {
                     this.currentUserId = userData.id;
 
                     const nameParts = [userData.last_name, userData.first_name, userData.middle_name].filter(Boolean);
                     this.currentUserName = nameParts.join(' ') || userData.username;
                 }
             } catch (error) {
-                console.error("Ошибка при загрузке данных пользователя:", error);
+                if (!signal.aborted) console.error("Ошибка при загрузке данных пользователя:", error);
             }
         },
 
-        async refreshData() {
-            await this.fetchTableData();
-            this.$emit('refresh-data');
+        refreshData(directories) {
+            return this.fetchTableData(true, directories);
         },
 
         // Ручные записи появились в текущей и fact-таблице (#1049) - перегружаем строки
@@ -1061,82 +1074,64 @@ export default {
             return sanitizeHtml(content);
         },
 
-        async fetchTableData() {
+        async fetchTableData(notify = false, directories) {
             const tableName = this.$route.params.tableName;
-            if (!tableName) return;
-            
+            if (!tableName || this.profileRequest?.signal.aborted) return;
+            this.tableRequest?.abort();
+            this.tableRequest = new AbortController();
+            const { signal } = this.tableRequest;
+            const current = () => !signal.aborted && this.$route.params.tableName === tableName;
             try {
                 const response = await apiRequest(`/system-tables/name/${tableName}`, {
+                    signal, keepDefaultTimeout: true,
                 });
-                
-                if (response.ok) {
-                    const data = await response.json();
-                    this.tableData = data;
-
-                    await this.fetchOrganizationsForTable();
-                    await this.fetchCompaniesForTable();
-                    if (this.showUnloadingFilter) await this.fetchUnloadPlacesForTable();
-                } else {
+                if (!current()) return;
+                // Клиент уже сообщил об исчерпании повторов. Пост по-прежнему существует.
+                if (response.status === 429) return;
+                if (!response.ok) {
                     console.error('Table not found');
                     this.$router.push('/404');
-                }
-            } catch (error) {
-                console.error("Error fetching table data:", error);
-            }
-        },
-
-        async fetchOrganizationsForTable() {
-            try {
-                const response = await apiRequest("/organizations", {
-                    method: "GET",
-                });
-
-                if (response.ok) {
-                    const data = await response.json();
-                    this.organizations = data;
-                } else {
-                    console.error("Ошибка при загрузке организаций");
-                }
-            } catch (error) {
-                console.error("Ошибка сети при загрузке организаций:", error);
-            }
-        },
-
-        async fetchCompaniesForTable() {
-            try {
-                const response = await apiRequest("/companies", {
-                    method: "GET",
-                });
-
-                if (response.ok) {
-                    this.companies = await response.json();
-                } else {
-                    console.error("Ошибка при загрузке компаний");
-                }
-            } catch (error) {
-                console.error("Ошибка сети при загрузке компаний:", error);
-            }
-        },
-
-        /**
-         * Справочник мест разгрузки для фильтра (#1398). Архивные записи отсеиваем,
-         * как в Центре: фильтровать по выведенной из работы площадке смысла нет.
-         *
-         * Зовётся из fetchTableData, а не из mounted: справочник нужен только когда
-         * известен тип таблицы (cars), а fetchTableData срабатывает ещё и на смену
-         * таблицы в роуте.
-         */
-        async fetchUnloadPlacesForTable() {
-            try {
-                const response = await apiRequest("/unload-places", { method: "GET" });
-                if (!response.ok) {
-                    console.error("Ошибка при загрузке мест разгрузки");
                     return;
                 }
-                const data = await response.json();
-                this.unloadPlaces = (Array.isArray(data) ? data : []).filter(p => p.is_active !== false);
+                const tableData = await response.json();
+                if (!current()) return;
+                this.tableData = tableData;
+                // Дочерние таблицы получают те же запросы до первого рендера.
+                const organizations = directories?.organizations ?? this.fetchDirectory('/organizations', 'организаций', signal);
+                const unloadPlaces = this.showUnloadingFilter
+                    ? directories?.unloadPlaces ?? this.fetchDirectory('/unload-places', 'мест разгрузки', signal) : null;
+                this.initialPost = { tableData, organizations, unloadPlaces };
+
+                const orgs = await organizations;
+                if (!current()) return;
+                if (orgs) this.organizations = orgs;
+                const companies = await this.fetchDirectory('/companies', 'компаний', signal);
+                if (!current()) return;
+                if (companies) this.companies = companies;
+                if (unloadPlaces) {
+                    const places = await unloadPlaces;
+                    if (current() && places) this.unloadPlaces = places.filter(p => p.is_active !== false);
+                }
             } catch (error) {
-                console.error("Ошибка сети при загрузке мест разгрузки:", error);
+                if (current()) console.error("Error fetching table data:", error);
+            } finally {
+                if (notify && current()) this.$emit('refresh-data');
+            }
+        },
+
+        async fetchDirectory(path, label, signal) {
+            try {
+                const response = await apiRequest(path, { method: 'GET', signal, keepDefaultTimeout: true });
+                if (signal.aborted) return null;
+                if (!response.ok) {
+                    console.error(`Ошибка при загрузке ${label}`);
+                    return null;
+                }
+                const data = await response.json();
+                return !signal.aborted && Array.isArray(data) ? data : null;
+            } catch (error) {
+                if (!signal.aborted) console.error(`Ошибка сети при загрузке ${label}:`, error);
+                return null;
             }
         },
 
