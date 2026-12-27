@@ -531,7 +531,13 @@ func measureRetentionTable(ctx context.Context, db *gorm.DB, table string, res *
 	return nil
 }
 
-// SweepRoutine - суточная уборка технического мусора: недействительные токены,
+// SweepLoginCodeChallenges keeps even consumed challenges for the hourly send limit.
+func SweepLoginCodeChallenges(ctx context.Context, db *gorm.DB, now time.Time) error {
+	return db.WithContext(ctx).Where("expires_at <= ?", now.UTC().Add(-24*time.Hour)).
+		Delete(&models.LoginCodeChallenge{}).Error
+}
+
+// SweepRoutine - суточная уборка технического мусора: истёкшие попытки входа, недействительные токены,
 // прочитанные уведомления, непрочитанные уведомления (по своему, более мягкому сроку -
 // unreadNotificationDays), подписки Web Push без единой успешной доставки (#974) и
 // разрешившиеся письма из очереди (#2351). Ошибка одной группы не отменяет остальные:
@@ -562,6 +568,9 @@ func SweepRoutine(ctx context.Context, db *gorm.DB, tokenDays, notificationDays,
         WHERE a.expires_at < ? AND NOT EXISTS (SELECT 1 FROM refresh_tokens AS t
             WHERE t.user_id = a.user_id AND t.family_id = a.family_id)`, now).Error; err != nil {
 		slog.Error("не удалось очистить истёкшие сеансы", "error", err)
+	}
+	if err := SweepLoginCodeChallenges(ctx, db, now); err != nil {
+		slog.Error("не удалось очистить истёкшие попытки входа по коду", "error", err)
 	}
 	for _, p := range plan {
 		res, err := SweepRetention(ctx, db, p.target, SweepOptions{Cutoff: p.cutoff, Apply: true})

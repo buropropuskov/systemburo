@@ -61,8 +61,15 @@ func BindDeviceLogin(ctx context.Context, tx *gorm.DB, userID int, familyID, raw
 		return err
 	}
 	if err := tx.Model(&models.UserDevice{}).Where("device_id = ? AND user_id <> ?", browser.ID, userID).
-		Where("is_personal OR show_details_after_logout OR trusted_until IS NOT NULL").
-		Updates(map[string]any{"is_personal": false, "show_details_after_logout": false, "trusted_until": nil}).Error; err != nil {
+		Where(`(is_personal OR show_details_after_logout OR trusted_until IS NOT NULL
+			OR login_code_verified_at IS NOT NULL OR login_code_valid_until IS NOT NULL)`).
+		Updates(map[string]any{
+			"is_personal": false, "show_details_after_logout": false, "trusted_until": nil,
+			"login_code_verified_at": nil, "login_code_valid_until": nil,
+		}).Error; err != nil {
+		return err
+	}
+	if err := closeLoginCodeChallenges(tx.Where("browser_hash = ? AND user_id <> ?", browser.KeyHash, userID), now); err != nil {
 		return err
 	}
 	pref, err := updateLoginPreferences(tx, userID, browser.ID, label, now)
@@ -97,7 +104,8 @@ func updateLoginPreferences(tx *gorm.DB, userID, deviceID int, label string, now
 	if result.Error != nil {
 		return pref, result.Error
 	}
-	if result.RowsAffected == 0 || pref.RevokedAt != nil {
+	revoked := pref.RevokedAt != nil
+	if result.RowsAffected == 0 || revoked {
 		pref = models.UserDevice{ID: pref.ID, UserID: userID, DeviceID: deviceID, Label: loginDeviceLabel(label)}
 	}
 	pref.LastLoginAt = now
@@ -110,7 +118,11 @@ func updateLoginPreferences(tx *gorm.DB, userID, deviceID int, label string, now
 		err := tx.Create(&pref).Error
 		return pref, err
 	}
-	err := tx.Model(&pref).Select("Label", "LastLoginAt", "TrustedUntil", "RevokedAt", "IsPersonal", "PushEnabled", "ShowDetailsAfterLogout").Updates(&pref).Error
+	fields := []string{"Label", "LastLoginAt", "TrustedUntil", "RevokedAt", "IsPersonal", "PushEnabled", "ShowDetailsAfterLogout"}
+	if revoked {
+		fields = append(fields, "LoginCodeVerifiedAt", "LoginCodeValidUntil")
+	}
+	err := tx.Model(&pref).Select(fields).Updates(&pref).Error
 	return pref, err
 }
 
@@ -132,6 +144,9 @@ func pauseDeviceFamily(tx *gorm.DB, userID int, familyID string, now time.Time, 
 	}
 	q := tx.Model(&models.PushSubscription{}).Where("user_id = ? AND family_id = ?", userID, familyID)
 	if force {
+		if err := invalidateFamilyLoginCode(tx, userID, familyID, now); err != nil {
+			return err
+		}
 		return q.Update("paused", true).Error
 	}
 	// Only called for a newly revoked family under the browser lock. Invalidate
@@ -174,6 +189,11 @@ func revokeDeviceTrust(tx *gorm.DB, userIDs []int, exceptFamilyID string, resetP
 		fields["show_details_after_logout"] = false
 	}
 	if err := devices.Updates(fields).Error; err != nil {
+		return err
+	}
+	// A password change may keep the current session and its push settings.
+	// It still invalidates login codes on every profile of the affected owners.
+	if err := invalidateOwnerLoginCodes(tx, userIDs, time.Now().UTC()); err != nil {
 		return err
 	}
 	return subs.Update("paused", true).Error

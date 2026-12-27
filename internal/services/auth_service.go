@@ -68,6 +68,8 @@ type Claims struct {
 }
 
 type authService struct {
+	requireLoginCode    bool
+	loginCodeMail       MailSender
 	db                  *gorm.DB
 	jwtSecret           []byte
 	jwtRefreshSecret    []byte
@@ -376,6 +378,9 @@ func (s *authService) Login(ctx context.Context, req models.LoginRequest, meta *
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
+	if !validLoginCodeRequest(req, s.requireLoginCode) {
+		return nil, apperr.Validation("Начните вход заново и введите шесть цифр из письма.")
+	}
 	ip := ""
 	if meta != nil {
 		ip = meta.IPAddress
@@ -499,6 +504,7 @@ func (s *authService) Login(ctx context.Context, req models.LoginRequest, meta *
 
 	verifiedHash := user.Password
 	disabled := false
+	var step loginCodeStep
 	loginStage := "user lock"
 	var accessToken, refreshJWT string
 	err = withAuthTransitionContext(ctx, user.ID, func() error {
@@ -521,6 +527,16 @@ func (s *authService) Login(ctx context.Context, req models.LoginRequest, meta *
 			loginStage = "maintenance lookup"
 			if err := checkSessionMaintenance(ctx, tx, current, now); err != nil {
 				return err
+			}
+			if s.requireLoginCode {
+				loginStage = "login code"
+				step, err = s.checkLoginCode(ctx, tx, current, meta, req)
+				if err != nil || step.prompt != nil {
+					// Commit counters and newly issued challenges without
+					// creating credentials or resetting failed logins.
+					return err
+				}
+				now = time.Now().UTC()
 			}
 			loginStage = "user preload"
 			if err := tx.Preload("Organization").Preload("Company").Preload("UserType").First(current, current.ID).Error; err != nil {
@@ -553,6 +569,11 @@ func (s *authService) Login(ctx context.Context, req models.LoginRequest, meta *
 				if err := BindDeviceLogin(ctx, tx, current.ID, familyID, meta.BrowserKey, meta.UserAgent, now); err != nil {
 					return err
 				}
+				if step.verified && !current.IsBanned {
+					if err := rememberLoginCode(ctx, tx, current.ID, BrowserKeyHash(meta.BrowserKey), now); err != nil {
+						return err
+					}
+				}
 				if current.IsBanned {
 					if err := pauseDeviceFamily(tx, current.ID, familyID, now, true); err != nil {
 						return err
@@ -565,7 +586,9 @@ func (s *authService) Login(ctx context.Context, req models.LoginRequest, meta *
 		if err != nil {
 			return err
 		}
-		s.loginGuard.reset(ip)
+		if step.prompt == nil {
+			s.loginGuard.reset(ip)
+		}
 		return nil
 	})
 	if err != nil {
@@ -578,6 +601,12 @@ func (s *authService) Login(ctx context.Context, req models.LoginRequest, meta *
 			s.recordAuthEvent(ctx, &user.ID, user.Username, models.AuthEventLoginError, false, meta, loginStage)
 		}
 		return nil, sessionTransactionError(err)
+	}
+	if step.prompt != nil {
+		// Network I/O must not hold password capacity or transaction locks.
+		release()
+		guardLease.release()
+		return s.finishLoginCode(ctx, step, &user, meta)
 	}
 	s.recordAuthEvent(ctx, &user.ID, user.Username, models.AuthEventLoginSuccess, true, meta, "")
 

@@ -43,6 +43,7 @@ func AllModels() []interface{} {
 		&models.BrowserDevice{},
 		&models.UserDevice{},
 		&models.AuthSession{},
+		&models.LoginCodeChallenge{},
 		&models.AuthEvent{},
 		// Прежние пароли учётной записи: по ним отсекается повтор при смене.
 		&models.UsedPassword{},

@@ -430,9 +430,19 @@ BEGIN
   IF to_regclass('public.auth_sessions') IS NOT NULL THEN
     DELETE FROM public.auth_sessions;
   END IF;
+  -- Восстановленная копия не подтверждает текущего владельца браузера.
+  -- Сохраняем историю лимита отправки, но не разрешаем использовать старое письмо.
+  IF to_regclass('public.login_code_challenges') IS NOT NULL THEN
+    UPDATE public.login_code_challenges SET used_at = now() WHERE used_at IS NULL;
+  END IF;
   IF to_regclass('public.user_devices') IS NOT NULL THEN
     UPDATE public.user_devices SET is_personal = false,
       show_details_after_logout = false, trusted_until = NULL;
+    IF EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = 'public.user_devices'::regclass
+               AND attname IN ('login_code_verified_at', 'login_code_valid_until')
+               AND attnum > 0 AND NOT attisdropped) THEN
+      UPDATE public.user_devices SET login_code_verified_at = NULL, login_code_valid_until = NULL;
+    END IF;
   END IF;
   IF to_regclass('public.browser_devices') IS NOT NULL THEN
     UPDATE public.browser_devices SET binding_version = gen_random_uuid()::text;

@@ -135,7 +135,7 @@ var tables = []string{
 	"citizenships",
 	"companies_users", "organization_users",
 	"user_onboarding_progress",
-	"auth_events", "auth_sessions", "user_devices", "browser_devices", "refresh_tokens", "used_passwords", "users",
+	"auth_events", "auth_sessions", "login_code_challenges", "user_devices", "browser_devices", "refresh_tokens", "used_passwords", "users",
 	"roles",
 	"companies", "organizations", "user_types",
 }

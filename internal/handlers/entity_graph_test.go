@@ -136,9 +136,9 @@ func TestOrganizationGraph_NoUnaccountedCascades(t *testing.T) {
 	require.NotEmpty(t, rows, "обход information_schema не нашёл ни одного каскада от графа - "+
 		"замок сам ничего не проверил бы, это тоже повод остановиться")
 
-	// Сеансы, доверие и ключи доставки удаляются вместе с владельцем.
+	// Сеансы, попытки входа, доверие и ключи доставки удаляются вместе с владельцем.
 	// Восстанавливать их на другой установке нельзя.
-	localLinks := map[string]int{"auth_sessions": 0, "user_devices": 0, "push_subscriptions": 0}
+	localLinks := map[string]int{"auth_sessions": 0, "login_code_challenges": 0, "user_devices": 0, "push_subscriptions": 0}
 	for table := range localLinks {
 		require.False(t, inGraph[table], table)
 	}

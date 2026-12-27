@@ -24,6 +24,8 @@ type UserDevice struct {
 	PushEnabled            bool          `gorm:"not null;default:false"`
 	ShowDetailsAfterLogout bool          `gorm:"not null;default:false"`
 	TrustedUntil           *time.Time
+	LoginCodeVerifiedAt    *time.Time `json:"-"`
+	LoginCodeValidUntil    *time.Time `json:"-"`
 	RevokedAt              *time.Time
 	LastLoginAt            time.Time `gorm:"not null"`
 	CreatedAt              time.Time

@@ -299,7 +299,12 @@ func main() {
 		services.WithNotificationPushSender(pushService))
 	// authService создаётся после notificationService (#1748 S3): уведомление о
 	// блокировке входа передаётся в конструктор опцией.
-	authService := services.NewAuthService(db, cfg.JWTSecret, cfg.JWTRefreshSecret, cfg.JWTAccessTTL, cfg.JWTRefreshTTL, services.WithAuthNotifications(notificationServiceEarly))
+	mailService := services.NewMailService(db, cfg)
+	authOptions := []services.AuthServiceOption{services.WithAuthNotifications(notificationServiceEarly)}
+	if cfg.LoginEmailCode {
+		authOptions = append(authOptions, services.WithLoginCodes(mailService))
+	}
+	authService := services.NewAuthService(db, cfg.JWTSecret, cfg.JWTRefreshSecret, cfg.JWTAccessTTL, cfg.JWTRefreshTTL, authOptions...)
 	// Справочники создаются после уведомлений (#1437): разбор записи «на проверке»
 	// сообщает инициатору наименования, чем он кончился.
 	organizationService := services.NewOrganizationService(db, services.WithOrganizationNotifications(notificationServiceEarly))
@@ -490,7 +495,6 @@ func main() {
 	settingsHandler := handlers.NewSettingsHandler(settingsService, documentFileService, cfg.UploadMaxFileSize, pdConsentGateService, pdConsentStatsService)
 	// Почтовая рассылка (#1906). Сервис создаётся всегда: при пустом SMTP_HOST он
 	// отвечает "почта не настроена" и не даёт молча копить недоставленное.
-	mailService := services.NewMailService(db, cfg)
 	settingsHandler.SetMailSender(mailService)
 	// Рабочая таймзона суточных операций: по ней же считается каталог дня в файловом
 	// архиве, иначе заявка, поданная поздним вечером, легла бы в папку следующего дня.

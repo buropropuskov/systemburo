@@ -211,7 +211,9 @@ type Config struct {
 	// "почта не настроена": письма не ставятся в очередь, а всё, что от неё
 	// зависит, отказывается стартовать явно, а не молча копит недоставленное.
 	SMTPHost string `env:"SMTP_HOST" envDefault:""`
-	SMTPPort int    `env:"SMTP_PORT" envDefault:"587"`
+	// Включается отдельно после проверки почтовых адресов и восстановления доступа.
+	LoginEmailCode bool `env:"LOGIN_EMAIL_CODE" envDefault:"false"`
+	SMTPPort       int  `env:"SMTP_PORT" envDefault:"587"`
 	// SMTPUsername обычно совпадает с полным адресом ящика.
 	SMTPUsername string `env:"SMTP_USERNAME" envDefault:""`
 	SMTPPassword string `env:"SMTP_PASSWORD" envDefault:""`
@@ -616,6 +618,9 @@ func (c *Config) MailEnabled() bool {
 // отправителя нет) не должна доживать до первого письма: там она превратится в
 // отказ 550 посреди рассылки, когда пароли уже сменены.
 func (c *Config) validateMail() error {
+	if c.LoginEmailCode && (!c.MailEnabled() || c.SMTPTLSMode == "none") {
+		return fmt.Errorf("LOGIN_EMAIL_CODE requires configured SMTP with TLS")
+	}
 	if !c.MailEnabled() {
 		// Почта выключена: остальные параметры не важны, стенд без неё работает.
 		return nil

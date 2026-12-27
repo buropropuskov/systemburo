@@ -156,6 +156,10 @@ func (s *DeviceService) Update(ctx context.Context, userID int, familyID, rawKey
 				return apperr.Conflict("Для подтверждения личного устройства войдите заново")
 			}
 			trust = &until
+		} else if pref.IsPersonal {
+			if err := invalidateDeviceLoginCode(tx, userID, *browser, now); err != nil {
+				return err
+			}
 		}
 		if err := tx.Model(pref).Updates(map[string]any{"is_personal": personal, "show_details_after_logout": details, "trusted_until": trust}).Error; err != nil {
 			return err
@@ -247,6 +251,9 @@ func changeOwnedDevice(ctx context.Context, tx *gorm.DB, actorID, userID, id int
 		families := tx.Model(&models.AuthSession{}).Select("family_id").Where("user_id = ? AND device_id = ?", userID, d.DeviceID)
 		if err := tx.Model(&models.RefreshToken{}).Where("user_id = ? AND family_id IN (?) AND NOT is_revoked", userID, families).
 			Updates(map[string]any{"is_revoked": true, "revoked_at": now}).Error; err != nil {
+			return err
+		}
+		if err := invalidateDeviceLoginCode(tx, userID, browser, now); err != nil {
 			return err
 		}
 	}

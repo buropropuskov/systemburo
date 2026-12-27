@@ -46,7 +46,7 @@ func TestLegacyOrganizationPushVerifiedButNeverRestored(t *testing.T) {
 func TestDeviceCredentialsExcludedFromOrganizationGraph(t *testing.T) {
 	graph, err := GraphTables(TypeOrganization)
 	require.NoError(t, err)
-	for _, name := range []string{"browser_devices", "user_devices", "auth_sessions", "push_subscriptions", "refresh_tokens"} {
+	for _, name := range []string{"browser_devices", "user_devices", "auth_sessions", "login_code_challenges", "push_subscriptions", "refresh_tokens"} {
 		require.NotContains(t, graph, name)
 		require.Error(t, checkTablesInGraph(TypeOrganization, []TableFile{{Table: name}}))
 	}
