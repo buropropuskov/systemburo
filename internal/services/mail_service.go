@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"strings"
+	"sync"
 	"time"
 
 	"systemburo/internal/config"
@@ -48,8 +49,7 @@ type MailSender interface {
 	// транзакции", тогда используется общее соединение.
 	Enqueue(ctx context.Context, exec *gorm.DB, msg MailMessage) error
 	// SendNow отправляет письмо мимо очереди и возвращает ошибку сервера как есть.
-	// Нужен единственному сценарию - проверочному письму при настройке почты:
-	// там человек стоит перед экраном и ждёт ответа, а не отчёта через минуту.
+	// Проверочное письмо и одноразовый код входа не сохраняем в очереди.
 	SendNow(ctx context.Context, msg MailMessage) error
 	// ProcessQueue разбирает пачку писем, возвращает число отправленных и упавших.
 	ProcessQueue(ctx context.Context) (sent int, failed int)
@@ -109,6 +109,9 @@ func (s *mailService) Enqueue(ctx context.Context, exec *gorm.DB, msg MailMessag
 func (s *mailService) SendNow(ctx context.Context, msg MailMessage) error {
 	if !s.Enabled() {
 		return ErrMailDisabled
+	}
+	if msg.TemplateCode == loginCodeTemplate && !s.limiter.allow() {
+		return errors.New("достигнут лимит отправки писем")
 	}
 	client, err := s.newClient()
 	if err != nil {
@@ -336,6 +339,7 @@ func (s *mailService) buildMessage(msg MailMessage) (*mail.Msg, error) {
 
 // hourlyRateLimiter - скользящий счётчик отправленных писем за час.
 type hourlyRateLimiter struct {
+	mu    sync.Mutex
 	limit int
 	sent  []time.Time
 }
@@ -344,9 +348,10 @@ func newHourlyRateLimiter(limit int) *hourlyRateLimiter {
 	return &hourlyRateLimiter{limit: limit}
 }
 
-// allow отмечает отправку и сообщает, можно ли её делать. Вызывается из
-// единственной горутины воркера, поэтому без блокировки.
+// Работник очереди и вход по коду делят один почасовой лимит.
 func (l *hourlyRateLimiter) allow() bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
 	if l.limit <= 0 {
 		return true
 	}

@@ -75,6 +75,7 @@ func (h *AuthHandler) clearRefreshCookie(c *echo.Context) {
 
 // Login godoc
 // @Summary      Авторизация
+// @Description  Если получен только data.login_code, вход ещё не выполнен. Повторите запрос с теми же логином и паролем, challenge_id и code либо resend_code.
 // @Description  Проверяет логин и пароль. Ответ {success,data} содержит access-токен в data.token и сведения учётной записи; data.refreshToken остаётся пустой строкой для совместимости.
 // @Description  Секрет продления передаётся только в HttpOnly cookie refresh_token с Path=/api и SameSite=Strict; Secure включён на HTTPS-установке.
 // @Tags         auth
@@ -102,6 +103,13 @@ func (h *AuthHandler) Login(c *echo.Context) error {
 	resp, err := h.service.Login(c.Request().Context(), req, meta)
 	if err != nil {
 		return err
+	}
+	if resp.LoginCode != nil {
+		// Пароль проверен, сеанса ещё нет. Передаём только приглашение
+		// и идентификатор браузера, без токенов и данных учётной записи.
+		setBrowserDeviceKey(c, meta.BrowserKey)
+		c.Response().Header().Set("Cache-Control", "no-store")
+		return RespondSuccess(c, map[string]any{"login_code": resp.LoginCode})
 	}
 	// Maintenance-bypass: super-admin всегда проходит, иначе -
 	// отзываем только что выданный refresh и возвращаем 503. Проверку

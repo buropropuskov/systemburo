@@ -871,6 +871,9 @@ func (s *userService) UpdateInfo(ctx context.Context, callerUserID int, username
 			}
 			updates["email"] = enc
 			updates["email_hmac"] = digest
+			if err := invalidateLoginCodes(tx, target.ID, time.Now().UTC()); err != nil {
+				return sessionUnavailable(err)
+			}
 		}
 		if req.Phone != nil {
 			enc, encErr := crypto.Encrypt(*req.Phone, crypto.GetGlobalKey())

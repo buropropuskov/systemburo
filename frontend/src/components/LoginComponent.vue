@@ -163,7 +163,6 @@
       </g>
 
     </svg>
-
     <!-- Линии-траектории в небе: спокойный ритм поверх сетки. -->
     <svg
       v-once
@@ -201,7 +200,10 @@
       <div class="floating-shape shape-7" />
     </div>
 
-    <div class="login__container">
+    <div
+      class="login__container"
+      :inert="!!loginStep"
+    >
       <div class="login__active">
         <div class="login__header">
           <h1
@@ -220,7 +222,7 @@
         <form
           class="login__form"
           data-testid="login-form"
-          @submit.prevent="handleSubmit"
+          @submit.prevent="handleSubmit()"
         >
           <div class="inputs">
             <div
@@ -242,7 +244,7 @@
                 spellcheck="false"
                 placeholder="Логин"
                 aria-label="Имя пользователя"
-                @keyup.enter="handleSubmit"
+                :readonly="isLoading || isSuccess"
               >
             </div>
             <div
@@ -254,6 +256,7 @@
                 class="input__icon"
               />
               <input
+                ref="password"
                 v-model="formData.password"
                 class="input"
                 type="password"
@@ -264,18 +267,16 @@
                 spellcheck="false"
                 placeholder="Пароль"
                 aria-label="Пароль"
-                @keyup.enter="handleSubmit"
+                :readonly="isLoading || isSuccess"
               >
             </div>
           </div>
-                    
           <a
             href="#"
             class="remember-password"
             :style="linkStyle"
-            @click.prevent="showPasswordRecovery = true"
+            @click.prevent="!isLoading && !isSuccess && (showPasswordRecovery = true)"
           >Забыли пароль?</a>
-                    
           <div
             class="login__footer"
             :style="footerStyle"
@@ -291,24 +292,23 @@
                 </div>
               </transition>
             </div>
-                        
             <div class="footer__button">
               <button
                 class="login__button"
                 data-testid="login-button-submit"
-                :class="{'loading': isLoading, 'success': isSuccess, 'cooling': isCoolingDown}"
-                :disabled="isLoading || isSuccess || isCoolingDown"
+                :class="{'loading': passwordLoading, 'success': isSuccess, 'cooling': isCoolingDown}"
+                :disabled="isLoading || isSuccess || isCoolingDown || !!loginStep"
               >
                 <p class="button__text">
                   {{ getButtonText }}
                 </p>
                 <AppIcon
-                  v-if="!isLoading && !isSuccess"
+                  v-if="!passwordLoading && !isSuccess"
                   name="key"
                   class="input__icon"
                 />
                 <div
-                  v-if="isLoading"
+                  v-if="passwordLoading"
                   class="spinner"
                 />
               </button>
@@ -342,7 +342,6 @@
             </div>
           </transition>
         </div>
-
         <h2 class="info__title">
           Добро пожаловать!
         </h2>
@@ -387,10 +386,17 @@
         </div>
       </div>
     </div>
-
     <PasswordRecoveryModal
       :show="showPasswordRecovery"
       @close="showPasswordRecovery = false"
+    />
+    <LoginCodeModal
+      :challenge="loginStep?.challenge"
+      :send-retry-until="loginStep?.sendRetryUntil"
+      :waiting="isLoading"
+      :error="errors.general"
+      @submit="handleSubmit"
+      @close="loginStep && cancelLogin()"
     />
   </div>
 </template>
@@ -405,13 +411,33 @@ import { useContactsStore } from '@/stores/contacts'
 import { resolveLoginRedirect } from '@/utils/postLoginRedirect'
 import { capitalize, describeHttpStatus, readApiError } from '@/utils/apiError'
 import PasswordRecoveryModal from '@/components/PasswordRecoveryModal.vue'
+import LoginCodeModal from '@/components/LoginCodeModal.vue'
 import AppIcon from '@/components/icons/AppIcon.vue'
+
+function validChallenge(value) {
+    return typeof value?.challenge_id === 'string' && !!value.challenge_id.trim()
+        && typeof value.masked_email === 'string' && !!value.masked_email.trim()
+        && Number.isSafeInteger(value.expires_in) && value.expires_in >= 0
+        && Number.isSafeInteger(value.resend_after) && value.resend_after >= 0
+        && ['sent', 'invalid', 'expired', 'locked', 'cooldown'].includes(value.state);
+}
+
+const MAIL_UNAVAILABLE = 'Не удалось отправить код. Повторите вход через минуту. Если письмо не приходит, обратитесь к администратору.';
+
+// Не выводим технические подробности ошибки почтового сервера или прокси.
+function loginFailure(raw, status) {
+    const message = capitalize(readApiError(raw, undefined, status));
+    if (status < 500) return message;
+    if (status === 500 && message === 'Вход временно недоступен из-за ошибки на сервере. Повторите попытку позже.') return message;
+    if (status === 503 && message === MAIL_UNAVAILABLE) return message;
+    return capitalize(describeHttpStatus(status));
+}
 
 // Фолбэк-контакты Бюро, если в настройках системы они ещё не заданы.
 const FALLBACK_BUREAU_EMAIL = 'buropropuskov@dreamisland.ru'
 const FALLBACK_BUREAU_PHONE = '+7 (910) 083 00-55'
 export default {
-    components: { PasswordRecoveryModal, AppIcon },
+    components: { PasswordRecoveryModal, LoginCodeModal, AppIcon },
     emits: ['login-success'],
     data() {
         return {
@@ -436,6 +462,8 @@ export default {
             notificationText: '',
             notificationTimeout: null,
             showPasswordRecovery: false,
+            loginStep: null,
+            loginRequest: null,
             cooldownSeconds: 0,
             cooldownTimer: null,
             backgroundLines: [
@@ -447,9 +475,12 @@ export default {
         }
     },
     computed: {
+        passwordLoading() {
+            return this.isLoading && !this.loginStep;
+        },
         getButtonText() {
             if (this.isCoolingDown) return this.cooldownText;
-            if (this.isLoading) return 'Вход...';
+            if (this.passwordLoading) return 'Вход...';
             if (this.isSuccess) return 'Успешно!';
             return 'Войти';
         },
@@ -550,6 +581,7 @@ export default {
         this.restoreCooldown();
     },
     beforeUnmount() {
+        this.cancelLogin(false);
         if (this.animationTimeout) {
             clearTimeout(this.animationTimeout);
         }
@@ -684,157 +716,171 @@ export default {
             this.showNotificationMessage('Номер телефона скопирован');
         },
         
-        async handleSubmit() {
-    // Enter в поле формы вызывает и @submit формы, и @keyup.enter инпута - без guard'а
-    // это два параллельных логина (в auth_events двоились login_failed). isLoading
-    // ставим ДО первого await, чтобы второй синхронный вызов отсёкся здесь.
-    if (this.isLoading || this.isSuccess || this.isCoolingDown) return;
-    this.resetAnimations();
-    this.errors.general = '';
-
-    if (!this.formData.username.trim() || !this.formData.password) {
-        this.errors.general = 'Необходимо заполнить все поля';
-        this.showError = true;
-        this.hasError = true;
-        this.isShaking = true;
-        this.setupErrorAutoHide();
-        this.animationTimeout = setTimeout(() => {
-            this.isShaking = false;
-            this.hasError = false;
-        }, 500);
-        return;
-    }
-
-    const attempt = sessionStamp();
-    this.isLoading = true;
-    await new Promise(resolve => setTimeout(resolve, 100));
-    if (attempt !== sessionStamp()) { this.isLoading = false; return; }
-
-    let timeoutId;
-    
-    try {
-        const controller = new AbortController();
-        timeoutId = setTimeout(() => controller.abort(), 10000); // 10 секунд таймаут
-        
-        const response = await apiRequest("/login", {
-            method: "POST",
-            headers: { 
-                "Content-Type": "application/json",
-                "Accept": "application/json"
-            },
-            body: JSON.stringify({ 
-                username: this.formData.username, 
-                password: this.formData.password 
-            }),
-            signal: controller.signal
-        });
-
-        clearTimeout(timeoutId);
-
-        if (response.ok) {
-            const data = await response.json();
-
-            if (attempt !== sessionStamp()) { this.isLoading = false; return; }
-            const authStore = useAuthStore()
-            announceLogin()
-            const login = sessionStamp()
-            const current = () => login === sessionStamp()
-            void closePushNotifications(current).catch(() => {})
-            await setPushDelivery(false, current)
-            if (!current()) { this.isLoading = false; return }
-            authStore.setTokens(data.token)
-            const identity = sessionIdentity(authStore)
-
+        cancelLogin(restoreFocus = true) {
+            this.loginRequest?.abort();
+            this.loginRequest = null;
+            this.loginStep = null;
+            this.formData.password = '';
+            this.errors.general = '';
             this.isLoading = false;
-            this.isSuccess = true;
+            if (restoreFocus) this.$nextTick(() => this.$refs.password?.focus());
+        },
 
-            await new Promise(resolve => setTimeout(resolve, 1500));
-
-            if (login !== sessionStamp() || identity !== sessionIdentity(authStore)) return;
-            this.$emit('login-success', { token: authStore.token });
-
-            // #974: если сюда привёл гард (открыли ссылку/push-уведомление без
-            // сессии), возвращаем на исходный адрес, а не на дефолтную ленту.
-            this.$router.push(resolveLoginRedirect(this.$route.query) || '/news');
-        } else {
-            // Проверяем статус код для определения типа ошибки
-            if (response.status === 429) {
-                // Retry-After (сек): и IP-лимитер входа, и блокировка учётки.
-                // Запускаем обратный отсчёт; текст плашки берёт displayError.
-                const retryAfter = parseInt(response.headers.get('Retry-After'), 10);
-                const sec = Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter : 60;
-                this.isLoading = false;
-                this.startCooldown(sec);
-                return;
-            } else if (response.status === 401) {
-                // X-Auth-Attempts-Remaining: остаток попыток до блокировки учётки
-                // (есть только для существующего логина).
-                const remaining = parseInt(response.headers.get('X-Auth-Attempts-Remaining'), 10);
-                this.errors.general = Number.isFinite(remaining)
-                    ? `Неверный логин или пароль. Осталось попыток: ${remaining}`
-                    : 'Неверный логин или пароль';
-            } else {
-                try {
-                    // Разбор общий с остальным интерфейсом: конверт {success:false, error}
-                    // разворачивается, страница прокси человеку не показывается - при 502
-                    // в форму попадал HTML nginx целиком, вместе с версией сервера (#2525).
-                    const errorText = await response.text();
-                    this.errors.general = capitalize(readApiError(errorText, undefined, response.status));
-                } catch {
-                    this.errors.general = capitalize(describeHttpStatus(response.status));
-                }
-            }
-            this.isLoading = false;
-            await this.showErrorWithDelay();
-        }
-    } catch (error) {
-        if (timeoutId) clearTimeout(timeoutId);
-        
-        console.error("Network error:", error);
-        
-        // Определяем тип ошибки более точно
-        if (error.name === 'AbortError') {
-            this.errors.general = "Таймаут запроса. Сервер не отвечает.";
-        } else if (error.toString().includes("Failed to fetch") || error.toString().includes("NetworkError")) {
-            // Это может быть CORS ошибка
-            this.errors.general = "Ошибка сети. Проверьте подключение и повторите позже.";
-        } else if (error.toString().includes("Too many requests") || error.toString().includes("429")) {
-            // Сетевой путь без заголовков - fallback-кулдаун 60с.
-            this.isLoading = false;
-            this.startCooldown(60);
-            return;
-        } else {
-            this.errors.general = "Ошибка соединения. Проверьте подключение к интернету.";
-        }
-
-        this.isLoading = false;
-        await this.showErrorWithDelay();
-    }
-},
-        
-        async showErrorWithDelay() {
-            await new Promise(resolve => setTimeout(resolve, 100));
+        showLoginError(message) {
+            this.errors.general = message;
+            if (this.loginStep) return; // Ошибку видно в окне кода.
             this.showError = true;
             this.setupErrorAutoHide();
-            this.showErrorAnimation();
-        },
-        
-        showErrorAnimation() {
             this.hasError = true;
             this.isShaking = true;
-            
             this.animationTimeout = setTimeout(() => {
                 this.isShaking = false;
-            }, 600);
-            
-            this.animationTimeout = setTimeout(() => {
                 this.hasError = false;
-                
-                this.animationTimeout = setTimeout(() => {
-                    this.hasError = false;
-                    this.isShaking = false;
-                }, 300);
             }, 700);
+        },
+
+        async handleSubmit(action = null) {
+            const step = this.loginStep;
+            if (this.isLoading || this.isSuccess || this.isCoolingDown || this.showPasswordRecovery) return;
+            if (!!step !== !!action) return; // Форма пароля и окно кода не подменяют друг друга.
+            let stamp = step?.stamp ?? sessionStamp();
+            if (stamp !== sessionStamp()) return this.cancelLogin();
+            this.resetAnimations();
+            this.errors.general = '';
+
+            const { username, password } = step?.credentials ?? this.formData;
+            if (!username.trim() || !password) return this.showLoginError('Необходимо заполнить все поля');
+            const body = { username, password };
+            if (step) {
+                body.challenge_id = step.challenge.challenge_id;
+                if (action.resend_code === true) body.resend_code = true;
+                else if (typeof action.code === 'string' && /^\d{6}$/.test(action.code)) body.code = action.code;
+                else return;
+            }
+
+            // Закрытие окна или уход со страницы отменяет и чтение ответа.
+            // Проверка ссылки нужна и для уже разрешившегося Promise.
+            const controller = new AbortController();
+            this.loginRequest = controller;
+            this.isLoading = true;
+            const current = () => this.loginRequest === controller && stamp === sessionStamp();
+            const timeout = setTimeout(() => controller.abort(), 10000);
+            controller.signal.addEventListener('abort', () => clearTimeout(timeout), { once: true });
+            const submit = async () => {
+                // Пока вкладка ждала ключ браузера, соседняя могла уже войти.
+                if (!current()) return;
+                controller.signal.throwIfAborted();
+                const response = await apiRequest('/login', {
+                    method: 'POST',
+                    body: JSON.stringify(body),
+                    signal: controller.signal,
+                });
+                if (!current()) return;
+                controller.signal.throwIfAborted();
+
+                if (!response.ok) {
+                    if (response.status === 429) {
+                        const retry = parseInt(response.headers.get('Retry-After'), 10);
+                        const seconds = Number.isFinite(retry) && retry > 0 ? retry : 60;
+                        if (response.headers.get('X-Login-Code-Limit') === 'send') {
+                            if (step) {
+                                step.sendRetryUntil = Date.now() + seconds * 1000;
+                                return;
+                            }
+                            this.formData.password = '';
+                            return this.showLoginError(`Запросить код для этой учётной записи можно через ${seconds} с.`);
+                        }
+                        this.loginStep = null;
+                        this.startCooldown(seconds);
+                        return;
+                    }
+                    if (response.status === 401) {
+                        this.loginStep = null;
+                        const remaining = parseInt(response.headers.get('X-Auth-Attempts-Remaining'), 10);
+                        return this.showLoginError(Number.isFinite(remaining)
+                            ? `Неверный логин или пароль. Осталось попыток: ${remaining}`
+                            : 'Неверный логин или пароль');
+                    }
+
+                    const raw = await response.text().catch(() => '');
+                    if (!current()) return;
+                    controller.signal.throwIfAborted();
+                    const message = loginFailure(raw, response.status);
+                    // При отказе почты сервер уже погасил обе попытки. При временном
+                    // сбое проверки можно повторить её, не вводя пароль заново.
+                    if (step && response.status >= 500 && message !== MAIL_UNAVAILABLE) {
+                        return this.showLoginError(action.resend_code
+                            ? 'Не удалось отправить код. Повторите попытку.'
+                            : 'Не удалось проверить код. Повторите попытку.');
+                    }
+                    this.loginStep = null;
+                    return this.showLoginError(message);
+                }
+
+                const data = await response.json();
+                if (!current()) return;
+                controller.signal.throwIfAborted();
+                clearTimeout(timeout);
+                if (validChallenge(data?.login_code) && !data.token) {
+                    // Введённую пару держим только до закрытия этой попытки, даже
+                    // если браузер успеет подставить в форму другие данные.
+                    this.loginStep = {
+                        stamp, credentials: { username, password }, challenge: data.login_code,
+                        sendRetryUntil: step?.sendRetryUntil,
+                    };
+                    this.formData.password = '';
+                    return;
+                }
+                if (data?.login_code !== undefined || typeof data?.token !== 'string' || !data.token.trim() || action?.resend_code) {
+                    return this.showLoginError('Не удалось подтвердить вход. Повторите попытку.');
+                }
+
+                // Для входа с кодом и без него одинаковый переход к проверкам
+                // документов и обязательной смены пароля в App.
+                this.loginStep = null;
+                this.formData.password = '';
+                const authStore = useAuthStore();
+                announceLogin();
+                stamp = sessionStamp();
+                const sameSession = () => stamp === sessionStamp();
+                void closePushNotifications(sameSession).catch(() => {});
+                await setPushDelivery(false, sameSession);
+                if (!current()) return;
+                authStore.setTokens(data.token);
+                const identity = sessionIdentity(authStore);
+                this.isSuccess = true;
+                this.animationTimeout = setTimeout(() => {
+                    if (!sameSession() || identity !== sessionIdentity(authStore)) return;
+                    this.$emit('login-success', { token: authStore.token });
+                    this.$router.push(resolveLoginRedirect(this.$route.query) || '/news');
+                }, 1500);
+            };
+            try {
+                // Первый ответ устанавливает общую для вкладок cookie браузера.
+                // Имя блокировки постоянно и не содержит данных формы.
+                if (!step && typeof navigator.locks?.request === 'function') {
+                    await navigator.locks.request('buro.login', { signal: controller.signal }, submit);
+                } else {
+                    await submit();
+                }
+            } catch (error) {
+                if (!current()) return;
+                if (error.name === 'AbortError') {
+                    this.showLoginError('Таймаут запроса. Сервер не отвечает.');
+                } else if (String(error).includes('Too many requests') || String(error).includes('429')) {
+                    this.loginStep = null;
+                    this.startCooldown(60);
+                } else {
+                    this.showLoginError('Ошибка соединения. Проверьте подключение к интернету.');
+                }
+            } finally {
+                clearTimeout(timeout);
+                if (this.loginRequest === controller) {
+                    if (stamp !== sessionStamp()) this.cancelLogin(false);
+                    this.loginRequest = null;
+                    this.isLoading = false;
+                }
+            }
         },
     }
 }

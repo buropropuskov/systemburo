@@ -81,6 +81,7 @@ services:
       # пустой адрес это штатное "почта не настроена", без единой ошибки в журнале.
       # Пустой SMTP_HOST по умолчанию сохраняет прежнее поведение: почта выключена.
       SMTP_HOST: ${SMTP_HOST:-}
+      LOGIN_EMAIL_CODE: ${LOGIN_EMAIL_CODE:-false}
       SMTP_PORT: ${SMTP_PORT:-587}
       SMTP_USERNAME: ${SMTP_USERNAME:-}
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}

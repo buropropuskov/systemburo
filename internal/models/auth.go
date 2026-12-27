@@ -20,8 +20,20 @@ type RegisterRequest struct {
 }
 
 type LoginRequest struct {
-	Username string `json:"username" validate:"required"`
-	Password string `json:"password" validate:"required"`
+	Username    string `json:"username" validate:"required"`
+	Password    string `json:"password" validate:"required"`
+	ChallengeID string `json:"challenge_id,omitempty" validate:"omitempty,uuid4"`
+	Code        string `json:"code,omitempty" validate:"omitempty,len=6,numeric"`
+	ResendCode  bool   `json:"resend_code,omitempty"`
+}
+
+// LoginCodePrompt is the entire public response before the second step.
+type LoginCodePrompt struct {
+	ChallengeID string `json:"challenge_id"`
+	MaskedEmail string `json:"masked_email"`
+	ExpiresIn   int    `json:"expires_in"`
+	ResendAfter int    `json:"resend_after"`
+	State       string `json:"state"`
 }
 
 type RefreshTokenRequest struct {
@@ -53,16 +65,17 @@ func (r LogoutRequest) GetRefreshToken() string {
 // --- Responses ---
 
 type LoginResponse struct {
-	Token          string `json:"token"`
-	RefreshToken   string `json:"refreshToken"`
-	Organization   string `json:"organization"`
-	OrganizationID *int   `json:"organization_id"`
-	Company        string `json:"company"`
-	CompanyID      *int   `json:"company_id"`
-	TypeID         int    `json:"type_id"`
-	UserType       string `json:"user_type"`
-	IsSuperAdmin   bool   `json:"is_super_admin"`
-	IsBanned       bool   `json:"is_banned"`
+	LoginCode      *LoginCodePrompt `json:"login_code,omitempty"`
+	Token          string           `json:"token"`
+	RefreshToken   string           `json:"refreshToken"`
+	Organization   string           `json:"organization"`
+	OrganizationID *int             `json:"organization_id"`
+	Company        string           `json:"company"`
+	CompanyID      *int             `json:"company_id"`
+	TypeID         int              `json:"type_id"`
+	UserType       string           `json:"user_type"`
+	IsSuperAdmin   bool             `json:"is_super_admin"`
+	IsBanned       bool             `json:"is_banned"`
 }
 
 type TokenPairResponse struct {
