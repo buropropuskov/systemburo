@@ -615,6 +615,7 @@ import { setBodyScrollLock, releaseBodyScrollLock } from '@/utils/bodyScrollLock
 import { ref, watch, onMounted, onBeforeUnmount } from 'vue';
 import { apiRequest } from '@/api/client'
 import { screenProfile } from '@/api/screenProfile'
+import { createInitialCarStatus } from '@/api/initialCarStatus'
 import { useAuthStore } from '@/stores/auth'
 import { sanitizeHtml } from '@/utils/sanitize';
 import { useOverlayClose } from '@/composables/useOverlayClose';
@@ -1081,6 +1082,7 @@ export default {
             this.tableRequest = new AbortController();
             const { signal } = this.tableRequest;
             const current = () => !signal.aborted && this.$route.params.tableName === tableName;
+            const getCarStatus = notify ? undefined : createInitialCarStatus(this.profileRequest?.signal);
             try {
                 const response = await apiRequest(`/system-tables/name/${tableName}`, {
                     signal, keepDefaultTimeout: true,
@@ -1100,7 +1102,7 @@ export default {
                 const organizations = directories?.organizations ?? this.fetchDirectory('/organizations', 'организаций', signal);
                 const unloadPlaces = this.showUnloadingFilter
                     ? directories?.unloadPlaces ?? this.fetchDirectory('/unload-places', 'мест разгрузки', signal) : null;
-                this.initialPost = { tableData, organizations, unloadPlaces };
+                this.initialPost = { tableData, organizations, unloadPlaces, getCarStatus };
 
                 const orgs = await organizations;
                 if (!current()) return;
@@ -1108,10 +1110,8 @@ export default {
                 const companies = await this.fetchDirectory('/companies', 'компаний', signal);
                 if (!current()) return;
                 if (companies) this.companies = companies;
-                if (unloadPlaces) {
-                    const places = await unloadPlaces;
-                    if (current() && places) this.unloadPlaces = places.filter(p => p.is_active !== false);
-                }
+                const places = unloadPlaces && await unloadPlaces;
+                if (current() && places) this.unloadPlaces = places.filter(p => p.is_active !== false);
             } catch (error) {
                 if (current()) console.error("Error fetching table data:", error);
             } finally {

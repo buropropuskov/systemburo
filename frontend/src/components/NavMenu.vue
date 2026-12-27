@@ -604,7 +604,7 @@ import { apiRequest } from '@/api/client'
 import { getUnreadCount } from '@/api/applications'
 import { getFeedbackStats } from '@/api/feedback'
 import { useAuthStore } from '@/stores/auth'
-import { screenProfile } from '@/api/screenProfile'
+import { returningToAccount, screenProfile } from '@/api/screenProfile'
 import { useUiStore } from '@/stores/ui'
 import { useSoundStore } from '@/stores/sound'
 import { usePermissionsStore } from '@/stores/permissions'
@@ -613,6 +613,8 @@ import { useOnboardingStore } from '@/stores/onboarding'
 import { playPreset } from '@/utils/notificationSound'
 import { pluralRu, unreadBadgeLabel } from '@/utils/entityCount'
 import eventStream from '@/services/eventStream'
+import { initialStreamLoad } from '@/utils/initialStreamLoad'
+import { sessionIdentity } from '@/utils/sessionSync'
 import { useNarrowScreen } from '@/composables/useNarrowScreen'
 import { DRAWER_MEDIA } from '@/constants/breakpoints'
 import '@/assets/nav-keyboard.css'
@@ -699,7 +701,6 @@ export default {
       eventStreamOff: null,
       eventStreamFeedbackOff: null,
       eventStreamTablesOff: null,
-      eventStreamStatusOff: null,
       sseConnected: false,
       unreadReadHandler: null,
       mobileOpen: false,
@@ -721,6 +722,9 @@ export default {
     };
   },
   computed: {
+    tableOwner() {
+      return sessionIdentity(this.authStore);
+    },
     /**
      * Затемнение густеет вместе с вытянутой панелью. Считаем от номинальной ширины
      * drawer'а: на узком экране он упирается в 85vw и доходит до края раньше, поэтому
@@ -828,6 +832,12 @@ export default {
     },
   },
   watch: {
+    tableOwner() {
+      this._tablesRequest?.abort();
+      this.systemTables = [];
+      if (this.authStore.token && !returningToAccount(this.authStore)) this._tablesLoad?.trigger();
+      else this._tablesLoad?.stopWaiting();
+    },
     'permissionsStore.banned'(banned) {
       if (this.permissionsStore.loaded) this.isBanned = banned;
     },
@@ -868,9 +878,6 @@ export default {
     if (this._stopped) return;
     await this.fetchBanStatus();
     if (this._stopped) return;
-    await this.fetchSystemTables();
-    if (this._stopped) return;
-    this.startApplicationsPolling();
     this.startTablesPolling();
 
     // Переход на рельс (>=1367) закрывает drawer: иначе он завис бы
@@ -905,7 +912,6 @@ export default {
     document.addEventListener('mousedown', this._docClickHandler);
   },
   beforeUnmount() {
-    this._stopped = true;
     this.$emit('update:unread-count', 0);
     document.body.classList.remove('auth-active');
     document.body.style.removeProperty('--nav-ml');
@@ -1054,14 +1060,24 @@ export default {
     },
 
     async fetchSystemTables() {
+      if (this._stopped || returningToAccount(this.authStore)) return;
+      this._tablesLoad?.stopWaiting();
+      this._tablesRequest?.abort();
+      this._tablesRequest = new AbortController();
+      const { signal } = this._tablesRequest;
+      const owner = this.tableOwner;
+      const current = () => !signal.aborted && owner === this.tableOwner;
       try {
-        const response = await apiRequest('/system-tables');
-        if (response.ok && !this._stopped) {
+        const response = await apiRequest('/system-tables', { signal, keepDefaultTimeout: true });
+        if (response.ok && current()) {
           const data = await response.json();
-          if (!this._stopped) this.systemTables = data.filter(item => (item.table || item).is_active);
+          if (current()) this.systemTables = data.filter(item => (item.table || item).is_active);
         }
       } catch (error) {
-        console.error("Error fetching system tables:", error);
+        if (current()) console.error("Error fetching system tables:", error);
+      } finally {
+        // Как и раньше, начинаем опрос счётчиков только после первого чтения постов.
+        if (current() && this.applicationsPollingInterval === null) this.startApplicationsPolling();
       }
     },
 
@@ -1132,7 +1148,6 @@ export default {
       // Real-time (#840): по сигналу о новой заявке сразу пересчитываем счётчик и
       // (вне /center) играем звук - не дожидаясь следующего 30с-опроса. fetchNewApplicationsCount
       // сам гейтит звук по росту счётчика, праву page.center и route !== '/center'.
-      eventStream.connect();
       this.eventStreamOff = eventStream.subscribe('applications-center', () => {
         this.fetchNewApplicationsCount();
       });
@@ -1140,15 +1155,6 @@ export default {
       // fetchNewFeedbackCount сам гейтит по праву page.admin.feedback.
       this.eventStreamFeedbackOff = eventStream.subscribe('feedback', () => {
         this.fetchNewFeedbackCount();
-      });
-      // Изменение набора системных таблиц -> обновить список в нав-меню без 60с-опроса (#840).
-      this.eventStreamTablesOff = eventStream.subscribe('system-tables', () => {
-        this.fetchSystemTables();
-      });
-      // Статус SSE гейтит 60с-опрос таблиц (см. startTablesPolling): на живом
-      // соединении список обновляет сигнал, опрос молчит.
-      this.eventStreamStatusOff = eventStream.onStatus((status) => {
-        this.sseConnected = status === 'connected';
       });
       // Прочтение заявки в Центре гасит счётчик непрочитанных сразу, не дожидаясь 30с-опроса
       // (ApplicationsCenter эмитит 'application-read' после успешного POST /read).
@@ -1161,6 +1167,11 @@ export default {
     },
 
     startTablesPolling() {
+      eventStream.connect();
+      this._tablesLoad = initialStreamLoad(eventStream, () => this.fetchSystemTables(), status => {
+        this.sseConnected = status === 'connected';
+      });
+      this.eventStreamTablesOff = eventStream.subscribe('system-tables', this._tablesLoad.trigger);
       this.tablesPollingInterval = setInterval(() => {
         // На живом SSE список таблиц обновляет сигнал system-tables.refresh -
         // опрос молчит; при разрыве возобновляется (#840).
@@ -1169,30 +1180,15 @@ export default {
       }, 60000);
     },
     stopApplicationsPolling() {
-      if (this.applicationsPollingInterval) {
-        clearInterval(this.applicationsPollingInterval);
-        this.applicationsPollingInterval = null;
-      }
-      if (this.tablesPollingInterval) {
-        clearInterval(this.tablesPollingInterval);
-        this.tablesPollingInterval = null;
-      }
-      if (this.eventStreamOff) {
-        this.eventStreamOff();
-        this.eventStreamOff = null;
-      }
-      if (this.eventStreamFeedbackOff) {
-        this.eventStreamFeedbackOff();
-        this.eventStreamFeedbackOff = null;
-      }
-      if (this.eventStreamTablesOff) {
-        this.eventStreamTablesOff();
-        this.eventStreamTablesOff = null;
-      }
-      if (this.eventStreamStatusOff) {
-        this.eventStreamStatusOff();
-        this.eventStreamStatusOff = null;
-      }
+      if (this._stopped) return;
+      this._stopped = true;
+      clearInterval(this.applicationsPollingInterval);
+      clearInterval(this.tablesPollingInterval);
+      this._tablesLoad?.cancel();
+      this._tablesRequest?.abort();
+      this.eventStreamOff?.();
+      this.eventStreamFeedbackOff?.();
+      this.eventStreamTablesOff?.();
       if (this.unreadReadHandler) {
         this.$bus.off('application-read', this.unreadReadHandler);
         this.unreadReadHandler = null;
@@ -1201,7 +1197,8 @@ export default {
         this.$bus.off('feedback-read', this.feedbackReadHandler);
         this.feedbackReadHandler = null;
       }
-      eventStream.disconnect();
+      // Уход во время загрузки прав не должен закрыть чужую подписку.
+      if (this._tablesLoad) eventStream.disconnect();
     },
     async logout() {
       if (this.$route?.name === 'NewApplication' && !(await confirmIfAnyDirty())) return;

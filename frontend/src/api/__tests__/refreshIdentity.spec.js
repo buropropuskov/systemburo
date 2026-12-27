@@ -1,6 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
+import { watch } from 'vue'
+import { flushPromises } from '@vue/test-utils'
 import { useAuthStore } from '@/stores/auth'
+import { usePermissionsStore } from '@/stores/permissions'
+import { screenProfile } from '../screenProfile'
 import { announceLogin, beginLogout, sessionBlocked } from '@/utils/sessionSync'
 import { apiRequest, tryRestoreSession } from '../client'
 
@@ -73,6 +77,30 @@ describe('Принадлежность ответа /refresh-token', () => {
     expect(await tryRestoreSession()).toBe(false)
     expect(sessionBlocked()).toBe(false)
     expect(auth.token).toBe(token())
+  })
+
+  it('после возврата на том же экране шапка и тип аккаунта получают один профиль', async () => {
+    auth.setTokens(token({ user_id: 8, impersonated_by: 7 }))
+    auth.impersonation = { id: 8 }
+    const permissions = usePermissionsStore()
+    const reload = vi.spyOn(permissions, 'fetchPermissions').mockResolvedValue(true)
+    const profile = pending()
+    const reads = vi.fn(() => profile.promise)
+    request.mockImplementation(url => url.endsWith('/refresh-token') ? renewed() : reads())
+    let header
+    const stop = watch(() => auth.token, () => { header = screenProfile(auth, 'header') })
+    try {
+      const restored = auth.endImpersonation({ recordExit: false })
+      await flushPromises()
+      profile.finish(reply(200, { id: 7, user_type_code: 'admin', first_name: 'Тест' }))
+      expect(await restored).toBe(true)
+      expect(await header).toMatchObject({ id: 7, first_name: 'Тест' })
+      expect(auth.userTypeCode).toBe('admin')
+      expect(reload).toHaveBeenCalledWith(true)
+      expect(reads).toHaveBeenCalledTimes(1)
+    } finally {
+      stop()
+    }
   })
 
   it.each(['a', undefined])('возврат к владельцу только явный, sid=%s', async (sid) => {

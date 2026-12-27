@@ -398,6 +398,7 @@
 import { factTableDetails } from './entityPeriodParentMixins';
 import passageTableIntegration from './passageTableIntegration';
 import { apiRequest } from '@/api/client'
+import { readCarStatus } from '@/api/initialCarStatus'
 import { fetchJson } from '@/api/fetchJson';
 
 import { removeFactPostRecord } from '@/utils/removeFactPostRecord';
@@ -799,7 +800,7 @@ export default {
         this.onboardingListState = listState;
         await this.fetchFactCarUnloadPlaces(seq);
         if (seq !== this.refreshSeq) return;
-        await this.fetchCarHistoryStatus(seq);
+        await this.fetchCarHistoryStatus(seq, initial?.getCarStatus);
       } catch (error) {
         if (seq === this.refreshSeq) this.onboardingListState = 'error';
         console.error(`Ошибка при загрузке данных по факту (${this.tableType}):`, error);
@@ -852,19 +853,16 @@ export default {
       }
     },
 
-    async fetchCarHistoryStatus(seq) {
+    async fetchCarHistoryStatus(seq, getCarStatus = readCarStatus) {
       try {
-        const response = await apiRequest("/cars/history/current-status", {});
-        if (response.ok) {
-          const statuses = await response.json();
-          if (seq !== undefined && seq !== this.refreshSeq) return; // устарел
-          const statusMap = {};
-          statuses.forEach(status => { statusMap[status.car_id] = status; });
-          this.factData.forEach(item => {
-            const status = statusMap[item.id];
-            if (status) this.mergePassageStatus(item, status);
-          });
-        }
+        const statuses = await getCarStatus();
+        if (!statuses || (seq !== undefined && seq !== this.refreshSeq)) return;
+        const statusMap = {};
+        statuses.forEach(status => { statusMap[status.car_id] = status; });
+        this.factData.forEach(item => {
+          const status = statusMap[item.id];
+          if (status) this.mergePassageStatus(item, status);
+        });
       } catch (error) {
         console.error("Ошибка при загрузке статусов въезда/выезда:", error);
       }

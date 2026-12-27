@@ -20,6 +20,16 @@ beforeEach(() => {
 })
 
 describe('Профиль при открытии рабочего экрана', () => {
+  it('при выходе из режима замещения ждёт собственный токен', async () => {
+    auth.token = 'x.' + btoa(JSON.stringify({ user_id: 3, impersonated_by: 17 })) + '.x'
+    auth.impersonation = null
+    expect(await screenProfile(auth, 'header')).toBeNull()
+    expect(apiRequest).not.toHaveBeenCalled()
+    auth.token = token(17)
+    expect((await screenProfile(auth, 'header')).id).toBe(17)
+    expect(apiRequest).toHaveBeenCalledTimes(1)
+  })
+
   it('одно чтение для приложения, шапки, меню, обучения и поста даже после загрузки прав', async () => {
     const type = auth.loadUserTypeCode()
     const header = await screenProfile(auth, 'header')

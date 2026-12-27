@@ -10,7 +10,14 @@ export function forgetScreenProfile(auth) {
   reads.delete(auth)
 }
 
+// При выходе из «Войти как» режим снимается до ответа сервера. Старый токен
+// ещё на месте, но обновлять по нему рабочие данные уже нельзя.
+export function returningToAccount(auth) {
+  return !auth.isImpersonating && auth.userPayload?.impersonated_by != null
+}
+
 export async function screenProfile(auth, reader, signal) {
+  if (returningToAccount(auth)) return null
   const identity = sessionIdentity(auth)
   const stamp = sessionStamp()
   let entry = reads.get(auth)

@@ -193,12 +193,16 @@
 import { ref, onMounted, onBeforeUnmount } from 'vue'
 import { apiRequest } from '@/api/client'
 import { getNotificationsPaginated, readNotificationDetails } from '@/api/notifications'
+import { useAuthStore } from '@/stores/auth'
 import { useDeletionsStore } from '@/stores/deletions'
 import { useUiStore } from '@/stores/ui'
 import { useOnboardingStore } from '@/stores/onboarding'
 import { createDialogFocus } from '@/utils/dialogFocus'
 import { hasModalAbove } from '@/utils/modalStack'
 import eventStream from '@/services/eventStream'
+import { initialStreamLoad } from '@/utils/initialStreamLoad'
+import { returningToAccount } from '@/api/screenProfile'
+import { sessionIdentity } from '@/utils/sessionSync'
 import { useSwipeDismiss } from '@/composables/useSwipeDismiss'
 import { useNotificationNavigation } from '@/composables/useNotificationNavigation'
 import { useInfiniteList } from '@/composables/useInfiniteList'
@@ -270,7 +274,7 @@ export default {
       loadMoreNotificationsList: infiniteList.loadMore,
       retryNotificationsList: infiniteList.retry,
       observeNotificationsSentinel: infiniteList.observeSentinel,
-      disconnectNotificationsSentinel: infiniteList.disconnectObserver,
+      clearNotificationsList: infiniteList.clear,
     };
   },
   data() {
@@ -280,7 +284,7 @@ export default {
       unreadCount: 0,
       pollTimer: null,
       eventStreamOff: null,
-      eventStreamStatusOff: null,
+      initialLoad: null,
       sseConnected: false,
       showDetailModal: false,
       detailNotification: null,
@@ -291,12 +295,23 @@ export default {
     }
   },
   computed: {
+    profileOwner() {
+      return sessionIdentity(useAuthStore())
+    },
     panelFocusActive() {
       return this.show && this.isSheet && this.onboardingStore.revealOpen !== 'notifications'
     },
     // Разделители "Сегодня"/"Вчера"/дата (#1748 S7) - сегментирует УЖЕ отсортированную
   },
   watch: {
+    profileOwner() {
+      this.initialLoad?.stopWaiting()
+      this.closeDetail()
+      this.clearNotificationsList()
+      this.unreadRequestVersion++
+      this.unreadCount = 0
+      if (useAuthStore().token) this.fetchNotifications()
+    },
     panelFocusActive: [
       {
         flush: 'sync',
@@ -328,21 +343,14 @@ export default {
     },
   },
   mounted() {
-    // Загружаем уведомления и стартуем polling сразу - чтобы счётчик
-    // непрочитанных в шапке был актуален без открытия dropdown.
-    this.fetchNotifications()
     this.startPolling()
-
-    // Real-time доставка (#840 V1): по сигналу сервера мгновенно перезапрашиваем
-    // уведомления вместо ожидания 30с-поллинга. Поллинг остаётся подстраховкой -
-    // гасится только пока SSE реально подключён (см. startPolling).
     eventStream.connect()
-    this.eventStreamOff = eventStream.subscribe('notifications', () => {
-      this.fetchNotifications()
-    })
-    this.eventStreamStatusOff = eventStream.onStatus((status) => {
+    // Первый resync загружает и список, и счётчик закрытой панели.
+    // Возвращаем потоку Promise, чтобы он сохранил событие во время чтения.
+    this.initialLoad = initialStreamLoad(eventStream, this.fetchNotifications, status => {
       this.sseConnected = status === 'connected'
     })
+    this.eventStreamOff = eventStream.subscribe('notifications', this.initialLoad.trigger)
 
     // Escape закрывает панель (в т.ч. мобильный bottom-sheet - конвенция ui-modals).
     // Escape при открытой модалке подробностей закрывает только её: панель под
@@ -369,17 +377,14 @@ export default {
     this.unreadRequestVersion++
     this.closeDetail()
     this.panelFocus?.close()
-    this.disconnectNotificationsSentinel()
+    this.clearNotificationsList()
     if (this.escHandler) document.removeEventListener('keydown', this.escHandler, true)
     this.stopPolling()
     if (this.eventStreamOff) {
       this.eventStreamOff()
       this.eventStreamOff = null
     }
-    if (this.eventStreamStatusOff) {
-      this.eventStreamStatusOff()
-      this.eventStreamStatusOff = null
-    }
+    this.initialLoad?.cancel()
     eventStream.disconnect()
   },
   methods: {
@@ -400,6 +405,8 @@ export default {
     },
 
     async fetchNotifications() {
+      this.initialLoad?.stopWaiting()
+      if (returningToAccount(useAuthStore())) return
       try {
         await this.loadNotificationsList(this.buildNotificationsPage, { reset: true })
       } catch {
@@ -433,6 +440,7 @@ export default {
     },
 
     async refreshUnreadCount() {
+      if (returningToAccount(useAuthStore())) return
       const version = ++this.unreadRequestVersion
       try {
         const { unreadCount } = await getNotificationsPaginated({ limit: 1, offset: 0, filter: 'all' }, { localServerErrors: true })
