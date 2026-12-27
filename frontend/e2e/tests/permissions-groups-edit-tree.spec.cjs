@@ -24,9 +24,9 @@ test.describe('Admin / Permission Groups - edit keys via tree', () => {
   test('открыть редактирование группы и сохранить выбранные ключи', async ({ page, request }) => {
     const token = await loginAsSuperAdmin(request);
     const name = e2eName('edit_group');
-    const created = await createGroup(request, token, { name, description: 'e2e edit tree', keys: [] });
+    const created = await createGroup(request, token, { name, description: 'e2e edit tree', keys: ['page.cars'] });
     createdGroupId = created.id;
-    expect(created.keys).toEqual([]);
+    expect(created.keys).toEqual(['page.cars']);
 
     await loginAsSuperAdminUI(page);
     const groupsPage = new AdminPermissionGroupsPage(page);
@@ -36,17 +36,19 @@ test.describe('Admin / Permission Groups - edit keys via tree', () => {
     // В master-detail права редактируются из панели деталей: выбрать строку -> «Редактировать права».
     await groupsPage.clickEditTree(name);
 
-    // Поиск + развернуть категорию + клик по конкретному testid
+    // Старое право на вход не даёт доступа к записям. При сохранении оно не теряется.
     await groupsPage.treeSearch.fill('cars');
-    await page.waitForTimeout(300);
-    await groupsPage.expandGroup('page');
-    await groupsPage.treeKey('page.cars').click();
+    const toggle = groupsPage.treeKey('entity.cars.read');
+    await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    await expect(groupsPage.treeKey('page.cars')).toHaveCount(0);
+    await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-pressed', 'true');
 
     await groupsPage.treeSave.click();
     await groupsPage.treeModal.waitFor({ state: 'hidden' });
 
     const groups = await listGroups(request, token);
     const updated = groups.find(g => g.id === createdGroupId);
-    expect(updated.keys).toContain('page.cars');
+    expect([...updated.keys].sort()).toEqual(['entity.cars.read', 'page.cars']);
   });
 });
