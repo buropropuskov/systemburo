@@ -165,6 +165,8 @@ JWT_REFRESH_SECRET=${JWT_REFRESH_SECRET}
 # Короткий срок у рабочего токена, длинный у обновляющего: клиент продлевает сам.
 JWT_ACCESS_TTL=15m
 JWT_REFRESH_TTL=168h
+# Подтверждение входа кодом из письма. Перед включением проверьте доставку почты и доступ всех пользователей.
+LOGIN_EMAIL_CODE=false
 
 # === CORS ===
 PUBLIC_HOST=${DOMAIN}
