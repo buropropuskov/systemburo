@@ -72,6 +72,16 @@ func cellAt(row []string, col int) string {
 	return strings.TrimSpace(row[idx])
 }
 
+// В бланке без доступа к документам печатается маска даже для пустого поля.
+// До проверки обязательности и дублей считаем её отсутствующим значением.
+func documentCell(row []string, col int) string {
+	value := cellAt(row, col)
+	if value == documentMask {
+		return ""
+	}
+	return value
+}
+
 // splitFullName разбирает склеенное ФИО (админ смаппил одну колонку employee.full_name
 // вместо трёх отдельных) на фамилию/имя/отчество по пробелам: первое слово - фамилия,
 // второе - имя, остаток - отчество. Разбор грубый (реальные ФИО не всегда идут в этом
@@ -146,9 +156,9 @@ func (s *attachmentImportService) parseEmployeeRows(ctx context.Context, list []
 		warnings = append(warnings, nameWarnings...)
 
 		position := cellAt(row, cols["position"])
-		passport := cellAt(row, cols["passport_series_number"])
-		patent := cellAt(row, cols["patent_number"])
-		permission := cellAt(row, cols["other_permission"])
+		passport := documentCell(row, cols["passport_series_number"])
+		patent := documentCell(row, cols["patent_number"])
+		permission := documentCell(row, cols["other_permission"])
 		citizenshipRaw := cellAt(row, cols["citizenship"])
 
 		emp := EmployeeInput{
