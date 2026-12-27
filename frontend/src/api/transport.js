@@ -21,9 +21,14 @@ export function createExtendedTimeoutSignal(ms) {
 }
 
 export async function doFetch(path, options, token) {
-  // Свой сигнал (options.signal) - таймаут целиком на совести вызывающего кода,
-  // внутренний контроллер заводить незачем: он всё равно не будет использован.
-  const controller = options.signal ? null : new AbortController()
+  // Сигнал навигации отменяет всю загрузку, а на каждую попытку запроса
+  // остаётся свой таймаут. Длительные операции по-прежнему задают срок сами.
+  const { keepDefaultTimeout, ...request } = options
+  const controller = options.signal && !keepDefaultTimeout ? null : new AbortController()
+  const external = controller && options.signal
+  const cancel = () => controller.abort()
+  if (external?.aborted) cancel()
+  else external?.addEventListener('abort', cancel, { once: true })
   const timeout = controller ? setTimeout(() => controller.abort(), DEFAULT_TIMEOUT_MS) : null
   // Для FormData (multipart upload) НЕ ставим Content-Type - браузер сам добавит
   // с правильным boundary. Иначе сервер не сможет распарсить multipart.
@@ -31,9 +36,9 @@ export async function doFetch(path, options, token) {
   const baseHeaders = isFormData ? {} : { 'Content-Type': 'application/json' }
   try {
     return await fetch(`${API_BASE_URL}${path}`, {
-      ...options,
+      ...request,
       credentials: 'include',
-      signal: options.signal || controller.signal,
+      signal: controller?.signal || options.signal,
       headers: {
         ...baseHeaders,
         // Accept: application/json нужен чтобы nginx с Accept-based роутингом
@@ -46,5 +51,6 @@ export async function doFetch(path, options, token) {
     })
   } finally {
     if (timeout) clearTimeout(timeout)
+    external?.removeEventListener('abort', cancel)
   }
 }

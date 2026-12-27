@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia';
-import { getMe } from '@/api/auth';
+import { forgetScreenProfile, screenProfile } from '@/api/screenProfile';
 // Циклический импорт с permissions.js (он импортит useAuthStore) безопасен:
 // обе стороны зовут стор только в рантайме (getter / parsePermissionsResponse),
 // не на этапе инициализации модуля - ESM live bindings уже заполнены к вызову.
@@ -11,9 +11,6 @@ import { tryRestoreSession } from '@/api/client';
 import { sessionIdentity, sessionStamp } from '@/utils/sessionSync';
 import { stopImpersonation } from '@/api/impersonation';
 import { useDeletionsStore } from './deletions';
-
-// In-flight промис загрузки типа пользователя - см. loadUserTypeCode.
-const typeRequests = new WeakMap();
 
 export function decodeToken(token) {
   try {
@@ -100,7 +97,7 @@ export const useAuthStore = defineStore('auth', {
 
   actions: {
     resetIdentity() {
-      typeRequests.delete(this);
+      forgetScreenProfile(this);
       this.userTypeCode = null;
       usePermissionsStore().clearPermissions();
     },
@@ -189,28 +186,12 @@ export const useAuthStore = defineStore('auth', {
       ]);
     },
     async loadUserTypeCode() {
-      // Общий in-flight промис: App на старте сессии и онбординг перед выбором
-      // тура спрашивают тип пользователя одновременно - без него это два
-      // одинаковых GET /users/me.
-      const session = sessionIdentity(this);
-      const active = typeRequests.get(this);
-      if (active?.session === session) return active.promise;
-      const entry = { session };
-      typeRequests.set(this, entry);
-      entry.promise = (async () => {
-        try {
-          // getMe() уже снимает envelope и возвращает данные (как getMyPermissions);
-          // повторный .json() здесь дал бы TypeError и userTypeCode остался бы null.
-          const data = await getMe();
-          if (typeRequests.get(this) !== entry || sessionIdentity(this) !== session) return;
-          this.userTypeCode = data?.user_type_code ?? null;
-        } catch {
-          // сеть упала или токен протух - оставляем null, не блокируем рендер
-        } finally {
-          if (typeRequests.get(this) === entry) typeRequests.delete(this);
-        }
-      })();
-      return entry.promise;
+      try {
+        const data = await screenProfile(this, 'type');
+        if (data) this.userTypeCode = data.user_type_code ?? null;
+      } catch {
+        // Ошибка сети не блокирует отображение страницы.
+      }
     },
   },
 });

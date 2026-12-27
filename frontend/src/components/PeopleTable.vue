@@ -617,6 +617,7 @@ export default {
       type: String,
       default: ''
     },
+    initialPost: { type: Object, default: null },
     searchQuery: {
       type: String,
       default: ''
@@ -679,6 +680,7 @@ export default {
       overflowFields: [],
       showEmployeesHistory: false,
       pollingInterval: null,
+      postController: null,
       // Real-time (#840): подписка на tables:<tableId>, статус SSE-соединения и seq-токен
       // против гонки конкурентных silentRefresh (таймер + SSE-сигнал, урок #632/#840).
       eventStreamOff: null,
@@ -796,6 +798,12 @@ export default {
       handler() {
         if (this.preview) return;
         this.stopPolling();
+        this.currentTableId = null;
+        this.itemsData = [];
+        this.organizationsMap = {};
+        this.allTables = [];
+        this.configReady = false;
+        if (!this.tableName) return;
         this.startPolling();
         this.loadEnlargedFromStorage();
       },
@@ -847,8 +855,7 @@ export default {
         this.markConfigReady();
       }
     },
-    // Real-time (#840): tableId для PeopleTable известен только после первого fetchPeopleData
-    // (резолвится по tableName), поэтому подписываемся/пересобираем по watch, а не в mounted.
+    // Подписка нужна и при получении настроек поста от родителя.
     currentTableId(newVal) {
       if (this.preview) return;
       this.subscribeTableScope(newVal);
@@ -857,8 +864,6 @@ export default {
   mounted() {
     if (this.preview) return;
     this.$nextTick(() => this.bindWidthWatcher());
-    this.startPolling();
-    this.loadEnlargedFromStorage();
     // Real-time (#840): по сигналу продюсера tables.refresh тихо перезагружаем строки
     // вместо ожидания поллинга. Сама подписка на scope - в watch currentTableId.
     eventStream.connect();
@@ -902,41 +907,80 @@ export default {
         this.eventStreamOff = null;
       }
       if (!tableId) return;
-      this.eventStreamOff = eventStream.subscribe(`tables:${tableId}`, () => {
-        this.silentRefresh();
-      });
+      this.eventStreamOff = eventStream.subscribe(`tables:${tableId}`, () => this.silentRefresh());
     },
-    // seq-токен против гонки конкурентных вызовов (поллинг + SSE-сигнал, #632/#840):
-    // устаревший (медленно резолвнутый) ответ не должен затирать более свежие данные.
-    async _loadData(silent = false) {
+    // Отмена относится ко всему открытию поста, seq — к обновлениям внутри него.
+    async _loadData(silent = false, opening = false) {
+      const signal = this.postController?.signal;
+      if (!signal || signal.aborted || (!silent && this.isLoading)) return;
       const seq = ++this.refreshSeq;
-      if (!silent && this.isLoading) return;
+      const current = () => !signal.aborted && seq === this.refreshSeq;
+      const initial = seq === 1 && this.initialPost?.tableData?.table?.name === this.tableName ? this.initialPost : null;
+      const options = opening ? { method: 'GET', signal, keepDefaultTimeout: true } : { method: 'GET' };
+      const read = async path => {
+        if (signal.aborted) return null;
+        try {
+          const response = await apiRequest(path, options);
+          if (response.ok && !signal.aborted) return await response.json();
+        } catch (error) {
+          if (current()) console.error('Ошибка при загрузке данных поста:', error);
+        }
+        return null;
+      };
       if (!silent) this.isLoading = true;
       try {
-        await this.fetchAllTables();
-        await this.fetchOrganizations();
-        await this.fetchPeopleData(seq, silent);
-        await this.fetchEmployeesStatus(seq);
+        const tables = await read('/system-tables');
+        if (current() && tables) this.allTables = tables;
+        if (signal.aborted || (opening && !current())) return;
+
+        const organizations = initial ? await initial.organizations : await read('/organizations');
+        if (current() && Array.isArray(organizations)) {
+          this.organizationsMap = Object.fromEntries(organizations.map(org => [org.id, org.name]));
+        }
+        if (signal.aborted || (opening && !current())) return;
+
+        const data = initial?.tableData ?? await read(`/system-tables/name/${this.tableName}`);
+        if (signal.aborted || !data?.table) return;
+        if (!current() && data.table.id !== this.currentTableId) return;
+        if (current()) this.applyTableConfig(data);
+
+        const employees = await read(`/employees/active-for-table/${data.table.id}`);
+        if (!current()) return;
+        // При тихом сбое сохраняем строки и счётчик последнего успешного чтения.
+        if (employees) this.applyPeopleData(employees);
+        else if (!silent) this.itemsData = [];
+
+        const statuses = await read('/employees/history/current-status');
+        if (!current()) return;
+        if (statuses) {
+          const statusMap = Object.fromEntries(statuses.map(status => [status.employee_id, status]));
+          this.itemsData.forEach(item => {
+            const status = statusMap[item.id];
+            if (status) this.mergePassageStatus(item, status);
+          });
+        }
         return true;
       } catch (error) {
+        if (!current()) return;
         console.error('Ошибка при загрузке людей:', error);
         return false;
       } finally {
-        if (!silent) this.isLoading = false;
+        if (!silent && !signal.aborted) this.isLoading = false;
       }
     },
 
     async loadData() {
+      const post = this.postController;
       this.refreshing = true;
       try {
         const ok = await this._loadData(true);
         // Тихий сбой оставляет прежние строки (не чистим таблицу), но на ЯВНОЕ
         // обновление пользователь должен получить сигнал, что данные не свежие.
-        if (!ok) {
+        if (ok === false) {
           useDeletionsStore().notify({ prefix: 'Не удалось обновить таблицу: ', bold: 'показаны последние данные', type: 'error' });
         }
       } finally {
-        this.refreshing = false;
+        if (post === this.postController) this.refreshing = false;
       }
     },
 
@@ -944,166 +988,108 @@ export default {
       await this._loadData(true);
     },
 
-    async fetchAllTables() {
-      try {
-        const response = await apiRequest("/system-tables", { method: "GET" });
-        if (response.ok) {
-          this.allTables = await response.json();
+    applyTableConfig(responseData) {
+      const table = responseData.table;
+      this.currentTableId = table.id;
+
+      // Подтягиваем конфиг видимости, порядка, ширины и приоритета столбцов
+      // из того же ответа. Стиль таблицы (font_size/row_density) - из table.
+      const nextVisibility = {};
+      const nextOrders = {};
+      const nextWidths = {};
+      const nextPriorities = {};
+      const nextEnlVis = {};
+      const nextEnlW = {};
+      const nextEnlWeight = {};
+      (responseData.fields || []).forEach(f => {
+        nextVisibility[f.field_name] = f.is_visible !== false;
+        if (typeof f.display_order === 'number') {
+          nextOrders[f.field_name] = f.display_order;
         }
-      } catch (error) {
-        console.error("Ошибка при загрузке таблиц:", error);
-      }
+        if (typeof f.width === 'number' && f.width > 0) {
+          nextWidths[f.field_name] = f.width;
+        }
+        if (typeof f.priority === 'number' && f.priority > 0) {
+          nextPriorities[f.field_name] = f.priority;
+        }
+        nextEnlVis[f.field_name] = f.enlarged_is_visible !== false;
+        if (typeof f.enlarged_width === 'number' && f.enlarged_width > 0) {
+          nextEnlW[f.field_name] = f.enlarged_width;
+        }
+        if (typeof f.enlarged_font_weight === 'number' && f.enlarged_font_weight > 0) {
+          nextEnlWeight[f.field_name] = f.enlarged_font_weight;
+        }
+      });
+      this.fieldsVisibility = nextVisibility;
+      this.fieldOrders = nextOrders;
+      this.fieldWidths = nextWidths;
+      this.fieldPriorities = nextPriorities;
+      this.fieldsEnlargedVisibility = nextEnlVis;
+      this.fieldsEnlargedWidth = nextEnlW;
+      this.fieldsEnlargedWeight = nextEnlWeight;
+      const fs = Number(table.font_size);
+      if (fs >= 10 && fs <= 24) this.tableFontSize = fs;
+      const dens = table.row_density;
+      if (['compact', 'normal', 'spacious'].includes(dens)) this.rowDensity = dens;
+      this.markConfigReady();
     },
 
-    async fetchOrganizations() {
-      try {
-        const response = await apiRequest("/organizations", { method: "GET" });
-        if (response.ok) {
-          const data = await response.json();
-          this.organizationsMap = {};
-          data.forEach(org => { this.organizationsMap[org.id] = org.name; });
-        }
-      } catch (error) {
-        console.error("Ошибка при загрузке организаций:", error);
-      }
-    },
+    applyPeopleData(employees) {
+      const nameToIdMap = {};
+      Object.keys(this.organizationsMap).forEach(id => {
+        nameToIdMap[this.organizationsMap[id]] = id;
+      });
 
-    async fetchPeopleData(seq, silent = false) {
-      try {
-        if (!this.tableName) return;
+      // Территориальное состояние уже отрисованных строк - страховка на случай,
+      // если строка пришла без territory_status: без неё каждая перезагрузка
+      // (real-time сигнал, поллинг) обнуляла бы отметки входа и счётчик зашедших
+      // проваливался бы в 0 до ответа /employees/history/current-status.
+      const prevTerritory = new Map(
+        this.itemsData.map(item => [item.id, {
+          entry_checked: item.entry_checked,
+          exit_checked: item.exit_checked,
+          territory_status: item.territory_status,
+        }])
+      );
 
-        const tableRes = await apiRequest(`/system-tables/name/${this.tableName}`, { method: "GET" });
-        if (!tableRes.ok) return;
-        const responseData = await tableRes.json();
-        const table = responseData.table;
-        this.currentTableId = table.id;
-
-        // Подтягиваем конфиг видимости, порядка, ширины и приоритета столбцов
-        // из того же ответа. Стиль таблицы (font_size/row_density) - из table.
-        const nextVisibility = {};
-        const nextOrders = {};
-        const nextWidths = {};
-        const nextPriorities = {};
-        const nextEnlVis = {};
-        const nextEnlW = {};
-        const nextEnlWeight = {};
-        (responseData.fields || []).forEach(f => {
-          nextVisibility[f.field_name] = f.is_visible !== false;
-          if (typeof f.display_order === 'number') {
-            nextOrders[f.field_name] = f.display_order;
-          }
-          if (typeof f.width === 'number' && f.width > 0) {
-            nextWidths[f.field_name] = f.width;
-          }
-          if (typeof f.priority === 'number' && f.priority > 0) {
-            nextPriorities[f.field_name] = f.priority;
-          }
-          nextEnlVis[f.field_name] = f.enlarged_is_visible !== false;
-          if (typeof f.enlarged_width === 'number' && f.enlarged_width > 0) {
-            nextEnlW[f.field_name] = f.enlarged_width;
-          }
-          if (typeof f.enlarged_font_weight === 'number' && f.enlarged_font_weight > 0) {
-            nextEnlWeight[f.field_name] = f.enlarged_font_weight;
-          }
-        });
-        this.fieldsVisibility = nextVisibility;
-        this.fieldOrders = nextOrders;
-        this.fieldWidths = nextWidths;
-        this.fieldPriorities = nextPriorities;
-        this.fieldsEnlargedVisibility = nextEnlVis;
-        this.fieldsEnlargedWidth = nextEnlW;
-        this.fieldsEnlargedWeight = nextEnlWeight;
-        const fs = Number(table.font_size);
-        if (fs >= 10 && fs <= 24) this.tableFontSize = fs;
-        const dens = table.row_density;
-        if (['compact', 'normal', 'spacious'].includes(dens)) this.rowDensity = dens;
-        this.markConfigReady();
-
-        const employeesRes = await apiRequest(`/employees/active-for-table/${table.id}`, { method: "GET" });
-        if (!employeesRes.ok) return;
-        const employees = await employeesRes.json();
-
-        const nameToIdMap = {};
-        Object.keys(this.organizationsMap).forEach(id => {
-          nameToIdMap[this.organizationsMap[id]] = id;
-        });
-
-        // Территориальное состояние уже отрисованных строк - страховка на случай,
-        // если строка пришла без territory_status: без неё каждая перезагрузка
-        // (real-time сигнал, поллинг) обнуляла бы отметки входа и счётчик зашедших
-        // проваливался бы в 0 до ответа /employees/history/current-status.
-        const prevTerritory = new Map(
-          this.itemsData.map(item => [item.id, {
-            entry_checked: item.entry_checked,
-            exit_checked: item.exit_checked,
-            territory_status: item.territory_status,
-          }])
-        );
-
-        const newItems = employees.map(emp => {
-          const orgName = emp.organization || '';
-          const orgId = nameToIdMap[orgName] || emp.organization_id;
-          // Статус берём из самой строки (та же колонка employees.territory_status,
-          // что читает current-status), а при его отсутствии - из предыдущего
-          // состояния строки. Так отметки входа/выхода и счётчик не мигают.
-          const prev = prevTerritory.get(emp.id);
-          const territoryStatus = emp.territory_status ?? prev?.territory_status ?? 0;
-          return {
-            id: emp.id,
-            document_at_post: emp.document_at_post === true,
-            last_name: emp.last_name || '',
-            first_name: emp.first_name || '',
-            middle_name: emp.middle_name || '',
-            organization_id: orgId,
-            organization_name: orgName || 'Не указана',
-            entry_date_to: emp.entry_date_to || '',
-            pass_time: emp.pass_time || '',
+      const newItems = employees.map(emp => {
+        const orgName = emp.organization || '';
+        const orgId = nameToIdMap[orgName] || emp.organization_id;
+        // Статус берём из самой строки (та же колонка employees.territory_status,
+        // что читает current-status), а при его отсутствии - из предыдущего
+        // состояния строки. Так отметки входа/выхода и счётчик не мигают.
+        const prev = prevTerritory.get(emp.id);
+        const territoryStatus = emp.territory_status ?? prev?.territory_status ?? 0;
+        return {
+          id: emp.id,
+          document_at_post: emp.document_at_post === true,
+          last_name: emp.last_name || '',
+          first_name: emp.first_name || '',
+          middle_name: emp.middle_name || '',
+          organization_id: orgId,
+          organization_name: orgName || 'Не указана',
+          entry_date_to: emp.entry_date_to || '',
+          pass_time: emp.pass_time || '',
           pass_places: emp.pass_places || '',
-            status: 'Активен',
-            applicationId: emp.application_id,
-            applicationNumber: emp.application_number,
-            target_tables: emp.target_tables || [],
-            ...employeeDocumentFields(emp),
-            citizenshipName: emp.citizenship_name,
-            position: emp.position,
-            company: emp.company,
-            company_id: emp.company_id,
-            entry_checked: territoryStatus === 1,
-            exit_checked: territoryStatus === 2,
-            territory_status: territoryStatus,
-            // Число таблиц «Проход», к которым привязан сотрудник (#1194 S5) -
-            // >1 включает per-row подменю «Убрать из этой/из всех».
-            target_tables_count: emp.target_tables_count || 0,
-            ...this.passageFields(emp)
-          };
-        });
-        if (seq !== undefined && seq !== this.refreshSeq) return; // устарел - новее уже в работе/загружен
-        this.itemsData = newItems;
-      } catch (error) {
-        console.error("Ошибка при загрузке сотрудников:", error);
-        // Тихое обновление (real-time сигнал, поллинг) при сбое сети оставляет
-        // последние известные строки: очистка стирала бы таблицу и счётчик под
-        // пользователем на ровном месте (тот же класс, что обнуление счётчика #1021).
-        if (!silent && (seq === undefined || seq === this.refreshSeq)) this.itemsData = [];
-      }
-    },
-
-    async fetchEmployeesStatus(seq) {
-      try {
-        const response = await apiRequest("/employees/history/current-status", { method: "GET" });
-        if (response.ok) {
-          const statuses = await response.json();
-          if (seq !== undefined && seq !== this.refreshSeq) return; // устарел
-          const statusMap = {};
-          statuses.forEach(status => { statusMap[status.employee_id] = status; });
-          this.itemsData.forEach(item => {
-            const status = statusMap[item.id];
-            if (status) this.mergePassageStatus(item, status);
-          });
-        }
-      } catch (error) {
-        console.error("Ошибка при загрузке статусов территории:", error);
-      }
+          status: 'Активен',
+          applicationId: emp.application_id,
+          applicationNumber: emp.application_number,
+          target_tables: emp.target_tables || [],
+          ...employeeDocumentFields(emp),
+          citizenshipName: emp.citizenship_name,
+          position: emp.position,
+          company: emp.company,
+          company_id: emp.company_id,
+          entry_checked: territoryStatus === 1,
+          exit_checked: territoryStatus === 2,
+          territory_status: territoryStatus,
+          // Число таблиц «Проход», к которым привязан сотрудник (#1194 S5) -
+          // >1 включает per-row подменю «Убрать из этой/из всех».
+          target_tables_count: emp.target_tables_count || 0,
+          ...this.passageFields(emp)
+        };
+      });
+      this.itemsData = newItems;
     },
 
     formatDate: formatDateRu,
@@ -1367,7 +1353,8 @@ export default {
 
     startPolling() {
       if (this.pollingInterval) return;
-      this.silentRefresh();
+      this.postController = new AbortController();
+      this._loadData(true, true);
       this.pollingInterval = setInterval(() => {
         // На живом SSE поллинг молчит (обновление уже пришло сигналом tables.refresh) -
         // таймер остаётся подстраховкой на 60с и мгновенно подхватывает при разрыве (#840).
@@ -1377,6 +1364,10 @@ export default {
     },
 
     stopPolling() {
+      this.postController?.abort();
+      this.postController = null;
+      this.isLoading = false;
+      this.refreshing = false;
       if (this.pollingInterval) {
         clearInterval(this.pollingInterval);
         this.pollingInterval = null;

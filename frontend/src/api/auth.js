@@ -16,8 +16,9 @@ export async function refreshToken(token) {
   return res.json();
 }
 
-export async function getMe() {
-  const res = await apiRequest('/users/me');
+export async function getMe(options) {
+  const res = options ? await apiRequest('/users/me', options) : await apiRequest('/users/me');
+  if (!res.ok) throw new Error('Не удалось загрузить профиль');
   return res.json();
 }
 

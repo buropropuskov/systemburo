@@ -398,6 +398,7 @@
 import { factTableDetails } from './entityPeriodParentMixins';
 import passageTableIntegration from './passageTableIntegration';
 import { apiRequest } from '@/api/client'
+import { fetchJson } from '@/api/fetchJson';
 
 import { removeFactPostRecord } from '@/utils/removeFactPostRecord';
 import eventStream from '@/services/eventStream';
@@ -439,6 +440,7 @@ export default {
     tableType: { type: String, default: 'cars', validator: (v) => ['cars', 'people'].includes(v) },
     tableId: { type: Number, default: null },
     tableData: { type: Object, default: null },
+    initialPost: { type: Object, default: null },
     searchQuery: { type: String, default: '' },
     // Мультивыбор (#1398): пустой массив - фильтр выключен.
     selectedOrganizationIds: { type: Array, default: () => [] },
@@ -490,6 +492,7 @@ export default {
       eventStreamStatusOff: null,
       sseConnected: false,
       refreshSeq: 0,
+      closedPostSeq: 0,
       fieldsVisibility: {},
       fieldOrders: {},
       fieldWidths: {},
@@ -502,6 +505,9 @@ export default {
     };
   },
   computed: {
+    postKey() {
+      return [this.tableId, this.tableType];
+    },
     filteredData() {
       let filtered = [...this.factData];
       filtered = this.filterPostRows(filtered, factSearchFields);
@@ -585,12 +591,14 @@ export default {
     }
   },
   watch: {
-    tableType: {
-      handler() {
+    postKey: {
+      immediate: true,
+      handler([id], previous) {
         this.stopPolling();
-        this.startPolling();
+        if (previous) this.closePost();
+        this.subscribeTableScope(id);
+        if (id) this.startPolling();
       },
-      immediate: true
     },
     // Поворот телефона и переход через брейкпоинт меняют правила подбора столбцов:
     // ResizeObserver сам по себе сюда не доедет, ширина карточки при повороте может
@@ -625,27 +633,18 @@ export default {
         this.markConfigReady();
       },
     },
-    // Real-time (#840): подписка на scope конкретной таблицы, пересобирается при смене tableId.
-    tableId: {
-      immediate: true,
-      handler(newVal) {
-        this.subscribeTableScope(newVal);
-      }
-    },
   },
   mounted() {
     this.$nextTick(() => this.bindWidthWatcher());
-    this.startPolling();
 
-    // Real-time (#840): по сигналу продюсера tables.refresh тихо перезагружаем строки
-    // вместо ожидания поллинга. Сама подписка на scope - в watch tableId (уже immediate).
+    // Подписка на конкретный пост обновляется в watch postKey.
     eventStream.connect();
     this.eventStreamStatusOff = eventStream.onStatus((status) => {
       this.sseConnected = status === 'connected';
     });
   },
   beforeUnmount() {
-    this.refreshSeq++;
+    this.closePost();
     this.unbindWidthWatcher();
     this.stopPolling();
     if (this.eventStreamOff) {
@@ -757,30 +756,49 @@ export default {
         this.eventStreamOff = null;
       }
       if (!tableId) return;
-      this.eventStreamOff = eventStream.subscribe(`tables:${tableId}`, () => {
-        this.silentRefresh();
-      });
+      this.eventStreamOff = eventStream.subscribe(`tables:${tableId}`, () => this.silentRefresh());
     },
 
-    // seq-токен против гонки конкурентных вызовов (поллинг + SSE-сигнал, #632/#840):
-    // устаревший (медленно резолвнутый) ответ не должен затирать более свежие данные.
-    // silent=false (только первый вызов, см. isLoading в data()) показывает полноэкранный
-    // спиннер - на тихих обновлениях (поллинг, SSE, чужая кнопка «Обновить») он не нужен.
-    async _loadData(silent = false) {
+    closePost() {
+      this.closedPostSeq = ++this.refreshSeq;
+      this.isLoading = false;
+      this.refreshing = false;
+      this.factData = [];
+      this.factCarUnloadPlacesMap = {};
+      this.organizationsMap = {};
+      this.allUnloadingPlaces = [];
+      this.licensePlateFormats = [];
+      this.closeDetailsModal();
+      this.selectedVehicle = null;
+      this.closePassModal();
+      this.passLoading = false;
+    },
+
+    async _loadData(silent = false, directories) {
       const seq = ++this.refreshSeq;
+      const initial = directories ?? (seq === 1 && this.tableId && this.initialPost?.tableData?.table?.id === this.tableId
+        ? this.initialPost : null);
+      // Тихие обновления одного поста могут идти параллельно, записывает только последнее.
+      const stopped = () => seq <= this.closedPostSeq || (!silent && seq !== this.refreshSeq);
       this.onboardingListState = 'loading';
       if (!silent) this.isLoading = true;
       try {
-        await this.fetchUnloadingPlaces();
-        await this.fetchLicensePlateFormats();
-        await this.fetchOrganizations();
-        // Только машины: строка "по факту" рождается тумблером в форме транспорта,
-        // у сотрудников такого тумблера нет, поэтому и блока "по факту" у таблиц людей
-        // не бывает - см. showFactTable в TablesComponent (#2019).
+        const places = await (initial?.unloadPlaces ?? fetchJson('/unload-places', null));
+        if (stopped()) return;
+        if (seq === this.refreshSeq && Array.isArray(places)) this.allUnloadingPlaces = places;
+        const formats = await fetchJson('/license-plate-formats', null);
+        if (stopped()) return;
+        if (seq === this.refreshSeq && Array.isArray(formats)) this.licensePlateFormats = formats;
+        const orgs = await (initial?.organizations ?? fetchJson('/organizations', null));
+        if (stopped()) return;
+        if (seq === this.refreshSeq && Array.isArray(orgs)) {
+          this.organizationsMap = Object.fromEntries(orgs.map(org => [org.id, org.name]));
+        }
         const listState = await this.fetchCarsData(seq);
         if (seq !== this.refreshSeq) return;
         this.onboardingListState = listState;
         await this.fetchFactCarUnloadPlaces(seq);
+        if (seq !== this.refreshSeq) return;
         await this.fetchCarHistoryStatus(seq);
       } catch (error) {
         if (seq === this.refreshSeq) this.onboardingListState = 'error';
@@ -798,49 +816,18 @@ export default {
       await this._loadData(true);
     },
 
-    // Клик по «Обновить» этой карточки раньше только гонял метаданные таблицы через
-    // родителя ($emit('refresh-data')) и вовсе не перезагружал СВОИ строки - тихо
-    // ждал следующего поллинга/SSE. Теперь зовёт и то, и другое: родитель обновляет
-    // конфиг колонок, а silentRefresh - сам список (тихо, без спиннера - иначе клик
-    // по этой кнопке мигал бы спиннером ровно так же, как раньше мигал от ЧУЖИХ).
+    // При ручном обновлении и фильтрам, и строкам нужны свежие справочники.
     async handleManualRefresh() {
-      this.$emit('refresh-data');
+      const directories = {
+        organizations: fetchJson('/organizations', null),
+        unloadPlaces: fetchJson('/unload-places', null),
+      };
+      this.$emit('refresh-data', directories);
       this.refreshing = true;
       try {
-        await this.silentRefresh();
+        await this._loadData(true, directories);
       } finally {
         this.refreshing = false;
-      }
-    },
-
-    async fetchUnloadingPlaces() {
-      try {
-        const response = await apiRequest("/unload-places", {});
-        if (response.ok) this.allUnloadingPlaces = await response.json();
-      } catch (error) {
-        console.error("Ошибка при загрузке мест разгрузки:", error);
-      }
-    },
-
-    async fetchLicensePlateFormats() {
-      try {
-        const response = await apiRequest("/license-plate-formats", {});
-        if (response.ok) this.licensePlateFormats = await response.json();
-      } catch (error) {
-        console.error("Ошибка при загрузке форматов номеров:", error);
-      }
-    },
-
-    async fetchOrganizations() {
-      try {
-        const response = await apiRequest("/organizations", {});
-        if (response.ok) {
-          const data = await response.json();
-          this.organizationsMap = {};
-          data.forEach(org => { this.organizationsMap[org.id] = org.name; });
-        }
-      } catch (error) {
-        console.error("Ошибка при загрузке организаций:", error);
       }
     },
 

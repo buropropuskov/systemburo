@@ -24,6 +24,7 @@ export function useBrowserDevice() {
     const stamp = sessionStamp()
     let disposed = false
     let pending = false
+    let binding
     let timer
     let retry = 5000
     const current = () => !disposed && stamp === sessionStamp() && id === owner() && !sessionBlocked()
@@ -34,8 +35,15 @@ export function useBrowserDevice() {
       pending = true
       try {
         const devices = await bindDevice()
-        if (!current() || !devices.some(device => device.current)) return
-        announceDeviceChange()
+        const device = devices.find(item => item.current)
+        if (!current() || !device) return
+        // При первом чтении сроки уже запрашивает useSessionTimeout, в том числе
+        // для старого входа. Привязка сама по себе не сдвигает эти сроки.
+        const listOnly = device.session_active === true && Number.isInteger(device.id) &&
+          typeof device.is_personal === 'boolean' &&
+          (!binding || (binding.id === device.id && binding.is_personal === device.is_personal))
+        binding = device
+        announceDeviceChange({ listOnly })
         if (!isPushSupported() || Notification.permission !== 'granted') return
         const registration = await navigator.serviceWorker.getRegistration('/')
         if (!registration || !current()) return
@@ -46,7 +54,7 @@ export function useBrowserDevice() {
         if (!sub || !current()) return
         const { p256dh, auth: key } = sub.toJSON().keys || {}
         await subscribeWebPush({ endpoint: sub.endpoint, p256dh, auth: key, auto: true })
-        if (current() && await setPushDelivery(true, current)) announceDeviceChange()
+        if (current() && await setPushDelivery(true, current)) announceDeviceChange({ listOnly: true })
         retry = 5000
       } catch (error) {
         if (!current() || [401, 403, 409].includes(error?.status)) return

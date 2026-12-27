@@ -290,6 +290,8 @@ import { useOnboardingStore } from '@/stores/onboarding'
 import { openFromSearchLink } from '@/mixins/openFromSearchLink'
 import { formatDateTime } from '@/utils/datetime';
 
+const NEWS_STREAM_WAIT_MS = 300
+
 export default {
   name: 'LatestNews',
   mixins: [openFromSearchLink((vm) => vm.newsItems, 'openNewsModal')],
@@ -336,7 +338,7 @@ export default {
   },
   data() {
     return {
-      loadingNews: false,
+      loadingNews: true,
       dialogFocus: null,
       showViewAnnouncementModal: false,
       showGuide: false,
@@ -350,20 +352,37 @@ export default {
       guideLoading: false,
       guideLoaded: false,
       eventStreamOff: null,
+      initialStatusOff: null,
+      initialLoadTimer: null,
+      newsRefresh: null,
+      refreshQueued: false,
+      disposed: false,
     }
   },
   mounted() {
-    this.fetchAllData()
     window.addEventListener('keydown', this.handleEscKey)
 
-    // Real-time доставка (#840 news.refresh): по сигналу сервера мгновенно
-    // перезапрашиваем новости и активное объявление вместо ожидания F5.
     eventStream.connect()
-    this.eventStreamOff = eventStream.subscribe('news', () => {
-      return this.fetchAllData()
-    }, { fallback: true })
+    this.eventStreamOff = eventStream.subscribe('news', this.fetchAllData, { fallback: true })
+
+    // onStatus сразу сообщает текущее состояние. Пока идёт первое подключение,
+    // resync при открытии потока может заменить стартовое чтение обеих лент.
+    let status
+    this.initialStatusOff = eventStream.onStatus?.((next) => {
+      status = next
+      if (this.initialLoadTimer !== null && (next === 'reconnecting' || next === 'fallback')) {
+        this.fetchAllData()
+      }
+    })
+    if (status === 'disconnected') {
+      this.initialLoadTimer = setTimeout(this.fetchAllData, NEWS_STREAM_WAIT_MS)
+    } else {
+      this.fetchAllData()
+    }
   },
   beforeUnmount() {
+    this.disposed = true
+    this.stopInitialWait()
     this.dialogFocus?.close()
     releaseModal(this)
     releaseBodyScrollLock(this)
@@ -409,27 +428,60 @@ export default {
     },
     formatDate: formatDateTime,
 
+    stopInitialWait() {
+      clearTimeout(this.initialLoadTimer)
+      this.initialLoadTimer = null
+      this.initialStatusOff?.()
+      this.initialStatusOff = null
+    },
     async fetchNews() {
       this.loadingNews = true
       try {
         const response = await apiRequest('/news')
-        if (response.ok) this.newsItems = await response.json()
+        if (!response.ok || this.disposed) return
+        const news = await response.json()
+        if (this.disposed) return
+        this.newsItems = news
         this.openFromSearchLink()
-      } catch (error) { console.error('Ошибка загрузки новостей:', error) }
-      finally { this.loadingNews = false }
+      } catch (error) {
+        if (!this.disposed) console.error('Ошибка загрузки новостей:', error)
+      } finally {
+        if (!this.disposed) this.loadingNews = false
+      }
     },
     async fetchActiveAnnouncement() {
       try {
         const response = await apiRequest('/announcements/active')
-        if (response.ok) {
-          this.activeAnnouncement = await response.json()
-        } else {
-          this.activeAnnouncement = null
-        }
-      } catch (error) { console.error('Ошибка загрузки активного объявления:', error) }
+        if (this.disposed) return
+        const announcement = response.ok ? await response.json() : null
+        if (this.disposed) return
+        this.activeAnnouncement = announcement
+        if (response.ok) this.$bus?.emit?.('news:announcement', announcement)
+      } catch (error) {
+        if (!this.disposed) console.error('Ошибка загрузки активного объявления:', error)
+      }
     },
-    async fetchAllData() {
-      await Promise.all([this.fetchNews(), this.fetchActiveAnnouncement()])
+    fetchAllData() {
+      if (this.disposed) return
+      this.stopInitialWait()
+      // Пока идёт чтение, изменение могло уже произойти на сервере.
+      // Для ручного обновления и событий сохраняем одну последующую сверку.
+      if (this.newsRefresh) {
+        this.refreshQueued = true
+      } else {
+        this.newsRefresh = this.refreshNewsAndAnnouncement()
+      }
+      return this.newsRefresh
+    },
+    async refreshNewsAndAnnouncement() {
+      try {
+        do {
+          this.refreshQueued = false
+          await Promise.all([this.fetchNews(), this.fetchActiveAnnouncement()])
+        } while (this.refreshQueued && !this.disposed)
+      } finally {
+        this.newsRefresh = null
+      }
     },
     // Разделы руководства гейтятся правами на бэке (GET /guide/sections отдаёт
     // только доступные роли), фронт рисует ровно пришедшее. Грузим лениво на

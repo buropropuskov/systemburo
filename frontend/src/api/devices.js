@@ -2,10 +2,18 @@ import { apiRequest } from './client'
 import { sessionStamp } from '@/utils/sessionSync'
 
 export const DEVICE_CHANGED = 'buro.device.changed'
+const LIST_ONLY = 'list:'
 
-export function announceDeviceChange() {
-  window.dispatchEvent(new Event(DEVICE_CHANGED))
-  try { localStorage.setItem(DEVICE_CHANGED, String(Date.now())) } catch { /* Сверим при возврате. */ }
+export function announceDeviceChange({ listOnly = false } = {}) {
+  const marker = (listOnly ? LIST_ONLY : '') + Date.now()
+  window.dispatchEvent(new CustomEvent(DEVICE_CHANGED, { detail: marker }))
+  try { localStorage.setItem(DEVICE_CHANGED, marker) } catch { /* Сверим при возврате. */ }
+}
+
+// Событие из вкладки прежней версии без отметки по-прежнему требует сверки.
+export function deviceChangeAffectsSession(event) {
+  const marker = event.type === 'storage' ? event.newValue : event.detail
+  return typeof marker !== 'string' || !marker.startsWith(LIST_ONLY)
 }
 
 async function request(path, method = 'GET', body = {}) {

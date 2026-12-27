@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, afterAll, beforeEach, afterEach } from 'vitest';
 import { reactive } from 'vue';
 import { shallowMount, flushPromises } from '@vue/test-utils';
 
@@ -52,6 +52,9 @@ vi.mock('@/services/eventStream', () => ({
 }));
 
 import App from '@/App.vue';
+
+// Даже при shallowMount Vue начинает загрузку асинхронных компонентов App.
+afterAll(() => vi.dynamicImportSettled());
 
 let wrappers = [];
 
