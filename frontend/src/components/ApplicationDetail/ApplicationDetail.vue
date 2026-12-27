@@ -41,18 +41,18 @@
       :error="participantCardError"
       @close="showParticipantCard = false"
     />
-
-    <!-- Дополнение поданной заявки (#1685) -->
-    <SupplementModal
-      :show="showSupplementModal"
-      :application="applicationData"
-      :attachments="attachments"
-      :all-unloading-places="allUnloadingPlaces"
-      :license-plate-formats="licensePlateFormats"
-      :all-tables="allTables"
-      @close="showSupplementModal = false"
-      @submitted="onSupplementSubmitted"
-    />
+      <SupplementModal
+        :key="applicationData.id"
+        :waiting-for-approval="awaitingSupplement"
+        :show="showSupplementModal"
+        :application="applicationData"
+        :attachments="attachments"
+        :all-unloading-places="allUnloadingPlaces"
+        :license-plate-formats="licensePlateFormats"
+        :all-tables="allTables"
+        @close="showSupplementModal = false"
+        @submitted="onSupplementSubmitted"
+      />
 
     <div
       class="application-detail"
@@ -690,7 +690,7 @@ import { apiRequest } from '@/api/client'
 import { markAsRead, getApplicationSupplements, getApplicationParticipants } from '@/api/applications'
 import { useDeletionsStore } from '@/stores/deletions'
 import { useUiStore } from '@/stores/ui'
-import { SUPPLEMENT_APPROVED } from '@/utils/supplementStatuses'
+import { SUPPLEMENT_APPROVED, SUPPLEMENT_PENDING } from '@/utils/supplementStatuses'
 import { usePermissionsStore } from '@/stores/permissions'
 import { useAuthStore } from '@/stores/auth'
 import { useDuplicateSource } from '../CreateApplication/pendingDuplicate'
@@ -845,8 +845,7 @@ export default {
             ],
             isLeftColumnCollapsed: false,
             showSupplementModal: false,
-            // Раунды дополнения заявки (#1685): свой список, свой seq-токен и своя
-            // ошибка - карточка заявки не должна падать из-за недоступности раундов.
+            awaitingSupplement: false,
             supplements: [],
             supplementsLoading: false,
             supplementsError: '',
@@ -1033,7 +1032,7 @@ export default {
             const a = this.applicationData;
             if (!a || a.sender_user_id !== this.currentUserId) return false;
             if (!this.can('action.supplement.application')) return false;
-            if (a.open_supplement) return false;
+            if (a.open_supplement || this.awaitingSupplement) return false;
             return SUPPLEMENT_ALLOWED_STATUSES.includes(a.status);
         },
 
@@ -1190,6 +1189,8 @@ export default {
                     if (!oldApplication || oldApplication.id !== newApplication.id) {
                         this.allUsers = [];
                         this.showForwardModal = false;
+                        this.showSupplementModal = false;
+                        this.awaitingSupplement = false;
                         markAsRead(newApplication.id).catch(() => {});
                         this.subscribeToApplication(newApplication.id);
                     }
@@ -1425,12 +1426,11 @@ export default {
         },
 
         /**
-         * Дополнение принято (#1685): перечитываем карточку, чтобы новые строки появились
-         * в составе вложения, а признак открытого раунда (open_supplement) обновился и
-         * погасил кнопку. Ленту истории двигаем тем же заходом - раунд пишется в неё.
+         * При новом раунде блокируем повтор до получения актуального open_supplement.
          */
-        onSupplementSubmitted() {
-            this.showSupplementModal = false;
+        onSupplementSubmitted(result, { keepOpen = false } = {}) {
+            this.awaitingSupplement = result?.status === SUPPLEMENT_PENDING;
+            if (!keepOpen) this.showSupplementModal = false;
             this.loadApplicationDetails(this.applicationData, { preserveSelection: true });
             if (this.$refs.historyComponent && this.$refs.historyComponent.loadHistory) {
                 this.$refs.historyComponent.loadHistory();
@@ -1500,10 +1500,8 @@ export default {
                     // ответ не должен затирать данные более свежего рефетча.
                     if (seq !== this.loadDetailSeq) return;
 
-                    this.applicationData = {
-                        ...this.applicationData,
-                        ...appData
-                    };
+                    this.applicationData = { ...this.applicationData, ...appData };
+                    if ('open_supplement' in appData) this.awaitingSupplement = false;
 
                     // Деталь перечитана - вместе с ней могли смениться голоса
                     // согласующих, поэтому карточка участника берёт список заново
