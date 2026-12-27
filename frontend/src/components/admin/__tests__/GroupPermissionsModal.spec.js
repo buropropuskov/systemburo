@@ -46,6 +46,19 @@ describe('GroupPermissionsModal', () => {
       w.unmount();
     }
   });
+  it('сохраняет скрытые назначения страниц и считает только используемые права', async () => {
+    const w = mountModal({
+      catalog: catalog.filter(n => n.key !== 'page.cars'),
+      initialKeys: ['page.cars', 'page.employees'],
+    });
+    expect(w.vm.selectedCount).toBe(0);
+    await toggle(w, 'entity.cars.read').trigger('click');
+    expect(w.vm.selectedCount).toBe(1);
+    await w.find('[data-testid="group-permissions-save"]').trigger('click');
+    expect(w.emitted('save')[0][0]).toEqual(['page.cars', 'page.employees', 'entity.cars.read']);
+    w.unmount();
+  });
+
   it('тумблеры отражают initialKeys', () => {
     const w = mountModal();
     expect(toggle(w, 'page.cars').attributes('aria-pressed')).toBe('true');

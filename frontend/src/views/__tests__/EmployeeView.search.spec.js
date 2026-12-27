@@ -48,6 +48,7 @@ let wrapper;
 describe('EmployeeView - серверный поиск и пагинация (#1158, срез 3)', () => {
   beforeEach(() => {
     setActivePinia(createPinia());
+    usePermissionsStore().effective['entity.employees.read'] = { value: 'allow', source: 'role' };
     getUniqueEmployeesPaginated.mockReset();
     getUniqueEmployeesPaginated.mockResolvedValue({ items: [], meta: { total: 0, page: 1, per_page: 30 } });
   });
@@ -152,6 +153,7 @@ describe('EmployeeView - открытие карточки по ссылке и�
 
   beforeEach(() => {
     setActivePinia(createPinia());
+    usePermissionsStore().effective['entity.employees.read'] = { value: 'allow', source: 'role' };
     getUniqueEmployeesPaginated.mockReset();
     getUniqueEmployeesPaginated.mockResolvedValue({ items: [EMPLOYEE], meta: { total: 1, page: 1, per_page: 30 } });
   });
@@ -209,7 +211,7 @@ describe('EmployeeView - область реестра при переходе �
   function seedPerms(allow) {
     const perms = usePermissionsStore();
     perms.mode = 'normal';
-    perms.effective = Object.fromEntries(allow.map((k) => [k, { value: 'allow', source: 'role' }]));
+    perms.effective = Object.fromEntries(['entity.employees.read', ...allow].map((k) => [k, { value: 'allow', source: 'role' }]));
   }
 
   function mountWithRoute(query) {

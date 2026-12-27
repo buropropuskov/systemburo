@@ -89,6 +89,7 @@ export async function lookupUniqueCar({ number, mark }) {
 export async function getUniqueCarsPaginated(params = {}) {
   const query = new URLSearchParams(params).toString();
   const res = await apiRequestRaw(`/unique-cars${query ? '?' + query : ''}`);
+  if (res.status === 403) throw Object.assign(new Error('Нет доступа к записям'), { status: 403 });
   const body = await res.json();
   if (!res.ok || !body || !body.success) {
     throw new Error(body?.error || 'Не удалось загрузить машины');

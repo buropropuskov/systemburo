@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { mount, flushPromises } from '@vue/test-utils';
 import { setActivePinia, createPinia } from 'pinia';
+import { usePermissionsStore } from '@/stores/permissions';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
@@ -85,6 +86,7 @@ let wrapper;
 describe('EmployeeView — карточка сотрудника: подвал не теряет ни бейдж, ни действия', () => {
   beforeEach(() => {
     setActivePinia(createPinia());
+    usePermissionsStore().effective['entity.employees.read'] = { value: 'allow', source: 'role' };
     getUniqueEmployeesPaginated.mockReset();
     getUniqueEmployeesPaginated.mockResolvedValue({
       items: [{ id: 1, last_name: 'Иванов', first_name: 'Иван', position: 'Монтажник', status: true }],

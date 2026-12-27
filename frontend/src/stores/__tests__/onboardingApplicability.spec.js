@@ -73,21 +73,30 @@ describe('learning follows available entry points', () => {
     expect(store.stepsRevision).toBeGreaterThan(previousRevision);
     expect(store.totalSteps).toBe(store.steps.length);
   });
-  it.each([['page.cars', '/carsview'], ['page.employees', '/employeesview']])('removes the complete %s chapter before DOM work', (permission, route) => {
-    allow('page.cars', 'page.employees', 'page.new_application',
+  it.each([['entity.cars.read', '/carsview'], ['entity.employees.read', '/employeesview']])('removes the complete chapter without %s before DOM work', (permission, route) => {
+    allow('page.new_application',
       'entity.cars.read', 'entity.cars.write', 'entity.employees.read', 'entity.employees.write'); deny(permission);
     const store = userTour();
     expect(store.steps.some(step => step.route === route)).toBe(false);
     expect(tourChapters(store.steps).some(chapter => chapter.route === route)).toBe(false);
     expect(store.steps.map(step => step.id)).toContain(route === '/carsview' ? 'employees-filters' : 'cars-filters');
+    expect(store.steps.map(step => step.id)).toContain('cabinet-outro');
     expect(store.totalSteps).toBe(store.steps.length);
   });
-  it('keeps application record selection when both registry pages are hidden', () => {
-    allow('page.new_application'); deny('page.cars'); deny('page.employees');
+  it('keeps navigation and form selection when neither registry can be read', () => {
+    allow('page.new_application'); deny('entity.cars.read'); deny('entity.employees.read');
     const ids = userTour().steps.map(step => step.id);
     expect(ids).toContain('createapp-car-existing'); expect(ids).toContain('createapp-people-existing');
     expect(ids).not.toContain('cars-table'); expect(ids).not.toContain('employees-table');
-    expect(ids).not.toContain('nav-group-data'); expect(ids).not.toContain('cabinet-outro');
+    expect(ids).toContain('nav-group-data'); expect(ids).not.toContain('cabinet-outro');
+  });
+  it('ignores legacy navigation denials for common sections without granting writes', () => {
+    allow('entity.cars.read', 'entity.employees.read');
+    ['page.cars', 'page.employees', 'page.news', 'page.personal_cabinet'].forEach(deny);
+    const ids = userTour().steps.map(step => step.id);
+    expect(ids).toEqual(expect.arrayContaining(['news', 'cabinet-profile', 'nav-group-data',
+      'cabinet-outro', 'cars-filters', 'employees-filters', 'cars-table', 'employees-table']));
+    expect(ids).not.toContain('cars-add'); expect(ids).not.toContain('employees-add');
   });
   it('keeps the header and form steps under the same permission', () => {
     allow('page.new_application');
@@ -102,7 +111,7 @@ describe('learning follows available entry points', () => {
     expect(store.steps.some(step => step.id === 'header-submit')).toBe(false);
   });
   it.each([['cars', '/carsview', 'cars-add', 'cars-table'], ['employees', '/employeesview', 'employees-add', 'employees-table']])('keeps %s reading without teaching unavailable creation', (entity, route, add, table) => {
-    allow(`page.${entity}`, `entity.${entity}.read`); deny(`entity.${entity}.write`);
+    allow(`entity.${entity}.read`); deny(`entity.${entity}.write`);
     const steps = userTour().steps;
     expect(steps.some(step => step.route === route)).toBe(true);
     expect(steps.map(step => step.id)).toContain(table); expect(steps.map(step => step.id)).not.toContain(add);

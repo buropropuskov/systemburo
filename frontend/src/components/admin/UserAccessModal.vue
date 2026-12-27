@@ -140,7 +140,7 @@
                   @click="addGroup(g.id)"
                 >
                   <span>{{ g.name }}</span>
-                  <small>{{ (g.keys || []).length }} прав</small>
+                  <small>{{ activePermissionCount(g.keys) }} прав</small>
                 </button>
               </div>
             </div>
@@ -298,7 +298,7 @@ import {
 import AccountDocumentRule from './AccountDocumentRule.vue';
 import { apiRequest } from '@/api/client';
 import EffectivePermissionsTree from './EffectivePermissionsTree.vue';
-import { filterCatalog, flattenCatalog } from '@/utils/permissionCatalog';
+import { activePermissionCount, filterCatalog, flattenCatalog } from '@/utils/permissionCatalog';
 import LoaderSpinner from '../ui/LoaderSpinner.vue';
 import BaseDropdown from '../ui/BaseDropdown.vue';
 import { setBodyScrollLock, releaseBodyScrollLock } from '@/utils/bodyScrollLock';
@@ -459,6 +459,7 @@ export default {
     releaseBodyScrollLock(this);
   },
   methods: {
+    activePermissionCount,
     onKeydown(e) {
       if (e.key === 'Escape') this.close();
     },

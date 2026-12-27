@@ -17,7 +17,7 @@ test.describe('AdminPermissionGroups - UI delete + tree open', () => {
   test('Клик Редактировать открывает редактор прав группы с включённым правом', async ({ page, request }) => {
     const token = await loginAsSuperAdmin(request);
     const name = e2eName('ui_tree');
-    await createGroup(request, token, { name, keys: ['page.cars'] });
+    await createGroup(request, token, { name, keys: ['page.cars', 'entity.cars.read'] });
 
     await loginAsSuperAdminUI(page);
     const groupsPage = new AdminPermissionGroupsPage(page);
@@ -25,10 +25,12 @@ test.describe('AdminPermissionGroups - UI delete + tree open', () => {
 
     await groupsPage.clickEditTree(name);
     await expect(groupsPage.treeModal).toBeVisible();
-    // page.cars в группе -> его тумблер включён (aria-pressed=true).
-    const carsToggle = groupsPage.treeKey('page.cars');
+    // У старой группы есть оба ключа. Настраивается только просмотр записей.
+    await groupsPage.treeSearch.fill('cars');
+    const carsToggle = groupsPage.treeKey('entity.cars.read');
     await expect(carsToggle).toBeVisible();
     await expect(carsToggle).toHaveAttribute('aria-pressed', 'true');
+    await expect(groupsPage.treeKey('page.cars')).toHaveCount(0);
 
     await groupsPage.treeCancel.click();
     await expect(groupsPage.treeModal).toBeHidden();

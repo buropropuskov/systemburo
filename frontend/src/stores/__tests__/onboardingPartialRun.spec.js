@@ -44,7 +44,8 @@ describe('starting from a selected section', () => {
     const id = store.stepsForTour('user')[1].id;
     store.start({ tour: 'user', manual: true, fromStepId: id });
     store.setIndex(store.totalSteps - 1);
-    permissions.effective['page.employees'] = { value: 'allow' }; await nextTick();
+    permissions.effective['entity.employees.read'] = { value: 'allow' }; await nextTick();
+    expect(store.steps.map(step => step.id)).toContain('employees-table');
     store.markCompleted(true); store.stop(true);
     expect(localStorage.getItem('ob:progress:101:user')).toBe(saved);
     store.start({ tour: 'user', manual: true });

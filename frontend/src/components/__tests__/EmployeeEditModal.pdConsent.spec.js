@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { mount } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
+import { useDeletionsStore } from '@/stores/deletions';
 
 const apiRequest = vi.fn().mockResolvedValue({ ok: true, json: vi.fn().mockResolvedValue({ id: 3 }) });
 vi.mock('@/api/client', () => ({
@@ -42,6 +43,22 @@ describe('EmployeeEditModal - согласие субъекта на обраб�
   beforeEach(() => {
     setActivePinia(createPinia());
     apiRequest.mockClear();
+  });
+
+  it('после закрытия реестра отложенное сохранение не показывает имя сотрудника', async () => {
+    const wrapper = mountModal();
+    await fill(wrapper);
+    await wrapper.setData({ pdConsent: true });
+    const notify = vi.spyOn(useDeletionsStore(), 'notify');
+    let finish;
+    apiRequest.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+    const saving = wrapper.vm.saveEmployee();
+    expect(apiRequest).toHaveBeenCalledOnce();
+    wrapper.unmount();
+    finish({ ok: true, json: async () => ({ id: 3 }) });
+    await saving;
+    expect(notify).not.toHaveBeenCalled();
+    expect(wrapper.emitted('saved')).toBeUndefined();
   });
 
   it('новая запись не сохраняется без отметки, с отметкой уходит флаг', async () => {

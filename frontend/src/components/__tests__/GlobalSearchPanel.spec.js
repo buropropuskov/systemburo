@@ -14,12 +14,11 @@ import { setModalOpen, releaseModal } from '@/utils/modalStack';
 // несохранённой форме окажется под панелью.
 
 vi.mock('@/api/search', () => ({ globalSearch: vi.fn() }));
-// settingsAllowed управляет только ключом page.admin.settings - остальные разделы
-// остаются доступны всем прочим тестам файла без явной настройки.
+const can = vi.fn();
 let settingsAllowed = true;
 let centerAllowed = true;
 vi.mock('@/composables/usePermission', () => ({
-  usePermission: () => ({ can: (key) => key === 'page.center' ? centerAllowed : (key === 'page.admin.settings' ? settingsAllowed : true) }),
+  usePermission: () => ({ can }),
 }));
 
 const push = vi.fn();
@@ -48,6 +47,10 @@ beforeEach(() => {
   globalSearch.mockResolvedValue({ groups: [], total: 0 });
   settingsAllowed = true;
   centerAllowed = true;
+  can.mockImplementation(key => ({
+    'page.center': centerAllowed,
+    'page.admin.settings': settingsAllowed,
+  })[key] ?? true);
 });
 
 afterEach(() => {
@@ -130,6 +133,58 @@ describe('GlobalSearchPanel', () => {
     const titles = wrapper.findAll('.gsp__row-title').map((el) => el.text());
     expect(titles).toContain('Автомобили');
     expect(globalSearch).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['Обзор и новости', '/news'],
+    ['Личный кабинет', '/personal-cabinet'],
+    ['Сотрудники', '/employeesview'],
+    ['Автомобили', '/carsview'],
+  ])('без назначенных прав находит общий раздел «%s»', async (title, path) => {
+    can.mockReturnValue(false);
+    wrapper = mountPanel(title);
+    await flushPromises();
+
+    const row = wrapper.findAll('.gsp__row').find(el => el.find('.gsp__row-title').text() === title);
+    expect(row).toBeTruthy();
+    await row.trigger('click');
+    await flushPromises();
+    expect(push).toHaveBeenCalledWith({ path });
+    expect(globalSearch).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    'Центр заявок', 'Аналитика', 'Новая заявка', 'Настройки',
+    'Добавить сотрудника', 'Добавить автомобиль', 'Подать заявку',
+  ])('поиск предлагает «%s» только при наличии прав', async title => {
+    const titles = () => wrapper.findAll('.gsp__row-title').map(el => el.text());
+    can.mockReturnValue(false);
+    wrapper = mountPanel(title);
+    await flushPromises();
+    expect(titles()).not.toContain(title);
+    wrapper.unmount();
+
+    can.mockReturnValue(true);
+    wrapper = mountPanel(title);
+    await flushPromises();
+    expect(titles()).toContain(title);
+  });
+
+  it.each([
+    ['Добавить сотрудника', 'entity.employees'],
+    ['Добавить автомобиль', 'entity.cars'],
+  ])('для «%s» нужны и чтение, и запись', async (title, entity) => {
+    for (const verb of ['read', 'write']) {
+      can.mockImplementation(key => key === entity + '.' + verb);
+      wrapper = mountPanel(title);
+      await flushPromises();
+      expect(wrapper.vm.actionItems.map(item => item.title)).not.toContain(title);
+      wrapper.unmount();
+    }
+    can.mockImplementation(key => [entity + '.read', entity + '.write'].includes(key));
+    wrapper = mountPanel(title);
+    await flushPromises();
+    expect(wrapper.vm.actionItems.map(item => item.title)).toContain(title);
   });
 
   it('короткий запрос ищется по точному фрагменту', async () => {

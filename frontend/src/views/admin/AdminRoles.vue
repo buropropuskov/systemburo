@@ -192,11 +192,12 @@
                   type="button"
                   class="manage-perms-btn"
                   data-testid="role-perms-btn"
+                  :disabled="isLoading || !catalog.length"
                   @click="openPermsModal"
                 >
                   Настроить права
                   <span class="manage-perms-btn__meta">
-                    {{ currentDirectKeys.length }} точечных · {{ currentGroupIds.length }} групп
+                    {{ activePermissionCount(currentDirectKeys) }} точечных · {{ currentGroupIds.length }} групп
                   </span>
                 </button>
               </div>
@@ -365,6 +366,7 @@
 
 <script>
 import AdminPageShell from './AdminPageShell.vue';
+import { activePermissionCount } from '@/utils/permissionCatalog';
 import SearchComponent from '@/components/SearchComponent.vue';
 import RefreshButton from '@/components/RefreshButton.vue';
 import ConfirmationModal from '@/components/ConfirmationModal.vue';
@@ -499,6 +501,7 @@ export default {
     document.removeEventListener('keydown', this.onKeydown);
   },
   methods: {
+    activePermissionCount,
     onKeydown(e) {
       if (e.key === 'Escape' && this.showMetaModal) this.requestCloseMeta();
     },
@@ -537,9 +540,12 @@ export default {
           listPermissionGroups(),
           getPermissionCatalog(),
         ]);
+        if (!Array.isArray(catalog) || !catalog.length || !Array.isArray(groups)) {
+          throw new Error('Права роли не загружены');
+        }
         this.roles = Array.isArray(roles) ? roles : [];
-        this.allGroups = Array.isArray(groups) ? groups : [];
-        this.catalog = Array.isArray(catalog) ? catalog : [];
+        this.allGroups = groups;
+        this.catalog = catalog;
         if (syncDetails && this.selectedRole) {
           const fresh = this.roles.find(r => r.id === this.selectedRole.id);
           if (fresh && !this.isDetailsDirty) {
@@ -549,6 +555,8 @@ export default {
           }
         }
       } catch {
+        this.catalog = [];
+        this.permsModal.show = false;
         useDeletionsStore().notify({ prefix: 'Не удалось загрузить ', bold: 'роли', type: 'error' });
       } finally {
         this.isLoading = false;
@@ -584,7 +592,7 @@ export default {
       }
     },
     openPermsModal() {
-      if (!this.selectedRole) return;
+      if (!this.selectedRole || this.isLoading || !this.catalog.length) return;
       this.permsModal.show = true;
     },
     sameKeys(a, b) {
@@ -594,7 +602,7 @@ export default {
     },
     async handleSavePerms({ directKeys, groupIds }) {
       const s = this.selectedRole;
-      if (!s || this.permsSaving) return;
+      if (!s || this.permsSaving || this.isLoading || !this.catalog.length) return;
       const groupsChanged = !this.sameKeys(groupIds, this.currentGroupIds);
       const grantsChanged = !this.sameKeys(directKeys, this.currentDirectKeys);
       if (!groupsChanged && !grantsChanged) {

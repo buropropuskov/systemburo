@@ -17,7 +17,7 @@ import { ref, computed } from 'vue';
  *
  * @param {{perPage?: number, keyFn?: (item: object) => (string|number)}} [options]
  */
-export function useInfiniteList({ perPage = 30, keyFn = (item) => item.id } = {}) {
+export function useInfiniteList({ perPage = 30, keyFn = (item) => item.id, onError } = {}) {
   const items = ref([]);
   const total = ref(0);
   const page = ref(1);
@@ -79,6 +79,8 @@ export function useInfiniteList({ perPage = 30, keyFn = (item) => item.id } = {}
       total.value = (result && result.total) || 0;
       page.value = requestedPage;
     } catch (err) {
+      if (mySeq !== seq) return;
+      onError?.(err);
       if (mySeq !== seq) return;
       error.value = true;
       if (reset) {
@@ -157,6 +159,17 @@ export function useInfiniteList({ perPage = 30, keyFn = (item) => item.id } = {}
     }
   }
 
+  // Отзыв доступа должен отменять и незавершённую догрузку, и ручной повтор.
+  function clear() {
+    ++seq;
+    disconnectObserver();
+    sentinelFetchPage = lastFetchPage = lastLoadOpts = null;
+    items.value = [];
+    total.value = 0;
+    page.value = 1;
+    loading.value = error.value = false;
+  }
+
   return {
     items,
     total,
@@ -165,6 +178,7 @@ export function useInfiniteList({ perPage = 30, keyFn = (item) => item.id } = {}
     error,
     hasMore,
     canLoadMore,
+    clear,
     load,
     reset,
     loadMore,

@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { mount, flushPromises } from '@vue/test-utils';
 import { setActivePinia, createPinia } from 'pinia';
+import { usePermissionsStore } from '@/stores/permissions';
 
 import CarsView from '../CarsView.vue';
 
@@ -45,6 +46,7 @@ let wrapper;
 describe('CarsView — устойчивость к ошибкам бэка (#1173)', () => {
   beforeEach(() => {
     setActivePinia(createPinia());
+    usePermissionsStore().effective['entity.cars.read'] = { value: 'allow', source: 'role' };
     getUniqueCarsPaginated.mockReset();
   });
 

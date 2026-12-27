@@ -21,7 +21,8 @@
  * @property {string} hint пояснение под названием
  * @property {string[]} keywords слова, по которым действие находится
  * @property {string} icon имя иконки из набора навигации
- * @property {string} [permission] право; без него действие скрыто
+ * @property {string} [permission] право на действие
+ * @property {string} [readPermission] необходимое право на чтение списка
  * @property {{path: string, query?: object}} to куда ведёт
  */
 
@@ -43,6 +44,7 @@ export const SEARCH_ACTIONS = [
     keywords: ['добавить сотрудника', 'новый сотрудник', 'человек', 'работник', 'персонал', 'сотрудник'],
     icon: 'employees',
     permission: 'entity.employees.write',
+    readPermission: 'entity.employees.read',
     to: { path: '/employeesview' },
   },
   {
@@ -52,6 +54,7 @@ export const SEARCH_ACTIONS = [
     keywords: ['добавить машину', 'новая машина', 'автомобиль', 'транспорт', 'машина', 'авто'],
     icon: 'cars',
     permission: 'entity.cars.write',
+    readPermission: 'entity.cars.read',
     to: { path: '/carsview' },
   },
   {
@@ -69,7 +72,6 @@ export const SEARCH_ACTIONS = [
     hint: 'Личный кабинет: поданные заявки и их состояние',
     keywords: ['мои заявки', 'мои', 'статус заявки', 'кабинет', 'история заявок'],
     icon: 'cabinet',
-    permission: 'page.personal_cabinet',
     to: { path: '/personal-cabinet' },
   },
   {
@@ -78,7 +80,6 @@ export const SEARCH_ACTIONS = [
     hint: 'Бланки, правила и инструкции',
     keywords: ['документ', 'бланк', 'правила', 'инструкция', 'шаблон', 'скачать'],
     icon: 'documents',
-    permission: 'page.news',
     to: { path: '/news' },
   },
 ];

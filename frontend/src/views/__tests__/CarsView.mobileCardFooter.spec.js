@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { mount, flushPromises } from '@vue/test-utils';
 import { setActivePinia, createPinia } from 'pinia';
+import { usePermissionsStore } from '@/stores/permissions';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
@@ -90,6 +91,7 @@ let wrapper;
 describe('CarsView — карточка машины: подвал не теряет ни бейдж, ни действия', () => {
   beforeEach(() => {
     setActivePinia(createPinia());
+    usePermissionsStore().effective['entity.cars.read'] = { value: 'allow', source: 'role' };
     getUniqueCarsPaginated.mockReset();
     getUniqueCarsPaginated.mockResolvedValue({
       items: [{ id: 1, number: 'А123ВС799', mark: 'Toyota', format_name: 'Российский', status: true }],

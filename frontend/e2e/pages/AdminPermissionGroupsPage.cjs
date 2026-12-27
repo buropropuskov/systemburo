@@ -31,7 +31,7 @@ class AdminPermissionGroupsPage {
     this.treeCancel = page.getByTestId('group-permissions-cancel');
   }
 
-  /** Тумблер права по ключу (например 'page.cars'). Клик переключает право. */
+  /** Тумблер права по ключу (например 'entity.cars.read'). Клик переключает право. */
   treeKey(key) {
     return this.treeModal.locator(`[data-key="${key}"] .tgl`);
   }

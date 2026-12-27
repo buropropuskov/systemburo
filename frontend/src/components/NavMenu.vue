@@ -255,7 +255,6 @@
                  «Таблиц» - их нет у большинства ролей). -->
             <div data-testid="ob-nav-group-data">
               <button
-                v-show="can('page.employees')"
                 type="button"
                 :disabled="isBanned"
                 class="nav-item"
@@ -272,7 +271,6 @@
               </button>
 
               <button
-                v-show="can('page.cars')"
                 type="button"
                 :disabled="isBanned"
                 class="nav-item"
@@ -387,7 +385,6 @@
             ПОЛЬЗОВАТЕЛЬ
           </div>
           <button
-            v-show="can('page.news')"
             type="button"
             :disabled="isBanned"
             class="nav-item"
@@ -403,7 +400,6 @@
             <span class="nav-text">Обзор и новости</span>
           </button>
           <button
-            v-show="can('page.personal_cabinet')"
             type="button"
             class="nav-item"
             :class="{ active: isActive('/personal-cabinet') }"
@@ -821,9 +817,8 @@ export default {
         requests: this.can('page.center')
           || this.can('page.new_application')
           || this.authStore.canViewAccessibleAttachments,
-        data: this.tablesItemVisible
-          || this.can('page.employees')
-          || this.can('page.cars'),
+        // «Сотрудники» и «Автомобили» видны всем вошедшим.
+        data: true,
         analytics: this.can('page.statistics'),
         admin: this.canSeeAdmin,
         // «Выйти» и «Оформление» доступны всегда - секция пользователя видна всегда.
