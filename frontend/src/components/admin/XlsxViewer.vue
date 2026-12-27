@@ -191,7 +191,7 @@ const BAD_FILE = 'Не удалось прочитать файл. Провер�
 
 // Ограничиваем распаковку до передачи ExcelJS, который строит в памяти всю
 // книгу и разворачивает каждое объединение, даже на невидимых листах.
-async function checkWorkbook(buffer) {
+async function preparePreview(buffer) {
   if (buffer.byteLength > MAX_BYTES) throw new RangeError();
   const zip = await JSZip.loadAsync(buffer);
   const files = Object.values(zip.files).filter(file => !file.dir);
@@ -233,6 +233,14 @@ async function checkWorkbook(buffer) {
       if (merged > 100000 || br.row > MAX_ROWS || br.col > MAX_COLUMNS) throw new RangeError();
     }
   }
+
+  // ExcelJS различает префиксы одного пространства имён в свойствах книги.
+  // Для отрисовки они не нужны. Учитываем их в лимитах выше, а из копии для
+  // просмотра исключаем. Исходный буфер с меткой импорта остаётся у редактора.
+  const properties = zip.file(/^\/?docProps\/core\.xml$/);
+  if (!properties.length) return buffer;
+  for (const file of properties) zip.remove(file.name);
+  return zip.generateAsync({ type: 'arraybuffer', compression: 'DEFLATE' });
 }
 
 function parseRef(ref) {
@@ -352,10 +360,10 @@ export default {
       this.scrollTop = 0;
       if (!buffer) return;
       try {
-        await checkWorkbook(buffer);
+        const preview = await preparePreview(buffer);
         if (request !== this.requestId) return;
         const workbook = new ExcelJS.Workbook();
-        await workbook.xlsx.load(buffer);
+        await workbook.xlsx.load(preview);
         if (request !== this.requestId) return;
         if (!workbook.worksheets.length) throw new Error();
         this.sheets = workbook.worksheets.map(ws => markRaw(this.parseSheet(ws, workbook)));
