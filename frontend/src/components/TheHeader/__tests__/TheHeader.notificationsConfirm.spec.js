@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { mount, flushPromises } from '@vue/test-utils'
+import { DOMWrapper, mount, flushPromises } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 
 vi.mock('@/api/client', () => ({
@@ -35,6 +35,8 @@ function mountHeader() {
  *
  * Тест жмёт НАСТОЯЩУЮ кнопку диалога, а не document.body: ответ обнуляет confirmState
  * синхронно, ещё до всплытия клика, и проверка «вопрос сейчас открыт» на этом пути слепа.
+ * trigger учитывает проверку времени события во Vue. При обычном click() в миллисекунду
+ * открытия диалога Vue может пропустить обработчик подложки при всплытии.
  */
 describe('TheHeader — панель уведомлений и глобальный вопрос подтверждения', () => {
   let wrapper
@@ -86,7 +88,7 @@ describe('TheHeader — панель уведомлений и глобальн�
     const answered = useUiStore().confirm({ message: 'Все уведомления будут удалены.' })
     await flushPromises()
 
-    document.querySelector('[data-testid="confirm-ok"]').click()
+    await new DOMWrapper(document.body).get('[data-testid="confirm-ok"]').trigger('click')
     await flushPromises()
 
     await expect(answered).resolves.toBe(true)
@@ -102,7 +104,7 @@ describe('TheHeader — панель уведомлений и глобальн�
     const answered = useUiStore().confirm({ message: 'Все уведомления будут удалены.' })
     await flushPromises()
 
-    document.querySelector('[data-testid="confirm-cancel"]').click()
+    await new DOMWrapper(document.body).get('[data-testid="confirm-cancel"]').trigger('click')
     await flushPromises()
 
     await expect(answered).resolves.toBe(false)
