@@ -288,15 +288,12 @@ import EmployeeForm from '@/components/CreateApplication/EmployeeForm.vue';
 import EmployeesList from '@/components/CreateApplication/EmployeesList.vue';
 import ItemsForm from '@/components/CreateApplication/ItemsForm.vue';
 import ItemsList from '@/components/CreateApplication/ItemsList.vue';
-import { createSupplement } from '@/api/applications';
+import supplementSubmission from './supplementSubmission';
 import ApplicationConfirmation from './ApplicationConfirmation.vue';
 import applicationDocumentRule from './applicationDocumentRule';
 import { applicationConfirmationState } from './applicationConfirmationState';
-import { prepareApplicationCommand, finishApplicationCommand, rememberApplicationCommandDraft, restoreApplicationCommandDraft, recoverApplicationCommand } from '@/services/applicationCommand';
 import SchedulePlaceWarningPanel from './SchedulePlaceWarningPanel.vue';
 import { toAttachmentContent } from '@/utils/applicationEntityPayload';
-import { SUPPLEMENT_MERGED } from '@/utils/supplementStatuses';
-import { useDeletionsStore } from '@/stores/deletions';
 import { useOverlayClose } from '@/composables/useOverlayClose';
 import { useSwipeDismiss } from '@/composables/useSwipeDismiss';
 import { setBodyScrollLock, releaseBodyScrollLock } from '@/utils/bodyScrollLock';
@@ -367,7 +364,7 @@ function humanDate(value) {
 
 export default {
     name: 'SupplementModal',
-    mixins: [applicationConfirmationState('rowsByAttachment'), applicationDocumentRule],
+    mixins: [applicationConfirmationState('rowsByAttachment'), applicationDocumentRule, supplementSubmission],
     components: {
         ApplicationConfirmation,
         SchedulePlaceWarningPanel,
@@ -435,13 +432,11 @@ export default {
     data() {
         return {
             selectedAttachmentId: null,
-            recoverySeq: 0,
             // Строки копим ПО ВЛОЖЕНИЯМ: смена вложения в дропдауне не должна терять
             // уже набранное, а контракт additions[] и так принимает несколько целей.
             rowsByAttachment: {},
             rowIdCounter: 1,
             comment: '',
-            submitting: false,
             fieldConfigByAttachment: {},
             loadingFieldConfig: false,
             fieldConfigSeq: 0,
@@ -544,10 +539,13 @@ export default {
             return this.activeAttachments.flatMap(a => a.attachment_type === 'people' ? employeeDocumentErrors(this.rowsByAttachment[a.id], this.fieldConfigByAttachment[a.unique_attachment_id]) : []);
         },
         canSubmit() {
-            return !this.submitting && this.totalRows > 0 && this.documentErrors.length === 0 && Boolean(this.consentGiven);
+            return !this.submitting && !this.recovering && !this.waitingForApproval && !this.application.open_supplement
+                && this.totalRows > 0 && this.documentErrors.length === 0 && Boolean(this.consentGiven);
         },
         submitHint() {
             if (this.canSubmit || this.submitting) return '';
+            if (this.waitingForApproval || this.application.open_supplement) return 'Дождитесь решения по предыдущему дополнению';
+            if (this.recovering) return 'Проверяем предыдущую отправку';
             if (!this.attachmentOptions.length) return 'У заявки нет действующих вложений';
             if (!this.selectedAttachmentId) return 'Выберите вложение заявки';
             if (this.documentErrors.length) return this.documentErrors.join('. ');
@@ -573,6 +571,7 @@ export default {
         }
     },
     beforeUnmount() {
+        this.disposed = true;
         this.recoverySeq++;
         releaseModal(this);
         document.removeEventListener('keydown', this.onKeydown);
@@ -583,29 +582,6 @@ export default {
             if (e.key !== 'Escape' || !this.show || isEscapeHandled(e) || !isTopModal(this)) return;
             markEscapeHandled(e);
             this.close();
-        },
-        async initState() {
-            const seq = ++this.recoverySeq;
-            const appId = this.application.id;
-            const scope = `application.supplement:${appId}`;
-            this.resetState();
-            const first = this.activeAttachments[0];
-            if (first) this.onAttachmentChange(first.id);
-            try {
-                const draft = await restoreApplicationCommandDraft(scope);
-                if (seq !== this.recoverySeq || !this.show || this.application.id !== appId) return;
-                if (draft) {
-                    this.rowsByAttachment = draft.rowsByAttachment;
-                    this.rowIdCounter = draft.rowIdCounter;
-                    this.comment = draft.comment;
-                    this.onAttachmentChange(draft.selectedAttachmentId);
-                    return;
-                }
-                const result = await recoverApplicationCommand(scope);
-                if (result && seq === this.recoverySeq && this.show && this.application.id === appId) this.acceptSubmittedResult(result);
-            } catch (error) {
-                if (seq === this.recoverySeq && this.show && this.application.id === appId) useDeletionsStore().notify({ bold: error.message, type: 'error' });
-            }
         },
         attachmentLabel(attachment) {
             const name = attachment.unique_attachment_display_name
@@ -710,62 +686,12 @@ export default {
             }
             return additions;
         },
-        acceptSubmittedResult(result) {
-            useDeletionsStore().notify({
-                prefix: result.status === SUPPLEMENT_MERGED ? 'Строки добавлены в заявку ' : 'Дополнение отправлено на согласование по заявке ',
-                bold: this.application.application_number,
-                type: 'success',
-            });
-            this.$emit('submitted', result);
-            this.$emit('close');
-        },
-        async submit() {
-            if (!this.canSubmit) return;
-            const additions = this.buildAdditions();
-            if (!additions.length) return;
-
-            this.submitting = true;
-            const deletions = useDeletionsStore();
-            let command;
-            try {
-                const trimmed = this.comment.trim();
-                const payload = {
-                    comment: trimmed || null, additions,
-                    data_approval: true, document_revision: this.consentGiven,
-                };
-                command = await prepareApplicationCommand(`application.supplement:${this.application.id}`, payload);
-                if (!command.result) rememberApplicationCommandDraft(command, {
-                    rowsByAttachment: this.rowsByAttachment, rowIdCounter: this.rowIdCounter,
-                    comment: this.comment, selectedAttachmentId: this.selectedAttachmentId,
-                });
-                const result = command.result || await createSupplement(this.application.id, { ...payload, request_idempotency_key: command.key });
-                if (!result?.supplement_id || !result.number || !['pending', 'merged'].includes(result.status)) throw new Error('Результат отправки не подтверждён. Проверь список дополнений перед новой отправкой.');
-                finishApplicationCommand(command, 'success');
-                this.acceptSubmittedResult(result);
-            } catch (e) {
-                const documentRevisionChanged = e.status === 409 && e.documentRevisionChanged === true;
-                finishApplicationCommand(command, e.status, { documentRevisionChanged });
-                if (documentRevisionChanged) {
-                    this.refreshConfirmation();
-                }
-                deletions.notify({
-                    bold: e.status === 409
-                        // 409 приходит и на «уже есть незакрытый раунд», и на закрытый статус
-                        // заявки - текст бэка уже разводит эти два случая, показываем его.
-                        ? e.message
-                        : (e.message || 'Не удалось отправить дополнение'),
-                    type: 'error',
-                });
-            } finally {
-                this.submitting = false;
-            }
-        },
         resetState() {
             this.selectedAttachmentId = null;
             this.rowsByAttachment = {};
             this.rowIdCounter = 1;
             this.comment = '';
-            this.submitting = false;
+            if (!this.submitting) this.previousDraft = null;
             this.loadingFieldConfig = false;
             this.sortField = null;
             this.sortDirection = null;

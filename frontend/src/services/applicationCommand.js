@@ -95,8 +95,8 @@ export async function resetApplicationCommand(scope) {
 }
 
 // Supplement drafts live only in this tab's memory. Reload never writes their PII.
-export function rememberApplicationCommandDraft(command, draft) {
-  if (identity() === command.session) volatileDrafts.set(command.storeKey, { key: command.key, draft: JSON.parse(JSON.stringify(draft)) })
+export function rememberApplicationCommandDraft(command, draft, pending) {
+  if (identity() === command.session) volatileDrafts.set(command.storeKey, { key: command.key, draft: JSON.parse(JSON.stringify(draft)), pending })
 }
 export async function restoreApplicationCommandDraft(scope) {
   const session = identity()
@@ -104,7 +104,15 @@ export async function restoreApplicationCommandDraft(scope) {
   if (identity() !== session) return null
   const state = read(key)
   const cached = volatileDrafts.get(key)
-  return state && cached?.key === state.key ? JSON.parse(JSON.stringify(cached.draft)) : null
+  if (!state || cached?.key !== state.key) return null
+  const draft = JSON.parse(JSON.stringify(cached.draft))
+  // Карточку могли закрыть целиком. Новый экземпляр ждёт тот же запрос этой вкладки и сеанса.
+  if (state.status === 'pending' && cached.pending) {
+    draft.pending = cached.pending.then(result => {
+      try { return identity() === session ? result : null } catch { return null }
+    })
+  }
+  return draft
 }
 
 // Absence can mean an in-flight or lost operation; it never authorizes a new key.
