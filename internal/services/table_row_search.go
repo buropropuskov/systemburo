@@ -59,14 +59,14 @@ func searchTableRows[T any](ctx context.Context, db *gorm.DB, rows []T, raw, fie
 	return out, nil
 }
 
-const tableSearchFields = "r->>'organization'|r->>'company'|r->>'application_number'|r->>'entry_date_to'|to_char(NULLIF(r->>'entry_date_to','')::date,'DD.MM.YYYY')|'В работе'::text"
+const tableSearchFields = "r->>'organization'|r->>'company'|r->>'application_number'|r->>'entry_date_to'|to_char(NULLIF(r->>'entry_date_to','')::date,'DD.MM.YYYY')"
 
 func SearchTableCarRows(ctx context.Context, db *gorm.DB, rows []TableCarResponse, raw string) ([]TableCarResponse, error) {
-	const fields = tableSearchFields + "|r->>'car_number'|replace(r->>'car_number',' ','')|r->>'car_brand'|r->>'unload_place'|r->>'unload_places'|r->>'entry_time_from'|r->>'entry_time_to'"
+	const fields = tableSearchFields + "|'В работе'::text|r->>'car_number'|replace(r->>'car_number',' ','')|r->>'car_brand'|r->>'unload_place'|r->>'unload_places'|r->>'entry_time_from'|r->>'entry_time_to'"
 	return searchTableRows(ctx, db, rows, raw, fields, "r->>'car_number'", func(row *TableCarResponse) { row.SimilarPlate = true })
 }
 
 func SearchTableEmployeeRows(ctx context.Context, db *gorm.DB, rows []TableEmployeeResponse, raw string) ([]TableEmployeeResponse, error) {
-	const fields = tableSearchFields + "|r->>'last_name'|r->>'first_name'|r->>'middle_name'|r->>'pass_time'"
+	const fields = tableSearchFields + "|'Активен'::text|r->>'last_name'|r->>'first_name'|r->>'middle_name'|r->>'pass_time'"
 	return searchTableRows(ctx, db, rows, raw, fields, "", nil)
 }
