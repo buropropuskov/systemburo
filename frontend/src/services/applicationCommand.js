@@ -38,6 +38,12 @@ function read(key) {
   } catch { throw new Error(UNKNOWN) }
 }
 
+export function createApplicationCommandKey() {
+  const bytes = crypto.getRandomValues(new Uint8Array(16))
+  const random = [...bytes].map((byte) => byte.toString(16).padStart(2, '0')).join('')
+  return `v1.${serverNow().getTime()}.${random}`
+}
+
 /** Persist only key/hash/status. Neither form bodies nor personal data are stored. */
 export async function prepareApplicationCommand(scope, payload) {
   const session = identity()
@@ -60,9 +66,7 @@ export async function prepareApplicationCommand(scope, payload) {
     }
   }
   if (!state) {
-    const bytes = crypto.getRandomValues(new Uint8Array(16))
-    const random = [...bytes].map((byte) => byte.toString(16).padStart(2, '0')).join('')
-    state = { key: `v1.${serverNow().getTime()}.${random}`, hash: bodyHash, status: 'pending' }
+    state = { key: createApplicationCommandKey(), hash: bodyHash, status: 'pending' }
   }
   state.status = 'pending'
   sessionStorage.setItem(storeKey, JSON.stringify(state))

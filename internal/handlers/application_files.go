@@ -54,6 +54,7 @@ func NewApplicationFileHandler(
 // @Produce      json
 // @Security     BearerAuth
 // @Param        files formData file true "Файлы"
+// @Param        request_idempotency_key formData string false "Ключ повторной загрузки этой партии"
 // @Success      200 {array} models.ApplicationFileItem
 // @Failure      400 {object} models.HTTPError
 // @Failure      401 {object} models.HTTPError
@@ -77,10 +78,25 @@ func (h *ApplicationFileHandler) UploadDraft(c *echo.Context) error {
 		return apperr.Validation("Файл не выбран")
 	}
 	quota := h.files.Quota()
+	keys := form.Value["request_idempotency_key"]
+	if len(keys) > 1 || (len(keys) == 1 && keys[0] == "") || len(form.File["request_idempotency_key"]) > 0 {
+		return apperr.Validation("Некорректный ключ загрузки")
+	}
+	var key string
+	var parts []upload.FileDigest
+	if len(keys) == 1 {
+		key = keys[0]
+		parts = make([]upload.FileDigest, len(files))
+	}
 	var total int64
 	sizes := make([]int64, len(files))
 	for i, file := range files {
-		size, err := upload.MeasureFile(ctx, file, h.maxFileSize)
+		var size int64
+		if key != "" {
+			size, parts[i], err = upload.MeasureFileDigest(ctx, file, h.maxFileSize)
+		} else {
+			size, err = upload.MeasureFile(ctx, file, h.maxFileSize)
+		}
 		if err != nil {
 			return err
 		}
@@ -90,10 +106,15 @@ func (h *ApplicationFileHandler) UploadDraft(c *echo.Context) error {
 		sizes[i] = size
 		total += size
 	}
-	reservation, err := quota.ReserveDrafts(ctx, userID, int64(len(files)), total)
+	batch, err := quota.BeginDraftUpload(ctx, userID, int64(len(files)), total, key, parts, h.allowed)
 	if err != nil {
 		return err
 	}
+	defer batch.Finish()
+	if batch.Previous != nil {
+		return RespondSuccess(c, batch.Previous)
+	}
+	reservation := batch.Reservation
 	committed := false
 	defer func() {
 		quota.FinishWriting(reservation.ID)
@@ -137,7 +158,7 @@ func (h *ApplicationFileHandler) UploadDraft(c *echo.Context) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	items, err := quota.CommitDrafts(ctx, userID, reservation.ID, saved)
+	items, err := batch.Commit(ctx, saved)
 	if err != nil {
 		return err
 	}

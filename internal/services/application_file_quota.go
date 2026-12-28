@@ -42,6 +42,7 @@ type ApplicationFileQuota struct {
 	now           func() time.Time
 	workerID      string
 	live          sync.Map
+	uploads       sync.Map // draftUploadKey -> *DraftUpload, only while the request is writing
 	recoverMu     sync.Mutex
 	recoverCursor string
 }
@@ -116,6 +117,10 @@ func draftQuotaExceeded() error {
 // ReserveDrafts accounts for the entire incoming batch before permanent writes.
 // Its live marker is removed only after all file writers have been closed.
 func (s *ApplicationFileQuota) ReserveDrafts(ctx context.Context, owner int, count, size int64) (models.ApplicationFileReservation, error) {
+	return s.reserveDrafts(ctx, owner, count, size, nil)
+}
+
+func (s *ApplicationFileQuota) reserveDrafts(ctx context.Context, owner int, count, size int64, batch *DraftUpload) (models.ApplicationFileReservation, error) {
 	var row models.ApplicationFileReservation
 	if count <= 0 || size < 0 {
 		return row, apperr.Validation("Некорректный размер загрузки")
@@ -126,6 +131,13 @@ func (s *ApplicationFileQuota) ReserveDrafts(ctx context.Context, owner int, cou
 		StoredNames: []string{}, WorkerID: s.workerID, CreatedAt: now, ExpiresAt: now.Add(draftReservationLifetime)}
 	s.live.Store(row.ID, struct{}{})
 	err := s.ownerTx(ctx, owner, func(tx *gorm.DB) error {
+		if batch != nil && batch.command != nil {
+			previous, err := batch.replay(tx, count)
+			if err != nil || previous != nil {
+				batch.Previous = previous
+				return err
+			}
+		}
 		usage, err := draftQuotaUsage(tx, owner)
 		if err != nil {
 			return err
@@ -135,7 +147,7 @@ func (s *ApplicationFileQuota) ReserveDrafts(ctx context.Context, owner int, cou
 		}
 		return tx.Create(&row).Error
 	})
-	if err != nil {
+	if err != nil || (batch != nil && batch.Previous != nil) {
 		s.live.Delete(row.ID)
 	}
 	return row, err
@@ -213,6 +225,10 @@ func (s *ApplicationFileQuota) FinishWriting(id string) {
 // CommitDrafts swaps a live reservation for all its file rows in one transaction.
 // Replays fail without creating duplicates; the upload response remains data[].
 func (s *ApplicationFileQuota) CommitDrafts(ctx context.Context, owner int, id string, saved []upload.SavedFile) ([]models.ApplicationFileItem, error) {
+	return s.commitDrafts(ctx, owner, id, saved, nil)
+}
+
+func (s *ApplicationFileQuota) commitDrafts(ctx context.Context, owner int, id string, saved []upload.SavedFile, command *applicationCommand) ([]models.ApplicationFileItem, error) {
 	var items []models.ApplicationFileItem
 	err := s.ownerTx(ctx, owner, func(tx *gorm.DB) error {
 		row, err := s.reservation(tx, owner, id)
@@ -241,6 +257,16 @@ func (s *ApplicationFileQuota) CommitDrafts(ctx context.Context, owner int, id s
 		if size != row.PreparedBytes || size > row.ReservedBytes {
 			return apperr.Validation("Размер загрузки изменился")
 		}
+		// A second request may have started before the first transaction committed.
+		// Its files are still covered by its own reservation and deferred cleanup.
+		var ids []int
+		replayed, err := command.reserve(tx, &ids)
+		if err != nil {
+			return err
+		}
+		if replayed {
+			return apperr.Conflict("Загрузка уже завершена. Повторите отправку для проверки результата.")
+		}
 		if err := tx.Create(&rows).Error; err != nil {
 			return err
 		}
@@ -249,8 +275,9 @@ func (s *ApplicationFileQuota) CommitDrafts(ctx context.Context, owner int, id s
 		}
 		for _, file := range rows {
 			items = append(items, file.Item())
+			ids = append(ids, file.ID)
 		}
-		return nil
+		return command.save(tx, ids)
 	})
 	if err != nil {
 		return nil, err

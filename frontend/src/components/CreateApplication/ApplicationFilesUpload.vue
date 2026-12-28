@@ -102,6 +102,7 @@ const bufferOwners = new WeakMap();
 <script setup>
 import { ref, shallowRef, toRaw, computed, watch, onMounted, onBeforeUnmount, defineAsyncComponent } from 'vue';
 import { uploadApplicationFiles, deleteApplicationDraftFile, fetchApplicationDraftFiles } from '@/api/applicationFiles';
+import { createApplicationCommandKey } from '@/services/applicationCommand';
 import { getUploadSettings } from '@/api/settings';
 import { formatBytes } from '@/utils/download';
 import { useDeletionsStore } from '@/stores/deletions';
@@ -204,13 +205,18 @@ function localFile(local) {
     id: `local-${++nextLocalID}`, local, file_name: local.name, file_size: local.size, mime_type: local.type,
   };
 }
-if (buffer && session.value && bufferOwners.get(toRaw(buffer)) === session.value) {
-  files.value = buffer.files.map(localFile);
+let upload = { session: session.value, batch: null };
+if (buffer && session.value) {
+  const owner = bufferOwners.get(toRaw(buffer));
+  if (owner?.session === session.value && buffer.files.length) {
+    files.value = buffer.files.map(localFile);
+    upload = owner;
+  }
 }
 
 function publishPending() {
   if (buffer) {
-    bufferOwners.set(toRaw(buffer), session.value);
+    bufferOwners.set(toRaw(buffer), upload);
     buffer.files = pending.value.map(file => file.local);
   }
   emit('pending-change', pending.value.length);
@@ -272,6 +278,7 @@ function onSelect(event) {
   const current = generation;
   uploadPending().catch(error => {
     if (current !== generation) return;
+    upload.batch = null;
     files.value = files.value.filter(file => !file.local);
     notifications.notify({ bold: error.message, type: 'error' });
   });
@@ -280,22 +287,37 @@ function onSelect(event) {
 function hasPendingFiles() { return pending.value.length > 0; }
 function uploadedIDs() { return files.value.filter(file => !file.local).map(file => file.id); }
 
+// Выбор всегда дописывается в конец. При обрыве повторяем только прежнее начало
+// очереди, даже если на вторую попытку все файлы поместились бы в одну партию.
+function nextBatch() {
+  if (upload.batch?.partial) {
+    throw new Error('Состав неподтверждённой загрузки изменился. Проверьте файлы-черновики и уберите из формы остаток прежней партии.');
+  }
+  if (upload.batch) return pending.value.slice(0, upload.batch.count).map(file => file.local);
+  // Оставляем запас под multipart в общем лимите API 50 МиБ.
+  const batch = [];
+  let bytes = 0;
+  for (const file of pending.value) {
+    if (batch.length && bytes + file.file_size > 40 * 1024 * 1024) break;
+    batch.push(file.local);
+    bytes += file.file_size;
+  }
+  upload.batch = { key: createApplicationCommandKey(), count: batch.length };
+  return batch;
+}
+
 async function sendPending(current) {
   if (loadingLimits) await loadingLimits;
   if (current !== generation) throw new Error('Сеанс или форма изменились. Проверьте вложения');
   while (hasPendingFiles()) {
     const error = selectionError(files.value);
     if (error) throw new Error(error);
-    // Оставляем запас под multipart в общем лимите API 50 МиБ.
-    const batch = [];
-    let bytes = 0;
-    for (const file of pending.value) {
-      if (batch.length && bytes + file.file_size > 40 * 1024 * 1024) break;
-      batch.push(file.local);
-      bytes += file.file_size;
-    }
-    const saved = await uploadApplicationFiles(batch).catch(error => {
+    const retry = Boolean(upload.batch);
+    const batch = nextBatch();
+    const saved = await uploadApplicationFiles(batch, upload.batch.key).catch(error => {
       if (current !== generation) throw new Error('Сеанс или форма изменились. Проверьте вложения');
+      // Отказ валидации при повторе не исключает успеха первой попытки.
+      if (!retry && [400, 413, 415, 422].includes(error.status)) upload.batch = null;
       throw error;
     });
     if (current !== generation) throw new Error('Сеанс или форма изменились. Проверьте вложения');
@@ -306,6 +328,7 @@ async function sendPending(current) {
       throw new Error('Не удалось подтвердить загрузку. Проверьте файлы-черновики');
     }
     // Фиксируем каждую успешную партию до следующего запроса.
+    upload.batch = null;
     const confirmed = saved.map((file, i) => ({
       ...file, file_name: file.file_name || batch[i].name, file_size: file.file_size ?? batch[i].size,
     }));
@@ -335,6 +358,11 @@ function uploadPending() {
 async function remove(file) {
   if (busy.value) return;
   if (file.local) {
+    const batch = upload.batch;
+    if (batch && pending.value.slice(0, batch.count).includes(file)) {
+      batch.partial = true;
+      if (--batch.count === 0) upload.batch = null;
+    }
     files.value = files.value.filter(row => row.id !== file.id);
     publishPending();
     return;
@@ -396,6 +424,7 @@ watch(model, ids => {
 function reset() {
   ++generation;
   ++usageSequence;
+  upload = { session: session.value, batch: null };
   inFlight = null;
   uploading.value = false;
   removing.value = false;

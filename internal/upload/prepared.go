@@ -3,6 +3,7 @@ package upload
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"errors"
 	"io"
 	"mime/multipart"
@@ -34,12 +35,32 @@ func (r contextReader) Read(p []byte) (int, error) {
 
 // MeasureFile counts parser-owned input bytes without trusting request headers.
 func MeasureFile(ctx context.Context, file *multipart.FileHeader, max int64) (int64, error) {
+	return measureFile(ctx, file, max, io.Discard)
+}
+
+// FileDigest identifies the original part, before normalization or encryption.
+// The name is encoded as bytes so even invalid UTF-8 cannot alias another name.
+type FileDigest struct {
+	Name []byte
+	Hash []byte
+}
+
+func MeasureFileDigest(ctx context.Context, file *multipart.FileHeader, max int64) (int64, FileDigest, error) {
+	h := sha256.New()
+	n, err := measureFile(ctx, file, max, h)
+	if err != nil {
+		return 0, FileDigest{}, err
+	}
+	return n, FileDigest{Name: []byte(file.Filename), Hash: h.Sum(nil)}, nil
+}
+
+func measureFile(ctx context.Context, file *multipart.FileHeader, max int64, dst io.Writer) (int64, error) {
 	src, err := file.Open()
 	if err != nil {
 		return 0, apperr.Validation("Не удалось прочитать файл")
 	}
 	defer src.Close()
-	n, err := io.Copy(io.Discard, io.LimitReader(contextReader{ctx, src}, max+1))
+	n, err := io.Copy(dst, io.LimitReader(contextReader{ctx, src}, max+1))
 	if err != nil {
 		return 0, err
 	}
