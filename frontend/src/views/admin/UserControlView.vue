@@ -2,6 +2,7 @@
   <AdminPageShell>
     <UserControl
       :all-users="allUsers"
+      :refresh-users="fetchAllUsers"
       @fetch-users="fetchAllUsers"
       @user-updated="handleUserUpdated"
     />
@@ -25,13 +26,14 @@ export default {
   data() {
     return {
       allUsers: [],
+      usersRequest: 0,
     };
-  },
-  mounted() {
-    this.fetchAllUsers();
   },
   methods: {
     async fetchAllUsers() {
+      // Первый запрос инициирует UserControl. Поздний ответ после сохранения
+      // не должен возвращать старую роль в карточку.
+      const request = ++this.usersRequest;
       try {
         // include_archived=true: UserControl фильтрует активных/архивных клиентски.
         const response = await apiRequest('/users/all?include_archived=true', { method: 'GET' });
@@ -45,7 +47,9 @@ export default {
           console.error('Не удалось загрузить пользователей:', data?.message || data);
           return;
         }
+        if (request !== this.usersRequest) return;
         this.allUsers = data.map(user => ({ ...user, newPassword: '' }));
+        return this.allUsers;
       } catch (error) {
         console.error('Ошибка сети при загрузке пользователей:', error);
       }
