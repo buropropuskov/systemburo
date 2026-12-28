@@ -24,6 +24,7 @@ export function normalizeFactTableRows(factCars, organizationsMap, passageFields
       entry_checked: false,
       exit_checked: false,
       applicationId: car.application_id,
+      applicationNumber: car.application_number,
       plateNumber: car.car_number,
       mark: car.car_brand,
       formatId: null,

@@ -57,6 +57,21 @@ describe('FactTable - пропуск "по факту" (#1132)', () => {
     });
   });
 
+  it.each([
+    [31, '20261227/031', '20261227/031'],
+    [8041, null, '-'],
+    [null, null, 'Добавлено вручную'],
+  ])('показывает в колонке заявки при id=%s и номере %s текст «%s»', async (id, number, expected) => {
+    serverCar = { ...RAW_CAR, application_id: id, application_number: number };
+    const wrapper = mountTable();
+    try {
+      await flushPromises();
+      expect(wrapper.get('.fact-row .application-col').text()).toBe(expected);
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
   it('клик "Въезд" открывает модалку и НЕ шлёт territory-status сразу', async () => {
     const wrapper = mountTable();
     await flushPromises();
