@@ -1,4 +1,5 @@
 import { apiRequest, apiRequestRaw, createExtendedTimeoutSignal } from '@/api/client';
+import { createApplicationCommandKey } from '@/services/applicationCommand';
 
 /**
  * Файлы, приложенные к заявке (#1721).
@@ -11,10 +12,12 @@ import { apiRequest, apiRequestRaw, createExtendedTimeoutSignal } from '@/api/cl
 /**
  * Загрузить файлы к ещё не поданной заявке.
  * @param {File[]} files
+ * @param {string} [key] Сохраняется для ручного повтора той же партии.
  * @returns {Promise<Array<{id: number, file_name: string, mime_type: string, file_size: number}>>}
  */
-export async function uploadApplicationFiles(files) {
+export async function uploadApplicationFiles(files, key = createApplicationCommandKey()) {
   const formData = new FormData();
+  formData.append('request_idempotency_key', key);
   files.forEach((file) => formData.append('files', file));
 
   // headers пустые намеренно: FormData сам проставит boundary в Content-Type.
@@ -24,14 +27,14 @@ export async function uploadApplicationFiles(files) {
     headers: {},
     signal: createExtendedTimeoutSignal(120000),
   });
-  if (response.status === 413) throw new Error('Слишком большой объём загрузки. Уменьшите размер файлов');
-  // client.js разворачивает конверт {success, data}: json() отдаёт уже сами
-  // данные, а при отказе - {message}. Читать payload.data поверх этого нельзя.
-  const payload = await response.json();
   if (!response.ok) {
-    throw new Error(payload?.message || 'Не удалось загрузить файлы');
+    const message = response.status === 413
+      ? 'Слишком большой объём загрузки. Уменьшите размер файлов'
+      : (await response.json().catch(() => null))?.message;
+    throw Object.assign(new Error(message || 'Не удалось загрузить файлы'), { status: response.status });
   }
-  return payload ?? [];
+  // client.js уже развернул конверт {success, data}. Ошибка чтения оставляет исход неизвестным.
+  return (await response.json()) ?? [];
 }
 
 export async function fetchApplicationDraftFiles(page = 1, perPage = 20) {
