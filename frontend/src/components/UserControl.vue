@@ -982,14 +982,14 @@
       :current-user-name="currentUserName"
       @close="historyForUser = null"
     />
-
     <UserAccessModal
       v-if="accessUser"
+      :key="accessUser.id"
       :user="accessUser"
+      :refresh-users="refreshUsers"
       @close="accessUser = null"
-      @updated="onAccessUpdated"
+      @updated="fetchAllUsers"
     />
-
     <UserAccessPlacesModal
       v-if="accessPlacesUser"
       :user="accessPlacesUser"
@@ -1075,10 +1075,8 @@ export default {
   },
   mixins: [openFromSearchLink((vm) => vm.allUsers, 'selectUser', undefined, 'userSearch')],
   props: {
-    allUsers: {
-      type: Array,
-      required: true
-    }
+    refreshUsers: { type: Function, default: null },
+    allUsers: { type: Array, required: true },
   },
   emits: ['fetch-users', 'user-updated'],
   setup() {
@@ -1379,15 +1377,19 @@ export default {
       flush: 'sync',
       handler() { this.closeCreateModal(); },
     },
-    // После рефетча списка (роль/группы/блокировка менялись в модалке прав)
-    // пере-резолвим открытую карточку на свежий объект из allUsers. Иначе
-    // selectedUser держит копию старого user и роль/права в карточке остаются
-    // устаревшими до перезагрузки страницы.
     allUsers(list) {
-      // Список приехал - примесь раскроет карточку, если её просили в адресе.
       this.openFromSearchLink();
       if (!this.selectedUser) return;
-      const fresh = list.find((u) => u.username === this.selectedUser.username);
+      const fresh = list.find(u => this.selectedUser.id ? u.id === this.selectedUser.id : u.username === this.selectedUser.username);
+      if (this.accessUser && this.accessUser.id === this.selectedUser.id) {
+        this.accessUser = fresh && fresh.is_active !== false ? fresh : null;
+        // Сверка прав не должна стирать ввод в открытой карточке профиля.
+        if (!fresh) return this.closeEditModal();
+        for (const key of ['role_id', 'is_admin', 'is_super_admin', 'is_active', 'is_banned', 'ban_reason']) {
+          this.selectedUser[key] = fresh[key];
+        }
+        return;
+      }
       if (fresh) this.selectedUser = { ...fresh, newPassword: this.selectedUser.newPassword || '' };
     },
     // Подрезаем выбор до видимых строк (поиск/смена архив-режима могли скрыть часть).
@@ -1782,11 +1784,6 @@ export default {
 
     openAccessPlaces(user) {
       this.accessPlacesUser = user;
-    },
-
-    onAccessUpdated() {
-      // Роль/группы/блокировка/индивидуальные права изменились - перечитываем список.
-      this.$emit('fetch-users');
     },
 
     async fetchCurrentUser() {
@@ -2225,6 +2222,7 @@ export default {
     },
     
     selectUser(user) {
+      if (this.accessUser?.id !== user.id) this.accessUser = null;
       this.selectedUser = { ...user };
       this.activeTab = 'profile';
       this.showEditModal = true;

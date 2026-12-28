@@ -54,6 +54,7 @@
         <div
           v-else
           class="access-modal__body"
+          :inert="saving"
         >
           <!-- ЛЕВО: источники прав + блокировка -->
           <div class="col-left">
@@ -319,6 +320,7 @@ export default {
   components: { AccountDocumentRule, EffectivePermissionsTree, LoaderSpinner, BaseDropdown },
   props: {
     user: { type: Object, default: null },
+    refreshUsers: { type: Function, default: null },
   },
   emits: ['close', 'updated'],
   setup() {
@@ -340,6 +342,7 @@ export default {
       selectedGroupIds: new Set(),
       showAddGroups: false,
       form: { role_id: null },
+      initialRoleId: null,
       initialIsAdmin: false,
       localIsAdmin: false,
       effective: {},
@@ -455,6 +458,7 @@ export default {
     this.load();
   },
   beforeUnmount() {
+    this.leaving = true;
     document.removeEventListener('keydown', this.onKeydown);
     releaseBodyScrollLock(this);
   },
@@ -464,7 +468,7 @@ export default {
       if (e.key === 'Escape') this.close();
     },
     close() {
-      if (this.leaving) return;
+      if (this.leaving || this.saving) return;
       this.leaving = true;
       setTimeout(() => this.$emit('close'), 250);
     },
@@ -504,7 +508,8 @@ export default {
       this.loadFailed = false;
       const uid = this.user.id;
       try {
-        const [catalog, effective, overrides, roles, groups, userGroups] = await Promise.all([
+        // Даже если доступ к группам уже отозван, в карточке нужна текущая роль.
+        const reads = await Promise.allSettled([
           getPermissionCatalog(),
           getUserEffectivePermissions(uid),
           getUserPermissions(uid),
@@ -512,8 +517,14 @@ export default {
           listPermissionGroups(),
           this.fetchUserGroups(uid),
         ]);
-
-        if (![catalog, overrides, roles, groups, userGroups].every(Array.isArray) ||
+        if (this.leaving || this.user?.id !== uid) return;
+        const users = this.refreshUsers ? await this.refreshUsers() : [this.user];
+        const fresh = users?.find(u => u.id === uid);
+        if (this.leaving || this.user?.id !== uid) return;
+        const [catalog, effective, overrides, roles, groups, userGroups] = reads.map(r => r.value);
+        if (!fresh || fresh.is_active === false ||
+          ![catalog, overrides, roles, groups, userGroups].every(Array.isArray) ||
+          (fresh.role_id != null && !roles.some(role => role.id === fresh.role_id)) ||
           !['admin', 'normal', 'super', 'banned'].includes(effective?.mode)) {
           throw new Error('Не удалось загрузить права доступа');
         }
@@ -522,10 +533,11 @@ export default {
         this.groups = groups;
         this.currentGroupIds = new Set(userGroups.map((g) => g.id));
         this.selectedGroupIds = new Set(this.currentGroupIds);
-        this.form.role_id = this.user.role_id ?? null;
+        this.initialRoleId = fresh.role_id ?? null;
+        this.form.role_id = this.initialRoleId;
 
         this.effective = effective;
-        this.initialIsAdmin = this.effective.mode === 'admin' || !!this.user.is_admin;
+        this.initialIsAdmin = this.effective.mode === 'admin' || !!fresh.is_admin;
         this.localIsAdmin = this.initialIsAdmin;
 
         // inheritedAllow/inheritedSource теперь computed (от выбранной роли/групп) -
@@ -539,6 +551,7 @@ export default {
         this.recomputeInherited();
 
         this.banReasonInput = this.banReasonCurrent;
+        return true;
       } catch (e) {
         console.error('Ошибка загрузки прав:', e);
         this.loadFailed = true;
@@ -630,21 +643,28 @@ export default {
       this.selectedGroupIds = next;
     },
     async save() {
-      if (!this.user || this.loading || this.loadFailed || this.saving) return;
+      if (!this.user || this.user.is_active === false || this.loading || this.loadFailed || this.saving || this.leaving) return;
       this.saving = true;
       const uid = this.user.id;
+      let confirmed = 0;
+      const current = () => !this.leaving && this.user?.id === uid && this.user.is_active !== false;
+      const apply = async (operation) => {
+        if (!current()) throw new Error('Окно прав закрыто');
+        await operation();
+        confirmed++;
+      };
       try {
         if (!this.isSuper && this.localIsAdmin !== this.initialIsAdmin) {
-          await setUserAdmin(uid, this.localIsAdmin);
+          await apply(() => setUserAdmin(uid, this.localIsAdmin));
         }
-        if ((this.user.role_id ?? null) !== this.form.role_id) {
-          await setUserRole(uid, this.form.role_id);
+        if (this.initialRoleId !== this.form.role_id) {
+          await apply(() => setUserRole(uid, this.form.role_id));
         }
         for (const id of this.selectedGroupIds) {
-          if (!this.currentGroupIds.has(id)) await assignGroupToUser(uid, id);
+          if (!this.currentGroupIds.has(id)) await apply(() => assignGroupToUser(uid, id));
         }
         for (const id of this.currentGroupIds) {
-          if (!this.selectedGroupIds.has(id)) await unassignGroupFromUser(uid, id);
+          if (!this.selectedGroupIds.has(id)) await apply(() => unassignGroupFromUser(uid, id));
         }
         const changed = [];
         for (const key of Object.keys(this.overrideMap)) {
@@ -653,19 +673,21 @@ export default {
             changed.push({ key, value: this.overrideMap[key] });
           }
         }
-        if (changed.length) {
-          const result = await updateUserPermissions(uid, { permissions: changed });
-          if (result && result.message) {
-            useDeletionsStore().notify({ prefix: 'Не удалось сохранить: ', bold: result.message, type: 'error' });
-            return;
-          }
-        }
+        if (changed.length) await apply(() => updateUserPermissions(uid, { permissions: changed }));
+        if (!current()) return;
         useDeletionsStore().notify({ prefix: 'Сохранены ', bold: 'права доступа' });
         this.$emit('updated');
         this.$emit('close');
-      } catch (e) {
-        console.error('Ошибка сохранения прав:', e);
-        useDeletionsStore().notify({ prefix: 'Не удалось сохранить ', bold: 'права доступа', type: 'error' });
+      } catch {
+        // Запрос мог выполниться до обрыва. Не повторяем запись по старому снимку.
+        if (!current()) return;
+        const refreshed = await this.load();
+        if (!current()) return;
+        useDeletionsStore().notify({
+          type: 'error',
+          prefix: confirmed ? 'Часть изменений сохранена. ' : 'Сохранение прав не подтверждено. ',
+          bold: refreshed ? 'Проверьте текущие настройки.' : 'Обновите права перед повтором.',
+        });
       } finally {
         this.saving = false;
       }

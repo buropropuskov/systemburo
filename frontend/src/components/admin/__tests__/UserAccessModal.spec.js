@@ -12,6 +12,7 @@ import {
   setUserAdmin,
   setUserRole,
   assignGroupToUser,
+  unassignGroupFromUser,
   updateUserPermissions,
   banUser,
 } from '@/api/permissions';
@@ -270,6 +271,60 @@ describe('UserAccessModal (#187 Фаза 3, две колонки)', () => {
 
     expect(setUserRole).toHaveBeenCalledWith(42, 2);
     expect(assignGroupToUser).toHaveBeenCalledWith(42, 5);
+  });
+
+  it('при отказе сохранения роли не назначает группу и не сообщает об успехе', async () => {
+    const wrapper = await mountModal();
+    wrapper.vm.form.role_id = 2;
+    wrapper.vm.addGroup(5);
+    setUserRole.mockRejectedValueOnce(new Error('Отказ'));
+    await wrapper.get('[data-testid="save-button"]').trigger('click');
+    await flushPromises();
+    expect(assignGroupToUser).not.toHaveBeenCalled();
+    expect(wrapper.emitted('close')).toBeUndefined();
+    expect(notify).toHaveBeenCalledTimes(1);
+    expect(notify).toHaveBeenCalledWith(expect.objectContaining({ type: 'error' }));
+  });
+
+  it('при потере ответа перечитывает уже изменённые роль и группы перед повтором', async () => {
+    const refreshUsers = vi.fn().mockResolvedValueOnce([USER]).mockResolvedValue([{ ...USER, role_id: 2 }]);
+    apiRequest.mockResolvedValueOnce({ ok: true, json: async () => [GROUPS[0]] });
+    const wrapper = mount(UserAccessModal, {
+      props: { user: USER, refreshUsers },
+      global: { stubs: { teleport: true, LoaderSpinner: true } },
+    });
+    await flushPromises();
+    wrapper.vm.form.role_id = 2;
+    wrapper.vm.removeGroup(5);
+    unassignGroupFromUser.mockRejectedValueOnce(new TypeError('Нет ответа'));
+    await wrapper.get('[data-testid="save-button"]').trigger('click');
+    await flushPromises();
+    expect(notify).toHaveBeenCalledTimes(1);
+    expect(notify.mock.calls[0][0]).toMatchObject({ type: 'error', prefix: expect.stringContaining('Часть') });
+    expect(wrapper.emitted('close')).toBeUndefined();
+    expect(refreshUsers).toHaveBeenCalledTimes(2);
+    expect(wrapper.vm.form.role_id).toBe(2);
+    expect(wrapper.vm.selectedGroupIds.size).toBe(0);
+    await wrapper.get('[data-testid="save-button"]').trigger('click');
+    await flushPromises();
+    expect(setUserRole).toHaveBeenCalledTimes(1);
+    expect(unassignGroupFromUser).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['закрытие', 'другой сотрудник'])('останавливает следующие записи после смены окна (%s)', async (mode) => {
+    const wrapper = await mountModal();
+    const pending = Promise.withResolvers();
+    setUserRole.mockReturnValueOnce(pending.promise);
+    wrapper.vm.form.role_id = 2;
+    wrapper.vm.addGroup(5);
+    await wrapper.get('[data-testid="save-button"]').trigger('click');
+    expect(setUserRole).toHaveBeenCalledWith(USER.id, 2);
+    if (mode === 'закрытие') wrapper.unmount();
+    else await wrapper.setProps({ user: { ...USER, id: 43 } });
+    pending.resolve({ updated: true });
+    await flushPromises();
+    expect(assignGroupToUser).not.toHaveBeenCalled();
+    expect(notify).not.toHaveBeenCalled();
   });
 
   it('без изменений save не дёргает мутирующие эндпоинты', async () => {

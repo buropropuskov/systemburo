@@ -1,6 +1,17 @@
 import { apiRequest } from './client';
 import { editableCatalog } from '@/utils/permissionCatalog';
 
+// apiRequest возвращает Response и при отказе. После распаковки проверяем
+// подтверждение именно той операции, которую выполнил администратор.
+async function confirmedWrite(res, field) {
+  if (!res.ok) throw new Error('Сервер отклонил изменение прав');
+  const result = await res.json();
+  if (field ? result?.[field] !== true : result !== 'ok') {
+    throw new Error('Изменение прав не подтверждено');
+  }
+  return result;
+}
+
 // Legacy (#229 переехало на новые ключи через permission_groups, оставлено для совместимости).
 export async function getMyPermissions() {
   const res = await apiRequest('/permissions/my');
@@ -17,7 +28,7 @@ export async function updateUserPermissions(userId, data) {
     method: 'PUT',
     body: JSON.stringify(data),
   });
-  return res.json();
+  return confirmedWrite(res);
 }
 
 // Эффективные права целевого юзера с источником (роль/группа/override) для
@@ -40,7 +51,7 @@ export async function setUserAdmin(userId, isAdmin) {
     method: 'PUT',
     body: JSON.stringify({ is_admin: isAdmin }),
   });
-  return res.json();
+  return confirmedWrite(res, 'updated');
 }
 
 // Назначение роли юзеру (null = без роли).
@@ -49,7 +60,7 @@ export async function setUserRole(userId, roleId) {
     method: 'PUT',
     body: JSON.stringify({ role_id: roleId }),
   });
-  return res.json();
+  return confirmedWrite(res, 'updated');
 }
 
 // --- Permission Groups (#229) ---
@@ -99,14 +110,14 @@ export async function assignGroupToUser(userId, groupId) {
   const res = await apiRequest(`/users/${userId}/permission-groups/${groupId}`, {
     method: 'POST',
   });
-  return res.json();
+  return confirmedWrite(res, 'assigned');
 }
 
 export async function unassignGroupFromUser(userId, groupId) {
   const res = await apiRequest(`/users/${userId}/permission-groups/${groupId}`, {
     method: 'DELETE',
   });
-  return res.json();
+  return confirmedWrite(res, 'unassigned');
 }
 
 // --- Roles (#229) ---
