@@ -1,8 +1,11 @@
-// Удаляем запись старой версии до входа, не читая содержимое и не затрагивая другие ключи.
+// Старые формы создания сотрудника, подачи и копирования заявки писали
+// черновики в localStorage. Удаляем их до входа, не читая содержимое.
 export function removeLegacyUserDraft() {
-  try {
-    localStorage.removeItem('newUserDraft')
-  } catch {
-    // Браузер может запретить доступ к хранилищу. Повторим при следующем запуске.
+  for (const key of ['newUserDraft', 'draftApplicationState', 'pendingDuplicateState']) {
+    try {
+      localStorage.removeItem(key)
+    } catch {
+      // Отказ для одного ключа не должен мешать остальным или запуску сайта.
+    }
   }
 }
