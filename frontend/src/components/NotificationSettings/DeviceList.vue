@@ -228,7 +228,12 @@ const selected = computed(() => props.devices.find(d => d.id === selectedId.valu
 const action = ref('');
 const alias = ref('');
 const name = row => row.label || 'Устройство';
-const pushState = row => !row.push_enabled ? 'Выключены' : row.push_active ? 'Включены' : 'На паузе';
+const pushState = row => {
+  if (!row.push_enabled) return 'Выключены';
+  if (row.deliveryState === 'checking') return 'Проверка';
+  if (row.deliveryState === 'unknown') return 'Нет данных';
+  return row.push_active ? 'Включены' : 'На паузе';
+};
 const others = computed(() => props.devices.filter(d => !d.current && d.session_active));
 const targets = ref([]);
 const canRename = computed(() => !busy.value && !!alias.value.trim() && alias.value.trim() !== selected.value?.label);

@@ -21,7 +21,7 @@ describe('api/webPush', () => {
       const payload = { enabled: true, public_key: 'key', devices: [] }
       apiRequest.mockResolvedValue(okJson(payload))
       const data = await getWebPushStatus()
-      expect(apiRequest).toHaveBeenCalledWith('/notifications/push/status')
+      expect(apiRequest).toHaveBeenCalledWith('/notifications/push/status', { localServerErrors: true })
       expect(data).toEqual(payload)
     })
 
