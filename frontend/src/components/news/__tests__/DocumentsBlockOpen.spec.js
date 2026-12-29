@@ -28,7 +28,7 @@ describe('документы на обзоре', () => {
     await flushPromises();
 
     await w.find('[data-testid="document-open"]').trigger('click');
-    await flushPromises();
+    await vi.dynamicImportSettled();
 
     expect(downloadDocument).not.toHaveBeenCalled();
     expect(w.findComponent({ name: 'DocumentPreviewModal' }).props('show')).toBe(true);
@@ -39,7 +39,7 @@ describe('документы на обзоре', () => {
     const w = mount(DocumentsBlock, { global: { stubs: { teleport: true } } });
     await flushPromises();
     await w.find('[data-testid="document-open"]').trigger('click');
-    await flushPromises();
+    await vi.dynamicImportSettled();
 
     w.findComponent({ name: 'DocumentPreviewModal' }).vm.$emit('download', документ);
     await flushPromises();
