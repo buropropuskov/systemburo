@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"systemburo/internal/config"
+	"systemburo/internal/crypto"
 	"systemburo/internal/models"
 	"systemburo/internal/services"
 	"systemburo/internal/testutil"
@@ -105,6 +106,57 @@ func TestCreateUser_WithEmail_SendsCredentials(t *testing.T) {
 	require.NotEmpty(t, password)
 	token, _ := testutil.LoginUser(t, e, "onboard_with_mail", password)
 	assert.NotEmpty(t, token, "паролем из письма работник должен войти")
+}
+
+// При записи карточки адрес в модели заменяется зашифрованным значением.
+// Получателем письма должен остаться проверенный адрес с исходным регистром.
+func TestCreateUser_WelcomeRecipientWithEncryptedContacts(t *testing.T) {
+	previous := crypto.GetGlobalKey()
+	defer crypto.SetGlobalKey(previous)
+
+	_, db, cleanup := testutil.SetupTestApp(t)
+	defer cleanup()
+	testutil.CleanDB(t, db)
+	td := testutil.SeedTestData(t, db)
+
+	crypto.SetGlobalKey(contactsKey())
+
+	for _, tc := range []struct {
+		name     string
+		password string
+		withMail bool
+	}{
+		{name: "generated", withMail: true},
+		{name: "manual", password: "manualpass12345", withMail: true},
+		{name: "offline", password: "manualpass12345"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			svc := onboardingUserService(t, db, tc.withMail)
+			username := "welcome_" + tc.name
+			address := "Mailbox." + tc.name + "@example.invalid"
+			input := "  " + address + "  "
+			require.NoError(t, svc.Create(t.Context(), 0, models.RegisterRequest{
+				Username: username, TypeID: 1, Password: tc.password,
+				OrganizationID: td.OrgID, CompanyID: td.CompanyID, Email: &input,
+			}))
+
+			created := fetchUser(t, db, username)
+			var stored string
+			require.NoError(t, db.Table("users").Select("email").Where("id = ?", created.ID).Row().Scan(&stored))
+			require.True(t, stored != "" && stored != address, "контакт должен храниться в зашифрованном виде")
+			require.True(t, created.Email != nil && *created.Email == address)
+
+			letters := userLetters(t, db, created.ID)
+			if !tc.withMail {
+				require.Zero(t, len(letters))
+				return
+			}
+			require.Equal(t, 1, len(letters))
+			require.Equal(t, services.MailTemplateAccountCreated, letters[0].TemplateCode)
+			require.Equal(t, models.EmailStatusPending, letters[0].Status)
+			require.True(t, letters[0].ToAddress == address, "адресат письма не совпал с адресом сотрудника")
+		})
+	}
 }
 
 // TestCreateUser_WithoutEmail_RequiresPassword: без адреса пароль обязан задать
