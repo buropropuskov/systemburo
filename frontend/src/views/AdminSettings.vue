@@ -301,32 +301,12 @@
               Срок действия паролей
             </h3>
 
-            <div
-              class="rotation-status"
-              data-testid="rotation-status"
+            <PasswordRotationStatus
+              :status="rotationStatus"
+              :next-run-text="nextRotationRunText"
+              :error="rotationError"
+              @retry="fetchRotationStatus()"
             >
-              <p>
-                Ближайшая проверка: <b>{{ nextRotationRunText }}</b>.
-                Срок действия пароля вышел у работников: <b>{{ rotationStatus.expired }}</b>.
-                Пароли им не меняются и письмами не рассылаются: каждый входит своим
-                прежним паролем, а система просит задать новый и до этого никуда не пускает.
-              </p>
-              <p>
-                Учётных записей с почтой: <b>{{ rotationStatus.eligible }}</b>,
-                без почты: <b>{{ rotationStatus.without_email }}</b>.
-                <span v-if="rotationStatus.without_email > 0">
-                  Проверки сроков это не касается, но предупредить их заранее не получится -
-                  адреса проставляет бюро.
-                </span>
-              </p>
-              <p
-                v-if="!rotationStatus.mail_configured"
-                class="rotation-warning"
-              >
-                Почта не настроена. Проверке сроков она не нужна, но предупреждения о скором
-                истечении отправлять нечем, и обновить пароль всем работникам нельзя - новый
-                пароль доставить некуда. Параметры SMTP задаются в файле параметров.
-              </p>
               <div class="rotation-actions">
                 <button
                   class="btn btn--secondary"
@@ -337,7 +317,7 @@
                   {{ testingMail ? 'Отправляем...' : 'Отправить проверочное письмо' }}
                 </button>
                 <button
-                  v-if="rotationStatus.mail_configured"
+                  v-if="rotationStatus?.mail_configured"
                   class="btn btn--danger"
                   :disabled="rotationRunning"
                   data-testid="rotation-run-button"
@@ -346,9 +326,10 @@
                   {{ rotationRunning ? 'Меняем пароли...' : 'Обновить пароль всем работникам' }}
                 </button>
               </div>
-            </div>
+            </PasswordRotationStatus>
 
             <RotationConfirmModal
+              v-if="rotationStatus?.mail_configured"
               :show="confirmRotation"
               :eligible="rotationStatus.eligible"
               :without-email="rotationStatus.without_email"
@@ -374,8 +355,7 @@
                 </span>
               </label>
               <span class="form-hint">
-                Раз в сутки система отбирает работников с истёкшим сроком и просит их
-                задать новый пароль при следующем входе.
+                Когда проверка включена, система раз в сутки проверяет сроки паролей.
               </span>
             </div>
 
@@ -441,7 +421,8 @@
                 Относится к паролям, которые придумывает сама система: обновление всем
                 работникам и сброс из карточки. Такой пароль уходит письмом открытым
                 текстом, и обязательная смена при входе ограничивает срок его жизни в
-                почтовом ящике. По истечении срока смена требуется всегда.
+                почтовом ящике.
+                <span v-if="settings.password_rotation_enabled">По истечении срока смена требуется всегда.</span>
               </span>
             </div>
 
@@ -546,6 +527,7 @@ import { useDeletionsStore } from '@/stores/deletions';
 import { useContactsStore } from '@/stores/contacts';
 import { apiRequest } from '@/api/client';
 import WorkScheduleTab from '@/components/WorkScheduleTab.vue';
+import PasswordRotationStatus from '@/components/admin/PasswordRotationStatus.vue';
 import RotationConfirmModal from '@/components/admin/RotationConfirmModal.vue';
 import SessionPolicySettings from '@/components/admin/SessionPolicySettings.vue';
 
@@ -557,6 +539,7 @@ export default {
     SkeletonBlock,
     WorkScheduleTab,
     BaseDropdown,
+    PasswordRotationStatus,
     RotationConfirmModal,
     SessionPolicySettings,
   },
@@ -576,19 +559,10 @@ export default {
       testingMail: false,
       rotationRunning: false,
       confirmRotation: false,
-      // Состояние сроков действия паролей. Пока не загрузилось - почта считается
-      // ненастроенной: это запирающая сторона, кнопка обновления паролей до ответа
-      // сервера не показывается.
-      rotationStatus: {
-        mail_configured: false,
-        enabled: false,
-        rotation_days: 90,
-        eligible: 0,
-        without_email: 0,
-        expired: 0,
-        expiring_soon: 0,
-        next_run_at: null,
-      },
+      rotationStatus: null,
+      rotationError: '',
+      rotationSeq: 0,
+      savingSecurity: false,
       loadError: null,
       settings: {
         max_file_size: 10 * 1024 * 1024,
@@ -626,7 +600,7 @@ export default {
   computed: {
     /** Дата ближайшей проверки сроков, человеческим языком. */
     nextRotationRunText() {
-      const raw = this.rotationStatus.next_run_at;
+      const raw = this.rotationStatus?.next_run_at;
       if (!raw) return 'после включения';
       const at = new Date(raw);
       if (Number.isNaN(at.getTime())) return 'после включения';
@@ -639,7 +613,9 @@ export default {
     },
   },
   watch: {
-    activeSection(section) {
+    activeSection(section, previous) {
+      if (section === 'security') this.fetchRotationStatus();
+      if (previous === 'security') this.resetRotationStatus();
       if (section === 'data-processing') {
         if (!this.dpLoaded) this.fetchDataProcessingDoc();
         if (!this.pdcLoaded) this.fetchPdConsentSettings();
@@ -651,24 +627,42 @@ export default {
   },
   mounted() {
     this.fetchSettings();
-    this.fetchRotationStatus();
+  },
+  beforeUnmount() {
+    this.rotationSeq++;
   },
   methods: {
-    /**
-     * Состояние сроков: у скольких работников пароль истёк, скольким уйдёт
-     * предупреждение и настроена ли почта. Без этих чисел администратор включает
-     * проверку вслепую, поэтому блок грузится вместе с экраном, а не по нажатию.
-     */
-    async fetchRotationStatus() {
+    resetRotationStatus() {
+      this.rotationSeq++;
+      this.confirmRotation = false;
+      this.rotationStatus = null;
+      this.rotationError = '';
+    },
+
+    async fetchRotationStatus(saved = false) {
+      if (this.activeSection !== 'security' || this.savingSecurity) return;
+      this.resetRotationStatus();
+      const seq = this.rotationSeq;
       try {
-        const response = await apiRequest('/settings/password-rotation/status');
-        if (!response.ok) return;
+        const response = await apiRequest('/settings/password-rotation/status', { localServerErrors: true });
+        if (!response.ok) throw new Error('Сведения о сроках недоступны');
         const json = await response.json();
-        this.rotationStatus = json.data ?? json;
-      } catch (error) {
-        // Состояние справочное: сбой оставляет блок в исходном виде и не мешает
-        // править остальные настройки.
-        console.error('Не удалось загрузить состояние плановой смены паролей:', error);
+        if (seq !== this.rotationSeq) return;
+        const status = json?.data ?? json;
+        const validCounts = ['expired', 'eligible', 'without_email'].every(
+          key => Number.isSafeInteger(status?.[key]) && status[key] >= 0
+        );
+        const validNextRun = typeof status?.next_run_at === 'string' && !Number.isNaN(Date.parse(status.next_run_at));
+        if (!validCounts || typeof status.enabled !== 'boolean' || typeof status.mail_configured !== 'boolean'
+          || (status.enabled && !validNextRun)) {
+          throw new Error('Неполные сведения о сроках');
+        }
+        this.rotationStatus = status;
+      } catch {
+        if (seq !== this.rotationSeq) return;
+        this.rotationError = saved
+          ? 'Настройки сохранены. Не удалось обновить сведения о сроках паролей.'
+          : 'Не удалось загрузить сведения о сроках паролей.';
       }
     },
 
@@ -678,10 +672,12 @@ export default {
      * должна срабатывать с одного клика.
      */
     askRunRotation() {
+      if (!this.rotationStatus?.mail_configured || this.rotationRunning) return;
       this.confirmRotation = true;
     },
 
     async runRotationNow() {
+      if (!this.rotationStatus?.mail_configured || this.rotationRunning) return;
       this.confirmRotation = false;
       this.rotationRunning = true;
       try {
@@ -727,6 +723,7 @@ export default {
      * принимает письма от системы, до того как от него зависят пароли работников.
      */
     async sendTestMail() {
+      if (!this.rotationStatus || this.testingMail) return;
       const to = window.prompt('На какой адрес отправить проверочное письмо?');
       if (!to) return;
       this.testingMail = true;
@@ -947,30 +944,42 @@ export default {
     },
 
     async saveSecuritySettings() {
-      const len = this.settings.password_min_length;
+      if (this.saving) return;
+      // Все запросы относятся к одному нажатию. Последующий ввод остаётся в форме.
+      const settings = { ...this.settings };
+      const len = settings.password_min_length;
       if (len < 6 || len > 128) {
         useDeletionsStore().notify({ prefix: 'Минимальная длина: от 6 до 128', type: 'error' });
         return;
       }
       this.saving = true;
+      this.savingSecurity = true;
+      this.resetRotationStatus();
+      let saved = false;
       try {
         await updateSetting('password.min_length', String(len));
-        await updateSetting('password.require_letter', String(this.settings.password_require_letter));
-        await updateSetting('password.require_uppercase', String(this.settings.password_require_uppercase));
-        await updateSetting('password.require_lowercase', String(this.settings.password_require_lowercase));
-        await updateSetting('password.require_digit', String(this.settings.password_require_digit));
-        await updateSetting('password.require_special', String(this.settings.password_require_special));
-        await updateSetting('password.rotation_enabled', String(this.settings.password_rotation_enabled));
-        await updateSetting('password.rotation_days', String(this.settings.password_rotation_days));
-        await updateSetting('password.rotation_notify_days_before', String(this.settings.password_rotation_notify_days_before));
-        await updateSetting('password.force_change_on_next_login', String(this.settings.password_force_change_on_next_login));
+        await updateSetting('password.require_letter', String(settings.password_require_letter));
+        await updateSetting('password.require_uppercase', String(settings.password_require_uppercase));
+        await updateSetting('password.require_lowercase', String(settings.password_require_lowercase));
+        await updateSetting('password.require_digit', String(settings.password_require_digit));
+        await updateSetting('password.require_special', String(settings.password_require_special));
+        await updateSetting('password.rotation_enabled', String(settings.password_rotation_enabled));
+        await updateSetting('password.rotation_days', String(settings.password_rotation_days));
+        await updateSetting('password.rotation_notify_days_before', String(settings.password_rotation_notify_days_before));
+        await updateSetting('password.force_change_on_next_login', String(settings.password_force_change_on_next_login));
+        saved = true;
         useDeletionsStore().notify({ prefix: 'Требования к паролю сохранены' });
       } catch (error) {
         console.error('Ошибка сохранения:', error);
-        useDeletionsStore().notify({ prefix: 'Ошибка сохранения настроек', type: 'error' });
+        useDeletionsStore().notify({
+          prefix: 'Не удалось сохранить все настройки. Часть изменений могла сохраниться.',
+          type: 'error',
+        });
       } finally {
         this.saving = false;
+        this.savingSecurity = false;
       }
+      await this.fetchRotationStatus(saved);
     },
 
 
@@ -1224,22 +1233,8 @@ export default {
   background: var(--accent);
 }
 
-/* Блок состояния сроков: справочные числа перед тем, как включать проверку.
-   Тревожная подложка только у предупреждения о почте. */
 .rotation-title {
   margin-top: 28px;
-}
-
-.rotation-status {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin-bottom: 16px;
-  font-size: 14px;
-}
-
-.rotation-status p {
-  margin: 0;
 }
 
 .rotation-actions {
@@ -1248,11 +1243,11 @@ export default {
   gap: 8px;
 }
 
-.rotation-warning {
-  padding: 10px 12px;
-  border-radius: var(--radius-md);
-  background: var(--warning-bg);
-  color: var(--warning-text);
+@media (max-width: 480px) {
+  .rotation-actions .btn {
+    padding-inline: 8px;
+    width: 100%;
+  }
 }
 
 .switch--disabled {
