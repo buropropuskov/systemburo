@@ -548,6 +548,22 @@ const previewOpen = ref(false);
 const previewBuffer = ref(null);
 const previewLoading = ref(false);
 const previewError = ref('');
+let previewSeq = 0;
+let previewOpenedByTour = false;
+
+// Смена карточки, снятие выбора или исчезновение бланка завершают его просмотр.
+// Повторное чтение той же детали после отметки не должно закрывать окно.
+watch(
+  [
+    selectedId,
+    () => detail.value?.attachment?.application_id,
+    () => detail.value?.attachment?.attachment_id,
+    () => detail.value?.attachment?.has_blank,
+  ],
+  () => { if (previewOpen.value) closePreview(); },
+  { flush: 'sync' },
+);
+
 // Токен последовательности: быстрые клики по карточкам пускают параллельные
 // запросы детали в общий ref, и медленный ответ предыдущего вложения мог бы
 // затереть актуальный (#632). Применяем только ответ последнего запроса.
@@ -809,11 +825,12 @@ function retryDetail() {
   if (detailAttemptId.value !== null) return selectAttachment(detailAttemptId.value);
 }
 
-// Открывается по явному клику на текущей детали; модалка-оверлей блокирует список,
-// так что гонки с переключением вложения нет. Двойной клик гасит :disabled по previewLoading.
+// Кнопка и обучение открывают одно окно. При закрытии запрос может остаться
+// в пути, а следующее открытие может быть даже для того же вложения.
 async function openPreview() {
   const att = detail.value?.attachment;
-  if (!att) return;
+  if (!att?.has_blank || selectedId.value !== att.attachment_id || previewOpen.value) return;
+  const seq = ++previewSeq;
   previewOpen.value = true;
   previewError.value = '';
   previewBuffer.value = null;
@@ -825,16 +842,20 @@ async function openPreview() {
     const perms = usePermissionsStore();
     const withDocuments = perms.hasPermission('detail.documents')
       && perms.hasPermission('detail.documents.export');
-    previewBuffer.value = await previewBlank(att.application_id, att.attachment_id, { withDocuments });
+    const buffer = await previewBlank(att.application_id, att.attachment_id, { withDocuments });
+    if (seq === previewSeq) previewBuffer.value = buffer;
   } catch {
-    previewError.value = 'Не удалось загрузить бланк для предпросмотра';
+    if (seq === previewSeq) previewError.value = 'Не удалось загрузить бланк для предпросмотра';
   } finally {
-    previewLoading.value = false;
+    if (seq === previewSeq) previewLoading.value = false;
   }
 }
 
 function closePreview() {
+  previewSeq++;
+  previewOpenedByTour = false;
   previewOpen.value = false;
+  previewLoading.value = false;
   previewBuffer.value = null;
   previewError.value = '';
 }
@@ -877,7 +898,6 @@ watch(
  * открывать файл - половина объяснения. Открываем предпросмотр по сигналу и
  * закрываем, когда сигнал гаснет; чужое окно не трогаем.
  */
-let previewOpenedByTour = false;
 watch(
   () => [useOnboardingStore().revealOpen, detail.value?.attachment?.has_blank],
   ([target, hasBlank]) => {
@@ -888,7 +908,6 @@ watch(
       return;
     }
     if (!previewOpenedByTour) return;
-    previewOpenedByTour = false;
     closePreview();
   },
 );
@@ -901,6 +920,7 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+  closePreview();
   listSeq++;
   detailSeq++;
   clearTimeout(searchTimer);
