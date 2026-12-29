@@ -432,7 +432,7 @@
                   autocorrect="off"
                   autocapitalize="off"
                   spellcheck="false"
-                  @change="updateUserInfo(selectedUser)"
+                  @change="updateUserInfo(selectedUser, 'last_name')"
                 >
               </div>
 
@@ -447,7 +447,7 @@
                   autocorrect="off"
                   autocapitalize="off"
                   spellcheck="false"
-                  @change="updateUserInfo(selectedUser)"
+                  @change="updateUserInfo(selectedUser, 'middle_name')"
                 >
               </div>
 
@@ -474,7 +474,7 @@
                   autocorrect="off"
                   autocapitalize="off"
                   spellcheck="false"
-                  @change="updateUserInfo(selectedUser)"
+                  @change="updateUserInfo(selectedUser, 'position')"
                 >
               </div>
             </div>
@@ -491,7 +491,7 @@
                   autocorrect="off"
                   autocapitalize="off"
                   spellcheck="false"
-                  @change="updateUserInfo(selectedUser)"
+                  @change="updateUserInfo(selectedUser, 'first_name')"
                 >
               </div>
 
@@ -508,7 +508,7 @@
                   autocapitalize="off"
                   spellcheck="false"
                   @input="onPhoneInput($event, 'selectedUser')"
-                  @change="updateUserInfo(selectedUser)"
+                  @change="updateUserInfo(selectedUser, 'phone')"
                 >
               </div>
 
@@ -528,7 +528,7 @@
               <div class="detail-group">
                 <label class="detail-label">Email:</label>
                 <input
-                  v-model="selectedUser.email"
+                  v-model="profileEmail"
                   class="lk-input"
                   :placeholder="selectedUser.pd_hidden ? 'Данные скрыты' : 'Введите email'"
                   :disabled="selectedUser.pd_hidden"
@@ -537,7 +537,8 @@
                   autocorrect="off"
                   autocapitalize="off"
                   spellcheck="false"
-                  @change="updateUserInfo(selectedUser)"
+                  :readonly="mailLocked"
+                  @change="saveEmail"
                 >
               </div>
             </div>
@@ -569,7 +570,7 @@
             <div class="detail-group detail-group--checkbox">
               <ToggleSwitch
                 :model-value="!!selectedUser.is_important"
-                @update:model-value="val => { selectedUser.is_important = val; updateUserInfo(selectedUser); }"
+                @update:model-value="val => { selectedUser.is_important = val; updateUserInfo(selectedUser, 'is_important'); }"
               >
                 Важный пользователь
               </ToggleSwitch>
@@ -615,7 +616,7 @@
                     Генерировать
                   </button>
                   <button
-                    :disabled="!changePasswordValid"
+                    :disabled="!changePasswordValid || mailBlocksPassword(selectedUser)"
                     class="save-password-btn"
                     title="Сохранить пароль"
                     aria-label="Сохранить пароль"
@@ -649,32 +650,29 @@
                   </li>
                 </ul>
               </div>
-              <p
-                class="field-note"
-                data-testid="change-password-mail-note"
-              >
-                {{ changePasswordNote }}
-              </p>
+              <UserPasswordMailNote
+                :state="mailState"
+                :note="changePasswordNote"
+                @check="checkEmail"
+                @save="saveEmail"
+              />
             </div>
           </div>
 
-          <!-- Смена пароля с отправкой письмом (#1910): закрывает случай
-               «работник потерял пароль». До этого пароль придумывали руками и
-               диктовали по телефону, то есть он проходил через третьи уши. -->
           <div
             v-if="selectedUser.is_active !== false"
             class="rotate-row"
           >
             <button
               class="lk-button lk-button--secondary"
-              :disabled="rotatingPassword"
+              :disabled="rotatingPassword || mailBlocksPassword(selectedUser)"
               data-testid="user-rotate-password"
               @click="rotateUserPassword(selectedUser)"
             >
-              {{ rotatingPassword ? 'Отправляем...' : 'Сменить пароль и отправить письмом' }}
+              {{ rotatingPassword ? 'Меняем пароль...' : (isNarrow ? 'Сменить и выслать пароль' : 'Сменить пароль и отправить письмом') }}
             </button>
             <span class="rotate-row__hint">
-              Система придумает пароль по действующим требованиям и отправит его работнику на почту.
+              {{ passwordMailNotes.rotate }}
             </span>
           </div>
 
@@ -1013,6 +1011,8 @@ import { isOnline, formatSeenShort, seenTitle, lastSeenSortKey } from '@/utils/p
 import { buildSearchVariants, matchesSearch } from '@/utils/searchVariants'
 import { openFromSearchLink } from '@/mixins/openFromSearchLink'
 import SearchComponent from './SearchComponent.vue';
+import UserPasswordMailNote from './admin/UserPasswordMailNote.vue';
+import userPasswordMail from './admin/userPasswordMail';
 import UserBulkActions from './admin/UserBulkActions.vue';
 import RefreshButton from './RefreshButton.vue';
 import PasswordInput from './ui/PasswordInput.vue';
@@ -1056,6 +1056,7 @@ export default {
   components: { RegistrySortButton,
     SearchComponent,
     UserBulkActions,
+    UserPasswordMailNote,
     RefreshButton,
     PasswordInput,
     ConfirmationModal,
@@ -1073,7 +1074,7 @@ export default {
     UserBulkOperationsModal,
     AppIcon,
   },
-  mixins: [openFromSearchLink((vm) => vm.allUsers, 'selectUser', undefined, 'userSearch')],
+  mixins: [userPasswordMail, openFromSearchLink((vm) => vm.allUsers, 'selectUser', undefined, 'userSearch')],
   props: {
     refreshUsers: { type: Function, default: null },
     allUsers: { type: Array, required: true },
@@ -1317,24 +1318,6 @@ export default {
       if (!this.newUser.password) return this.createEmailFilled;
       return this.createPasswordValid;
     },
-    /**
-     * Подсказка под полем пароля в карточке: куда уйдёт заданный пароль. Адрес
-     * не печатаем - у работника без согласия на обработку данных сервер его не
-     * присылает, и подставить туда нечего.
-     */
-    changePasswordNote() {
-      // Работник поста свой пароль не меняет: ни формы в кабинете, ни требования
-      // при входе у него нет, пароль ведёт бюро пропусков (#2280).
-      const forced = this.selectedUserIsSecurity
-        ? 'Менять пароль работник поста не может - выдайте ему новый здесь.'
-        : 'Сменить пароль при первом входе система попросит сама.';
-      if (!this.selectedUser) return forced;
-      if (this.selectedUser.email) {
-        return `Новый пароль уйдёт работнику письмом на его почту. ${forced}`;
-      }
-      if (this.selectedUser.pd_hidden) return forced;
-      return `Адрес почты не указан - передайте пароль работнику лично. ${forced}`;
-    },
     createSession() {
       return userCreationSession(useAuthStore());
     },
@@ -1385,6 +1368,10 @@ export default {
         this.accessUser = fresh && fresh.is_active !== false ? fresh : null;
         // Сверка прав не должна стирать ввод в открытой карточке профиля.
         if (!fresh) return this.closeEditModal();
+        if (!!fresh.pd_hidden !== !!this.selectedUser.pd_hidden) {
+          this.selectedUser = { ...fresh, newPassword: this.selectedUser.newPassword || '' };
+          return;
+        }
         for (const key of ['role_id', 'is_admin', 'is_super_admin', 'is_active', 'is_banned', 'ban_reason']) {
           this.selectedUser[key] = fresh[key];
         }
@@ -1971,7 +1958,7 @@ export default {
       }
     },
     
-    async updateUserInfo(user) {
+    async updateUserInfo(user, field) {
       try {
         const payload = {
           position: user.position || null,
@@ -1984,11 +1971,11 @@ export default {
           // Пустая строка, а не null: сервер трактует отсутствие ключа как «не
           // трогай поле», поэтому `|| null` делал очистку невозможной - стереть
           // почту или телефон в карточке было нельзя, значение просто возвращалось.
-          payload.last_name = user.last_name ?? '';
-          payload.first_name = user.first_name ?? '';
-          payload.middle_name = user.middle_name ?? '';
-          payload.email = user.email ?? '';
-          payload.phone = user.phone ?? '';
+          for (const key of ['last_name', 'first_name', 'middle_name', 'email', 'phone']) {
+            if (field && field !== key) continue;
+            if (key === 'email' && this.mailBlocksPassword(user)) continue;
+            payload[key] = user[key] ?? '';
+          }
         }
         const response = await apiRequest(`/users/${user.username}/info`,
           {
@@ -2002,7 +1989,12 @@ export default {
           useDeletionsStore().notify({ prefix: 'Не удалось обновить данные: ', bold: errorData.message || 'ошибка', type: 'error' });
           this.$emit('fetch-users');
         } else {
-          this.$emit('user-updated', user);
+          // До ответа контакт мог стать скрытым. Не восстанавливаем из старой
+          // карточки ни данные пользователя, ни видимость его полей.
+          const current = this.allUsers.find(u => u.id === user.id && u.username === user.username);
+          if (!current || (current.pd_hidden && !user.pd_hidden)) return;
+          const changes = field ? { [field]: payload[field] } : payload;
+          this.$emit('user-updated', { username: user.username, ...changes });
         }
       } catch (error) {
         console.error("Ошибка сети при обновлении информации:", error);
@@ -2095,7 +2087,7 @@ export default {
         } else {
           const type = this.userTypes.find(t => t.id === user.type_id);
           if (type) user.user_type = type.name;
-          this.$emit('user-updated', user);
+          this.$emit('user-updated', { username: user.username, type_id: user.type_id, user_type: user.user_type });
         }
       } catch (error) {
         console.error("Ошибка сети при обновлении типа пользователя:", error);
@@ -2120,7 +2112,7 @@ export default {
         } else {
           const org = this.organizations.find(o => o.id === user.organization_id);
           if (org) user.organization = org.name;
-          this.$emit('user-updated', user);
+          this.$emit('user-updated', { username: user.username, organization_id: user.organization_id, organization: user.organization });
         }
       } catch (error) {
         console.error("Ошибка сети при обновлении организации:", error);
@@ -2145,7 +2137,7 @@ export default {
         } else {
           const comp = this.companies.find(c => c.id === user.company_id);
           if (comp) user.company = comp.name;
-          this.$emit('user-updated', user);
+          this.$emit('user-updated', { username: user.username, company_id: user.company_id, company: user.company });
         }
       } catch (error) {
         console.error("Ошибка сети при обновлении компании:", error);
@@ -2154,25 +2146,20 @@ export default {
       }
     },
     
-    /**
-     * Смена пароля работнику с отправкой письмом. Пароль в интерфейсе не
-     * показывается намеренно: он уходит владельцу учётной записи, а не тому,
-     * кто нажал кнопку.
-     */
+    // Сброс подтверждает только постановку письма. Сам пароль в интерфейс не передаётся.
     async rotateUserPassword(user) {
+      if (this.rotatingPassword || this.mailBlocksPassword(user)) return;
       this.rotatingPassword = true;
       try {
         const response = await apiRequest(`/users/${user.username}/rotate-password`, { method: 'POST' });
-        if (response.ok) {
-          useDeletionsStore().notify({
-            prefix: 'Новый пароль отправлен на почту работника ',
-            bold: user.username,
-          });
+        const result = await response.json().catch(() => null);
+        if (response.ok && result === 'Password rotated') {
+          useDeletionsStore().notify({ bold: 'Пароль изменён, письмо поставлено в очередь' });
         } else {
-          const errorData = await response.json().catch(() => ({}));
           useDeletionsStore().notify({
             prefix: 'Не удалось сменить пароль: ',
-            bold: errorData.message || 'ошибка',
+            bold: user.pd_hidden && response.status === 400 && !user.is_banned && !response.ok
+              ? 'проверьте возможность отправки письма' : result?.message || 'нет подтверждения от сервера',
             type: 'error',
           });
         }
@@ -2185,6 +2172,7 @@ export default {
     },
 
     async changeUserPassword(user) {
+      if (this.mailBlocksPassword(user)) return;
       if (!user.newPassword) {
         useDeletionsStore().notify({ bold: 'Введите новый пароль', type: 'error' });
         return;
@@ -2203,13 +2191,13 @@ export default {
           }
         );
 
-        if (response.ok) {
+        const result = await response.json().catch(() => null);
+        if (response.ok && result === 'Password updated successfully') {
           user.newPassword = "";
           this.$emit('fetch-users');
-          useDeletionsStore().notify({ prefix: 'Пароль пользователя ', bold: user.username, suffix: ' изменён' });
+          useDeletionsStore().notify({ bold: 'Пароль изменён' });
         } else {
-          const errorData = await response.json();
-          useDeletionsStore().notify({ prefix: 'Не удалось изменить пароль: ', bold: errorData.message || 'ошибка', type: 'error' });
+          useDeletionsStore().notify({ prefix: 'Не удалось изменить пароль: ', bold: result?.message || 'нет подтверждения от сервера', type: 'error' });
         }
       } catch (error) {
         console.error("Ошибка сети при изменении пароля:", error);
