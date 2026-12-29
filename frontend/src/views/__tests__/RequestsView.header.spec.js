@@ -36,7 +36,7 @@ function kpis(wrapper) {
     .map(card => [card.get('.kpi-lab').text(), card.get('.kpi-val').text().replace(/\u00a0/g, ' ')]));
 }
 
-/** Ответы шапки: показатели за час и счётчики ленты. */
+/** Ответы шапки: показатели журнала и счётчики ленты. */
 function mockHeader({ stats = {}, realtime = null } = {}) {
   apiRequest.mockImplementation((path) => {
     if (path.startsWith('/request-logs/stats')) {
@@ -67,7 +67,12 @@ describe('Мониторинг запросов, шапка раздела', () 
     await flushPromises();
 
     expect(kpis(wrapper)['Запросов в журнале']).toBe('353 093');
-    expect(kpis(wrapper)['Доля ошибок за час'], 'час назван в подписи: у аналитики своя доля ошибок за период').toBe('0.4%');
+    const label = 'Доля ошибок в\u00a0журнале';
+    expect(kpis(wrapper)[label], 'в шапке доля за весь журнал, у аналитики свой период').toBe('0.4%');
+    const errorLabel = wrapper.findAll('.rv-stats .kpi-lab').find(el => el.text() === label);
+    expect(errorLabel.attributes('title')).toBe(
+      'Доля записей с кодом HTTP 400 и выше среди всех сохранённых записей журнала. Фильтры и период графика на неё не влияют.'
+    );
     expect(kpis(wrapper)['Сейчас'], 'счётчик ленты показывает и секунду, и минуту').toBe('2/с 118/мин');
     // Прежняя строка подписей со значениями ушла целиком: два способа показать
     // одно число человек сверяет глазами дважды.
