@@ -273,14 +273,11 @@ export function analyticsKpis(totals) {
 /**
  * Показатели шапки раздела. Отдаются тем же перечнем, что и сводка аналитики:
  * ряд карточек в шапке и ряд карточек на вкладке рисует один компонент.
- * Порог доли ошибок здесь 5%: шапка считает за последний час, где одиночный
- * сбой даёт заметный процент, а сводка - за период в сутках. По той же причине
- * час назван прямо в подписях: на вкладке аналитики рядом стоит карточка с той
- * же долей ошибок за выбранный период, и одинаковая подпись читалась бы как
- * расхождение чисел.
+ * В шапке доля ошибок рассчитана по всем сохранённым записям журнала.
+ * В аналитике тот же показатель относится к выбранному периоду.
  *
  * @param {{total?: number, today?: number, median_duration?: number, p95_duration?: number,
- *          error_rate?: number, requests_per_minute?: number}} stats показатели за час
+ *          error_rate?: number, requests_per_minute?: number}} stats показатели журнала
  * @param {{last_second_count?: number, last_minute_count?: number}} realtime счётчики ленты
  * @returns {Array<{label: string, value: string, sub?: string, hint?: string, bad?: boolean, live?: boolean}>}
  */
@@ -299,8 +296,9 @@ export function headerKpis(stats, realtime) {
       hint: 'Медиана и 95-й перцентиль времени ответа за последний час. Долгоживущие подписки на события не учитываются: у них в журнале записано время жизни соединения, а не время ответа.'
     },
     {
-      label: 'Доля ошибок за час', value: `${Number(s.error_rate || 0).toFixed(1)}%`,
-      bad: Number(s.error_rate) > 5, hint: 'Доля ответов с кодом 4xx и 5xx за последний час.'
+      label: 'Доля ошибок в\u00a0журнале', value: `${Number(s.error_rate || 0).toFixed(1)}%`,
+      bad: Number(s.error_rate) > 5,
+      hint: 'Доля записей с кодом HTTP 400 и выше среди всех сохранённых записей журнала. Фильтры и период графика на неё не влияют.'
     },
     {
       label: 'Запросов в минуту', value: Number(s.requests_per_minute || 0).toFixed(1),
