@@ -17,7 +17,7 @@ async function unwrap(res, fallback) {
  * пользователя. Форма - `models.PushStatusResponse` (internal/models/push_subscription.go).
  */
 export async function getWebPushStatus() {
-  const res = await apiRequest('/notifications/push/status');
+  const res = await apiRequest('/notifications/push/status', { localServerErrors: true });
   return unwrap(res, 'Не удалось получить статус push-уведомлений');
 }
 

@@ -33,7 +33,7 @@
       Управление устройствами доступно только владельцу учётной записи.
     </p>
     <p
-      v-else-if="loading && !devices.length"
+      v-else-if="loading && !devices.length && !delivery"
       role="status"
     >
       Загрузка устройств…
@@ -96,13 +96,28 @@
       Этот браузер не поддерживает push-уведомления.
     </p>
 
-    <p
-      v-else-if="!serverConfigured"
-      class="webpush__state"
-      data-testid="webpush-not-configured"
+    <div
+      v-else-if="delivery"
+      class="webpush__row delivery"
+      :data-testid="delivery === 'disabled' ? 'webpush-not-configured' : 'webpush-delivery'"
     >
-      Push-уведомления пока не настроены на сервере - обратитесь к администратору.
-    </p>
+      <div role="status">
+        <strong>Уведомления в этом браузере</strong>
+        <p class="webpush__hint">
+          {{ deliveryHint }}
+        </p>
+      </div>
+      <button
+        v-if="delivery !== 'disabled'"
+        class="lk-button lk-button--secondary"
+        type="button"
+        data-testid="webpush-retry"
+        :disabled="locked || delivery === 'checking'"
+        @click="retryDelivery"
+      >
+        {{ delivery === 'checking' ? 'Проверка…' : 'Повторить' }}
+      </button>
+    </div>
 
     <template v-else>
       <div
@@ -178,7 +193,7 @@
         />
       </div>
       <div
-        v-if="!currentDevice && !loading"
+        v-if="!currentDevice && !loading && !delivery"
         class="webpush__row"
       >
         <span>Не удалось определить текущее устройство.</span>
@@ -235,7 +250,9 @@ const {
   iosNeedsInstall,
   iosNeedsSafariBrowser,
   permission,
-  serverConfigured,
+  delivery,
+  retryDelivery,
+  listFailed,
   devices,
   currentDevice,
   loading,
@@ -248,16 +265,26 @@ const {
 
 const saving = ref(false);
 const locked = computed(() => saving.value || busy.value || loading.value);
+const deliveryHint = computed(() => ({
+  paused: 'Не удалось подтвердить доставку. Настройка сохранена.',
+  unknown: 'Не удалось проверить настройки уведомлений.',
+  disabled: 'Уведомления отключены на сервере. Обратитесь к администратору.',
+  checking: 'Проверяем, можно ли получать уведомления.',
+})[delivery.value]);
 const modeHint = computed(() => {
   if (!currentDevice.value?.is_personal) {
     return 'После выхода уведомления приостановятся. Включите, если устройством пользуетесь только вы.';
   }
+  if (delivery.value) return 'Проверка присутствия отключена.';
   return enabledOnDevice.value
     ? 'После выхода уведомления приходят до 90 дней с последнего входа. Проверка присутствия отключена.'
     : 'Проверка присутствия отключена. Для доставки после выхода включите уведомления в этом браузере.';
 });
-const deviceRows = computed(() => devices.value.map(row =>
-  row.current ? { ...row, push_active: enabledOnDevice.value } : row));
+const deviceRows = computed(() => devices.value.map(row => {
+  if (listFailed.value) return { ...row, push_active: false, deliveryState: 'unknown' };
+  if (delivery.value === 'disabled') return { ...row, push_active: false };
+  return row.current ? { ...row, push_active: enabledOnDevice.value, deliveryState: delivery.value } : row;
+}));
 
 async function changeMode(personal, details) {
   if (!currentDevice.value || locked.value || auth.isImpersonating) return;
@@ -374,5 +401,11 @@ async function changeMode(personal, details) {
 @media (max-width: 767.98px) {
   .webpush__title { font-size: 18px; }
   .webpush__row { gap: 10px; }
+}
+.delivery { container-type: inline-size; flex-wrap: wrap; }
+.delivery > div { flex: 1 1 270px; }
+.delivery > button { flex-shrink: 0; }
+@container (max-width: 400px) {
+  .delivery > button { padding: 8px 14px; }
 }
 </style>
