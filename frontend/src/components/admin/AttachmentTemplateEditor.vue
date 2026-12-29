@@ -816,6 +816,11 @@ button:disabled { opacity:.5; cursor:default; }
 .pop { position:absolute; top:100%; left:0; padding:8px; background:var(--surface); border:1px solid var(--border); border-radius:18px; box-shadow:0 12px 36px #16193021; display:grid; }
 .pop button,.pop .toggle-switch { text-align:left; color:var(--text); padding:11px 14px; border-radius:11px; }
 .pop button:hover { background:var(--accent-tint); }
+@media (max-width: 767.98px) and (max-height: 460px) {
+  /* Высота окна без шапки с ручкой, строки книги и нижней панели. */
+  .pop { padding-block: 3px; max-height: calc(90dvh - 190px); overflow-y: auto; }
+  .pop button { min-height: 36px; padding-block: 8px; }
+}
 .pagegrid { display:grid; position:relative; grid-template-columns:minmax(0,1fr) min(405px,43vw); grid-template-rows:minmax(0,1fr); height:clamp(280px,calc(90dvh - 211px),690px); }
 .pagegrid.single { grid-template-columns:1fr; }
 .pagegrid > :is(aside,section:not(.paper)) { min-height:0; min-width:0; border-left:1px solid var(--border); overflow:auto; }
@@ -847,6 +852,25 @@ button:disabled { opacity:.5; cursor:default; }
   .pagegrid:not(.sheet-on) > .paper,.sheet-on > :not(.paper),.pagegrid:has(.versions) .empty { display:none; }
   .paper { padding:6px; }
   .status { font-size:12px; }
+}
+@media (max-width: 767.98px) {
+  :global(.te-modal-rounded > .base-modal__body:has(> .screen-switch):not(:has(> .load-frame))) {
+    display: flex;
+    flex-direction: column;
+  }
+  .booktop, .screen-switch { flex: none; }
+  .screen-switch + .pagegrid { min-height: 132px; flex: 1 1 auto; }
+}
+@media (max-width: 767.98px) and (max-height: 409.98px) {
+  /* На коротком экране прокручиваем панели над списком, сохраняя нижние кнопки. */
+  :global(.te-modal-rounded:has(.base-dropdown[data-dropdown-open="true"])) { height: 90dvh; }
+  :global(.te-modal-rounded > .base-modal__body:has(.base-dropdown[data-dropdown-open="true"])) {
+    scroll-snap-type: y mandatory;
+  }
+  .screen-switch + .pagegrid:has(.base-dropdown[data-dropdown-open="true"]) {
+    min-height: 100%;
+    scroll-snap-align: end;
+  }
 }
 @media(max-width:570px) {
   .confirm { display:grid; grid-template-columns:1fr; }

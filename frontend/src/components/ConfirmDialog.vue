@@ -178,6 +178,12 @@ export default {
   font-family: inherit;
 }
 
+@media (max-width: 359px) {
+  .confirm-dialog__btn {
+    padding-inline: 12px;
+  }
+}
+
 .confirm-dialog__btn--cancel {
   background: var(--surface-2);
   color: var(--text);

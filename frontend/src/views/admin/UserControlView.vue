@@ -27,6 +27,7 @@ export default {
     return {
       allUsers: [],
       usersRequest: 0,
+      mailUpdates: null,
     };
   },
   methods: {
@@ -34,6 +35,9 @@ export default {
       // Первый запрос инициирует UserControl. Поздний ответ после сохранения
       // не должен возвращать старую роль в карточку.
       const request = ++this.usersRequest;
+      // Пока читается список, карточка может подтвердить новый адрес или
+      // скрытие контактов. Остальные поля, включая права, берём из списка.
+      this.mailUpdates = new Map();
       try {
         // include_archived=true: UserControl фильтрует активных/архивных клиентски.
         const response = await apiRequest('/users/all?include_archived=true', { method: 'GET' });
@@ -48,15 +52,24 @@ export default {
           return;
         }
         if (request !== this.usersRequest) return;
-        this.allUsers = data.map(user => ({ ...user, newPassword: '' }));
+        this.allUsers = data.map(user => {
+          const saved = this.mailUpdates.get(user.id);
+          const contact = !user.pd_hidden && saved?.username === user.username ? saved : null;
+          return { ...user, ...contact, newPassword: '' };
+        });
         return this.allUsers;
       } catch (error) {
         console.error('Ошибка сети при загрузке пользователей:', error);
+      } finally {
+        if (request === this.usersRequest) this.mailUpdates = null;
       }
     },
     handleUserUpdated(updatedUser) {
       const index = this.allUsers.findIndex(u => u.username === updatedUser.username);
-      if (index !== -1) {
+      if (index !== -1 && (updatedUser.id == null || this.allUsers[index].id === updatedUser.id)) {
+        if (updatedUser.id != null && Object.hasOwn(updatedUser, 'email')) {
+          this.mailUpdates?.set(updatedUser.id, updatedUser);
+        }
         this.allUsers[index] = { ...this.allUsers[index], ...updatedUser };
       }
     },
