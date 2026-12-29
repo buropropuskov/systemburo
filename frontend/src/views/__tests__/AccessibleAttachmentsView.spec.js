@@ -61,6 +61,7 @@ import {
 } from '@/api/applications';
 import { getOrganizations, getCompanies } from '@/api/organizations';
 import { previewBlank } from '@/api/attachment-templates';
+import { useOnboardingStore } from '@/stores/onboarding';
 
 const stubs = {
   AdminPageShell: { template: '<div><slot /></div>' },
@@ -654,5 +655,138 @@ describe('AccessibleAttachmentsView - подпись ручного вложен
 
     expect(wrapper.text()).toContain('Разовый пропуск');
     expect(wrapper.text()).not.toContain('добавлено вручную');
+  });
+});
+
+describe('Предпросмотр при смене вложения и повторном открытии', () => {
+  const button = '[data-testid="aa-preview-blank"]';
+  const loading = '[data-testid="aa-preview-loading"]';
+  const error = '[data-testid="aa-preview-error"]';
+  const pending = [];
+  const file = (version) => Uint8Array.of(version).buffer;
+
+  beforeEach(async () => {
+    pending.length = 0;
+    previewBlank.mockImplementation(() => new Promise((resolve, reject) => {
+      pending.push({ resolve, reject });
+    }));
+    getAccessibleAttachments.mockImplementation(async ({ night }) => {
+      const items = night ? [makeItem(2)] : [makeItem(1), makeItem(2)];
+      return { items, meta: { total: items.length } };
+    });
+    getAccessibleAttachmentDetail.mockImplementation(async (id) => ({
+      attachment: makeItem(id, { application_id: 40 + id, has_blank: true }),
+    }));
+    wrapper = mountView();
+    await flushPromises();
+  });
+
+  async function open(index = 0) {
+    await wrapper.findAll('[data-testid="aa-card"]')[index].trigger('click');
+    await flushPromises();
+    expect(wrapper.get(button).element.disabled).toBe(false);
+    await wrapper.get(button).trigger('click');
+    expect(wrapper.find(loading).exists()).toBe(true);
+  }
+
+  async function close() {
+    wrapper.getComponent('.modal-stub').vm.$emit('close');
+    await flushPromises();
+    expect(wrapper.find('.modal-stub').exists()).toBe(false);
+    expect(wrapper.get(button).element.disabled).toBe(false);
+  }
+
+  function expectFile(buffer) {
+    expect(wrapper.find(loading).exists()).toBe(false);
+    expect(wrapper.find(error).exists()).toBe(false);
+    expect(wrapper.getComponent('.xlsx-stub').props('fileBuffer')).toBe(buffer);
+  }
+
+  it('после закрытия не сохраняет запоздалый файл в скрытом окне', async () => {
+    await open();
+    await close();
+    pending[0].resolve(file(1));
+    await flushPromises();
+    expect(wrapper.vm.previewBuffer).toBeNull();
+    expect(wrapper.find('.modal-stub').exists()).toBe(false);
+  });
+
+  it('даёт сразу выбрать другой бланк и сохраняет его при поздней ошибке первого', async () => {
+    await open();
+    await close();
+    await open(1);
+    const second = file(2);
+    pending[1].resolve(second);
+    await flushPromises();
+    pending[0].reject(new Error('Ошибка первого запроса'));
+    await flushPromises();
+    expectFile(second);
+  });
+
+  it('при повторе того же вложения первый ответ не снимает ожидание нового', async () => {
+    await open();
+    await close();
+    await wrapper.get(button).trigger('click');
+    expect(previewBlank.mock.calls[0]).toEqual(previewBlank.mock.calls[1]);
+    pending[0].resolve(file(1));
+    await flushPromises();
+    expect(wrapper.find(loading).exists()).toBe(true);
+    expect(wrapper.find('.xlsx-stub').exists()).toBe(false);
+    expect(wrapper.vm.previewBuffer).toBeNull();
+
+    pending[1].reject(new Error('Ошибка текущего запроса'));
+    await flushPromises();
+    expect(wrapper.find(error).exists()).toBe(true);
+    await close();
+    await wrapper.get(button).trigger('click');
+    const fresh = file(3);
+    pending[2].resolve(fresh);
+    await flushPromises();
+    expectFile(fresh);
+  });
+
+  it('сброс карточки закрывает незавершённый просмотр и гасит позднюю ошибку', async () => {
+    await open();
+    await wrapper.get('.refresh-stub').trigger('click');
+    await flushPromises();
+    expect(wrapper.find('.modal-stub').exists()).toBe(false);
+    pending[0].reject(new Error('Запрос до сброса'));
+    await flushPromises();
+    expect(wrapper.vm.previewError).toBe('');
+    await open(1);
+    pending[1].resolve(file(2));
+    await flushPromises();
+  });
+
+  it.each(['успех', 'ошибка'])('обучение открывает бланк после фильтра, поздний результат первого — %s', async (outcome) => {
+    const tour = useOnboardingStore();
+    // Курс раскрывает карточку перед открытием окна и снимает выбор на шаге фильтров.
+    async function revealBlank() {
+      tour.setRevealOpen('first-attachment');
+      await flushPromises();
+      tour.setRevealOpen('attachment-blank');
+      await flushPromises();
+      expect(wrapper.find(loading).exists()).toBe(true);
+    }
+
+    await revealBlank();
+    tour.setRevealOpen('accessible-filters');
+    await flushPromises();
+    expect(wrapper.find('.modal-stub').exists()).toBe(false);
+    expect(wrapper.find('.detail-stub').exists()).toBe(false);
+    await wrapper.get('[data-testid="aa-filter-night"]').trigger('click');
+    await flushPromises();
+    await revealBlank();
+    expect(previewBlank.mock.calls.map(([app, id]) => [app, id])).toEqual([[41, 1], [42, 2]]);
+    const second = file(2);
+    pending[1].resolve(second);
+    await flushPromises();
+    expectFile(second);
+
+    if (outcome === 'успех') pending[0].resolve(file(1));
+    else pending[0].reject(new Error('Первый бланк недоступен'));
+    await flushPromises();
+    expect(wrapper.get('.detail-stub').text()).toBe('2');
+    expectFile(second);
   });
 });
