@@ -54,16 +54,13 @@
         font-size: clamp(13px, 2.5vw, 17px);
         padding: 4px 8px;
     }
-    .create__blank-sticky--stuck .create__blank-title--inline {
+    .create__blank-title--inline {
         display: block;
-        position: absolute;
-        top: 0;
-        align-self: flex-start;
         margin: 0;
         text-align: center;
         font-size: 22px;
         padding: 8px 24px;
-        /* Плашка читабельна поверх формы в обеих темах. */
+        /* Название остаётся непрозрачным на полупрозрачной подложке. */
         background: var(--surface);
     }
 }

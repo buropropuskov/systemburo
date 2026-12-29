@@ -34,21 +34,17 @@
         @attachment-renamed="handleAttachmentRenamed"
       />
 
-      <!-- На телефоне заголовок повторяется под шапкой только после прокрутки
-           селектора, чтобы было видно, какое вложение заполняешь. -->
-      <div
-        ref="blankSentinel"
-        class="create__blank-sentinel"
-        aria-hidden="true"
-      />
-      <div
-        class="create__blank-sticky"
-        :class="{ 'create__blank-sticky--stuck': blankStuck }"
+      <MobileAttachmentHeading
+        ref="blankHeading"
+        :get-selector="() => $refs.blankSelector?.$el"
       >
-        <h4 class="create__blank-title create__blank-title--inline" :title="currentFormTitle">
+        <h4
+          class="create__blank-title create__blank-title--inline"
+          :title="currentFormTitle"
+        >
           {{ currentFormTitle }}
         </h4>
-      </div>
+      </MobileAttachmentHeading>
 
       <div
         v-if="selectedAttachment"
@@ -444,6 +440,7 @@ import UniversalBindingModal from './UniversalBindingModal.vue';
 import ApplicationSuccessModal from './ApplicationSuccessModal.vue';
 import CustomFieldsSection from './CustomFieldsSection.vue';
 import TextConstructor from '@/components/text-constructor/TextConstructorLazy';
+import MobileAttachmentHeading from './MobileAttachmentHeading.vue';
 import ApplicationRecipientsRow from './ApplicationRecipientsRow.vue';
 import DuplicateConflictModal from './DuplicateConflictModal.vue';
 import SchedulePlaceWarningPanel from './SchedulePlaceWarningPanel.vue';
@@ -504,6 +501,7 @@ export default {
         CustomFieldsSection,
         TextConstructor,
         ApplicationRecipientsRow,
+        MobileAttachmentHeading,
         DuplicateConflictModal,
         ApplicationConfirmation,
         BlankImportPanel
@@ -514,8 +512,6 @@ export default {
             message: '',
             // Только ID файлов, уже загруженных при явной попытке подачи.
             applicationFileIds: [],
-            // Прилип ли заголовок вложения к верху (для подложки и границы при скролле).
-            blankStuck: false,
             // Конфликт дублирования (#952): на странице уже есть черновик, а из ЛК пришёл
             // дубль - показываем модалку "Заменить / Объединить / Отмена".
             showDuplicateConflict: false,
@@ -1031,29 +1027,8 @@ export default {
         this.loadAllUnloadingPlaces();
         this.loadLicensePlateFormats();
         this.loadPassageTables();
-
-        this.initBlankStickyObserver();
-    },
-    beforeUnmount() {
-        if (this._blankObserver) this._blankObserver.disconnect();
     },
     methods: {
-        /**
-         * Заголовок вложения «прилипает» под шапкой при скролле формы. Sentinel
-         * перед ним уходит за верхнюю линию (шапка 55px) - значит заголовок
-         * закреплён, включаем подложку и границу (blankStuck).
-         */
-        initBlankStickyObserver() {
-            if (typeof IntersectionObserver === 'undefined') return;
-            const sentinel = this.$refs.blankSentinel;
-            if (!sentinel) return;
-            this._blankObserver = new IntersectionObserver(
-                ([entry]) => { this.blankStuck = !entry.isIntersecting; },
-                { rootMargin: '-56px 0px 0px 0px', threshold: 0 },
-            );
-            this._blankObserver.observe(sentinel);
-        },
-
         async loadPassageTables() {
             try {
                 const response = await apiRequest("/system-tables", {
@@ -1726,7 +1701,8 @@ export default {
             this.$nextTick(() => {
                 const el = this.$el && this.$el.querySelector('.form__data');
                 if (!el) return;
-                const top = el.getBoundingClientRect().top + window.scrollY - 64;
+                const bandHeight = this.$refs.blankHeading?.getHeight?.() ?? 0;
+                const top = el.getBoundingClientRect().top + window.scrollY - 64 - bandHeight;
                 window.scrollTo({ top: Math.max(top, 0), behavior: 'smooth' });
             });
         },
@@ -3420,19 +3396,6 @@ export default {
 
 
 
-    /* На десктопе inline-заголовок скрыт (он в шапке) - обёртка не должна занимать
-       место; на мобилке @media переопределит на sticky-контейнер. */
-    .create__blank-sticky {
-        display: contents;
-    }
-
-    /* Маркер для IntersectionObserver: ловит момент закрепления заголовка. */
-    .create__blank-sentinel {
-        height: 0;
-    }
-
-
-
     .form__data {
         display: flex;
         position: relative;
@@ -3483,21 +3446,10 @@ export default {
             padding-bottom: 12px;
         }
 
-        /* Повторное название не занимает места и не сдвигает форму при прокрутке. */
-        .create__blank-sticky {
-            position: sticky;
-            top: var(--mobile-header-height, 55px);
-            z-index: 5;
-            display: flex;
-            justify-content: center;
-            height: 0;
-        }
-
-
-
         .create__container {
+            --form-gap: 12px;
             flex-direction: column;
-            gap: 12px;
+            gap: var(--form-gap);
         }
 
         .form__header {
