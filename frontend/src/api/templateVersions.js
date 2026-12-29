@@ -24,7 +24,9 @@ async function requestVersion(id, state, operation, long = false) {
   })
   if (!response.ok) {
     const data = await response.json().catch(() => null)
-    throw new Error(data?.message || 'Не удалось обработать бланк')
+    const error = new Error(data?.message || 'Не удалось обработать бланк')
+    error.status = response.status
+    throw error
   }
   return response
 }

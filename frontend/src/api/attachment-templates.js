@@ -12,8 +12,9 @@ export async function getTemplate(uniqueAttachmentID) {
   return res.json();
 }
 
-export async function listTemplates(uniqueAttachmentID) {
-  const res = await apiRequest(`/attachments/${uniqueAttachmentID}/templates`);
+export async function listTemplates(uniqueAttachmentID, { localServerErrors = false } = {}) {
+  const res = await apiRequest(`/attachments/${uniqueAttachmentID}/templates`, { localServerErrors });
+  if (localServerErrors && !res.ok) throw new Error('Не удалось обновить версии');
   return res.json();
 }
 

@@ -29,7 +29,8 @@ const templates = ref([])
 const fields = ref([])
 const current = ref(null)
 const active = computed(() => templates.value.find(t => t.is_active))
-const activeId = computed(() => active.value?.id || 0)
+const versionsUnknown = ref(false)
+const activeId = computed(() => versionsUnknown.value ? null : active.value?.id || 0)
 const sheet = shallowRef(null)
 const sample = shallowRef(null)
 const file = shallowRef(null)
@@ -75,6 +76,11 @@ const editing = computed(() => mode.value === 'all' || mode.value === 'edit')
 const ready = computed(() => Boolean(sheet.value))
 const loading = computed(() => opening.value || (busy.value && !ready.value && mode.value !== 'history'))
 
+// Подтверждение относится к той версии, которую видел пользователь при открытии.
+watch(activeId, () => {
+  if (dialog.value === 'disable' || dialog.value === 'save') dialog.value = ''
+}, { flush: 'sync' })
+
 watch(menu, (shown, _, onCleanup) => {
   if (!shown) return
   // BaseModal handles the backdrop and Escape. Dismiss on any other control
@@ -93,11 +99,18 @@ watch(menu, (shown, _, onCleanup) => {
   })
 })
 const status = computed(() => {
+  if (versionsUnknown.value) return 'Обновите версии'
   if (changingRange.value) return 'Примените границы списка или отмените изменение'
   if (current.value?.is_draft && !dirty.value) return 'Черновик · ' + (activeId.value ? 'действует версия ' + activeId.value : 'генерация выключена')
   if (!activeId.value) return 'Нет действующей версии'
   const note = dirty.value ? 'Есть изменения · ' : ''
   return note + 'Действует версия ' + activeId.value
+})
+const compactStatus = computed(() => {
+  if (versionsUnknown.value) return status.value
+  if (dirty.value) return 'Изменено'
+  if (current.value?.is_draft) return 'Черновик'
+  return activeId.value ? 'Версия ' + activeId.value : 'Выкл.'
 })
 const sampleCounts = computed(() => {
   const { maxListRows, listStartRow, listEndRow, itemsMaxListRows } = form.value
@@ -111,6 +124,10 @@ const labels = computed(() => {
   return mappings.value.map(m => ({ ...m, fieldLabel: dict.get(m.field_path) || 'Недоступное поле' }))
 })
 const colorMap = computed(() => new Map(mappings.value.map(m => [m.cell_ref, '#515de2'])))
+const modalNotes = {
+  disable: 'Новые бланки не будут формироваться. Все сохранённые версии останутся доступны.',
+  leave: 'Если выйти без сохранения, изменения в редакторе будут потеряны.',
+}
 const modalTitles = {
   upload: 'Заменить файл', disable: 'Отключить генерацию?',
   save: 'Сохранить версию', leave: 'Сохранить изменения?',
@@ -192,6 +209,7 @@ async function reload() {
 }
 watch(() => [props.show, props.uniqueAttachmentId], () => {
   generation++
+  versionsUnknown.value = false
   busy.value = false
   previous.value = null
   resetEditor(null, null)
@@ -252,11 +270,37 @@ function state(activate) {
     file: file.value, activate, mappings: mappings.value, form: form.value, separator: separator.value,
   }
 }
+async function refreshVersions() {
+  const ticket = generation
+  dialog.value = ''
+  try {
+    const list = await listTemplates(props.uniqueAttachmentId, { localServerErrors: true })
+    if (ticket !== generation) return
+    if (!Array.isArray(list)) throw new Error()
+    templates.value = list
+    const opened = list.find(t => t.id === current.value?.id)
+    if (opened) {
+      current.value.is_active = opened.is_active
+      current.value.is_draft = opened.is_draft
+    }
+    versionsUnknown.value = false
+    return true
+  } catch {
+    if (ticket !== generation) return
+    versionsUnknown.value = true
+    if (mode.value === 'history') edit()
+    throw new Error('Не удалось сверить действующую версию. Нажмите «Версии», чтобы повторить проверку.')
+  }
+}
 function save(activate) {
+  if (activate && (versionsUnknown.value || dialog.value !== 'save')) return
   const ticket = generation
   const leave = dialog.value === 'leave'
   return run('save', 'Не удалось сохранить версию бланка', async () => {
-    const saved = await saveTemplateVersion(props.uniqueAttachmentId, state(activate))
+    const saved = await saveTemplateVersion(props.uniqueAttachmentId, state(activate)).catch(async e => {
+      if (ticket === generation && e?.status === 409) await refreshVersions()
+      throw e
+    })
     if (ticket !== generation) return
     if (activate) templates.value.forEach(t => { t.is_active = false })
     templates.value.unshift(saved)
@@ -289,10 +333,16 @@ function downloadVersion(t) {
 }
 function history() {
   if (!finishRange()) return
+  if (versionsUnknown.value) {
+    return run('version', 'Не удалось обновить версии', async () => {
+      if (await refreshVersions()) history()
+    })
+  }
   edit()
   mode.value = 'history'
 }
 function changeVersion(action, t) {
+  if (versionsUnknown.value || (action === 'disable' && dialog.value !== 'disable')) return
   if (dirty.value && (action !== 'delete' || current.value?.id === t.id)) {
     report('Сначала сохраните изменения в черновике')
     return
@@ -309,11 +359,7 @@ function changeVersion(action, t) {
     })[action]()
     if (ticket !== generation) return
     if (result?.message) {
-      if (!dirty.value) {
-        const list = await listTemplates(id)
-        if (ticket !== generation) return
-        if (Array.isArray(list)) templates.value = list
-      }
+      await refreshVersions()
       throw new Error(result.message)
     }
     dialog.value = ''
@@ -401,8 +447,9 @@ function viewerFailed(reason) {
         >{{ attachmentName }}</span>
       </div>
       <ToggleSwitch
+        :key="activeId"
         :model-value="!!activeId"
-        :disabled="busy || loading || !!loadError"
+        :disabled="busy || loading || !!loadError || versionsUnknown"
         input-label="Генерация бланка"
         @update:model-value="toggle"
       >
@@ -495,7 +542,7 @@ function viewerFailed(reason) {
         </div>
         <div class="space" />
         <button
-          v-if="templates.length"
+          v-if="templates.length || versionsUnknown"
           class="text"
           aria-label="Версии"
           :disabled="busy"
@@ -653,7 +700,7 @@ function viewerFailed(reason) {
         <span
           class="status"
           :title="status"
-        ><span class="wide">{{ status }}</span><span class="compact">{{ dirty ? 'Изменено' : current?.is_draft ? 'Черновик' : activeId ? 'Версия ' + activeId : 'Выкл.' }}</span></span>
+        ><span class="wide">{{ status }}</span><span class="compact">{{ compactStatus }}</span></span>
         <button
           class="lk-button lk-button--ghost"
           :disabled="busy"
@@ -709,11 +756,8 @@ function viewerFailed(reason) {
           Взять текущие привязки и границы
         </ToggleSwitch>
       </template>
-      <p v-else-if="dialog === 'disable'">
-        Новые бланки не будут формироваться. Все сохранённые версии останутся доступны.
-      </p>
-      <p v-else-if="dialog === 'leave'">
-        Если выйти без сохранения, изменения в редакторе будут потеряны.
+      <p v-else-if="modalNotes[dialog]">
+        {{ modalNotes[dialog] }}
       </p>
       <template v-else>
         <p>Файл, границы списков и привязки сохранятся вместе. Черновик можно открыть в разделе «Версии».</p>
@@ -781,7 +825,7 @@ function viewerFailed(reason) {
         <button
           v-else
           class="lk-button lk-button--primary"
-          :disabled="busy || !!previewError"
+          :disabled="busy || !!previewError || versionsUnknown"
           @click="save(true)"
         >
           Сохранить и включить
