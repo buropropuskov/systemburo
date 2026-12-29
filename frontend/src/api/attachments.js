@@ -37,6 +37,16 @@ export async function listAllAttachments() {
   return unwrap(res, 'Не удалось загрузить вложения');
 }
 
+export async function isAttachmentAvailable(id) {
+  const res = await apiRequest(`/attachments/${id}`, { localServerErrors: true });
+  if (res.status === 404) return false;
+  const attachment = await unwrap(res, 'Не удалось проверить тип вложения');
+  if (attachment?.id !== id || typeof attachment.is_active !== 'boolean') {
+    throw new Error('Не удалось проверить тип вложения');
+  }
+  return attachment.is_active;
+}
+
 /**
  * autoExport - тумблер файлового архива (#1615): писать ли бланки этого типа в
  * файловый архив. Указатель по смыслу - оставляем его undefined, если вызывающий
