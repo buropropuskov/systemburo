@@ -4,6 +4,7 @@ import { nextTick } from 'vue'
 import { createPinia, setActivePinia } from 'pinia'
 import UserControl from '@/components/UserControl.vue'
 import { apiRequest } from '@/api/client'
+import { useDeletionsStore } from '@/stores/deletions'
 
 vi.mock('@/api/settings', () => ({
   getPasswordPolicy: vi.fn().mockResolvedValue({
@@ -131,6 +132,30 @@ describe('UserControl - пароль при заведении учётной з
     const payload = JSON.parse(call[1].body)
     expect(payload.password).toBe('')
     expect(payload.email).toBe('worker@example.org')
+  })
+
+  it.each([
+    ['автоматический пароль', true, true, ' создан. Письмо с паролем поставлено в очередь'],
+    ['ручной пароль с почтой', false, true, ' создан'],
+    ['ручной пароль без почты', false, false, ' создан'],
+  ])('сообщение после создания пользователя — %s', async (_title, generated, hasEmail, suffix) => {
+    wrapper = mountUserControl()
+    await flushPromises()
+    const notify = vi.spyOn(useDeletionsStore(), 'notify').mockImplementation(() => {})
+    await wrapper.setData({
+      newUser: {
+        ...wrapper.vm.newUser,
+        username: 'newworker',
+        type_id: 1,
+        organization_id: 1,
+        password: generated ? '' : 'A1'.repeat(5),
+        email: hasEmail ? 'worker@example.org' : '',
+      },
+    })
+
+    await wrapper.vm.createUser()
+
+    expect(notify).toHaveBeenCalledExactlyOnceWith({ prefix: 'Пользователь ', bold: 'newworker', suffix })
   })
 
   it('подсказка про письмо появляется в форме, когда адрес заполнен', async () => {

@@ -1934,7 +1934,7 @@ export default {
           useDeletionsStore().notify({
             prefix: 'Пользователь ',
             bold: createdName,
-            suffix: mailed ? ' создан, пароль отправлен на почту' : ' создан',
+            suffix: mailed ? ' создан. Письмо с паролем поставлено в очередь' : ' создан',
           });
         } else {
           const errorData = await response.json();
