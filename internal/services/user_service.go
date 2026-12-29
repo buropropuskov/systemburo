@@ -310,10 +310,12 @@ func (s *userService) Create(ctx context.Context, callerUserID int, req models.R
 		return err
 	}
 
-	// Письмо с учётными данными уходит всякий раз, когда есть куда: работник
-	// должен узнать логин и пароль от системы, а не по телефону от того, кто
-	// завёл ему учётную запись.
-	sendLetter := hasEmail && s.mailReady()
+	// Сохраняем проверенный адрес до записи карточки. При создании пользователя
+	// BeforeSave заменяет Email в модели зашифрованным значением.
+	var welcomeRecipient string
+	if hasEmail && s.mailReady() {
+		welcomeRecipient = *req.Email
+	}
 
 	// Отсчёт срока действия пароля начинается с момента заведения учётной записи
 	// (#1907): иначе новый работник попадал бы под первую же плановую смену.
@@ -352,7 +354,7 @@ func (s *userService) Create(ctx context.Context, callerUserID int, req models.R
 		// целиком ведёт бюро пропусков (#2280).
 		MustChangePassword: !securityAccount,
 	}
-	if err := s.createWithWelcomeLetter(ctx, &user, req.Password, sendLetter); err != nil {
+	if err := s.createWithWelcomeLetter(ctx, &user, req.Password, welcomeRecipient); err != nil {
 		if strings.Contains(err.Error(), "unique") || strings.Contains(err.Error(), "duplicate") {
 			return echo.NewHTTPError(http.StatusBadRequest, "Username already exists")
 		}
@@ -382,7 +384,7 @@ func (s *userService) Create(ctx context.Context, callerUserID int, req models.R
 // очередь письмо с учётными данными. Одной транзакцией: сбой между записями
 // оставил бы работника с паролем, которого он не видел, или письмо с паролем от
 // учётной записи, которой нет.
-func (s *userService) createWithWelcomeLetter(ctx context.Context, user *models.User, password string, sendLetter bool) error {
+func (s *userService) createWithWelcomeLetter(ctx context.Context, user *models.User, password, recipient string) error {
 	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := tx.Create(user).Error; err != nil {
 			return err
@@ -393,11 +395,11 @@ func (s *userService) createWithWelcomeLetter(ctx context.Context, user *models.
 		if err := recordUsedPassword(ctx, tx, user.ID, user.Password); err != nil {
 			return err
 		}
-		if !sendLetter {
+		if recipient == "" {
 			return nil
 		}
 		return s.mail.Enqueue(ctx, tx, MailMessage{
-			To:           *user.Email,
+			To:           recipient,
 			Subject:      "Учётная запись в системе бюро пропусков",
 			Body:         accountCreatedLetterBody(*user, password, s.baseURL),
 			TemplateCode: MailTemplateAccountCreated,
