@@ -489,7 +489,7 @@ watch(() => props.mode, value => { if (value === 'all') fromList.value = false }
   container-type: inline-size;
 }
 .binding-panel :deep(h3), .binding-panel :deep(h4), .binding-panel :deep(p) { margin: 0; }
-.binding-panel :deep(button:not(.lk-button)), .text {
+.binding-panel :deep(button:not(.lk-button, .base-dropdown__button, .base-dropdown__item)), .text {
   background: none;
   border: none;
   padding: 0;
@@ -498,7 +498,7 @@ watch(() => props.mode, value => { if (value === 'all') fromList.value = false }
   cursor: pointer;
   text-align: left;
 }
-.binding-panel :deep(button:not(.lk-button):hover), .binding-panel :deep(.text), .remove-body .text { color: var(--accent-text); }
+.binding-panel :deep(button:not(.lk-button, .base-dropdown__button, .base-dropdown__item):hover), .binding-panel :deep(.text), .remove-body .text { color: var(--accent-text); }
 .binding-panel :deep(.text), .remove-body .text { color: var(--accent-text); font-weight: 550; }
 .binding-panel :deep(.danger), .remove-body .danger { color: var(--danger-text); }
 .binding-panel :deep(button:focus-visible) { outline: 2px solid var(--accent); outline-offset: -2px; }
@@ -599,6 +599,17 @@ watch(() => props.mode, value => { if (value === 'all') fromList.value = false }
 .binding-panel :deep(.unit) { padding-bottom: 19px; border-top: 1px solid var(--border); }
 .remove-body { padding: 19px 26px 26px; line-height: 1.55; overflow-wrap: anywhere; color: var(--text-muted); }
 .lk-button.remove { background: var(--danger); border-color: var(--danger); color: white; }
+.binding-panel:has(.base-dropdown[data-dropdown-open="true"]) {
+  container-type: size;
+  scroll-snap-type: y mandatory;
+}
+.binding-panel :deep(.base-dropdown[data-dropdown-open="true"]) { scroll-snap-align: center; }
+.binding-panel :deep(.base-dropdown__menu) {
+  position: static;
+  margin-top: 5px;
+  max-height: calc(100cqh - 48px);
+}
+.binding-panel :deep(.base-dropdown__options) { overscroll-behavior: contain; }
 @container (max-width: 355px) {
   .binding-panel .tabs { gap: 14px; padding: 0 12px; font-size: 13px; }
   .binding-panel .side, .binding-panel .pad { padding: 16px 12px; }

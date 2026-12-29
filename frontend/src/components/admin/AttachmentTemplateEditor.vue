@@ -848,6 +848,25 @@ button:disabled { opacity:.5; cursor:default; }
   .paper { padding:6px; }
   .status { font-size:12px; }
 }
+@media (max-width: 767.98px) {
+  :global(.te-modal-rounded > .base-modal__body:has(> .screen-switch):not(:has(> .load-frame))) {
+    display: flex;
+    flex-direction: column;
+  }
+  .booktop, .screen-switch { flex: none; }
+  .screen-switch + .pagegrid { min-height: 132px; flex: 1 1 auto; }
+}
+@media (max-width: 767.98px) and (max-height: 409.98px) {
+  /* На коротком экране прокручиваем панели над списком, сохраняя нижние кнопки. */
+  :global(.te-modal-rounded:has(.base-dropdown[data-dropdown-open="true"])) { height: 90dvh; }
+  :global(.te-modal-rounded > .base-modal__body:has(.base-dropdown[data-dropdown-open="true"])) {
+    scroll-snap-type: y mandatory;
+  }
+  .screen-switch + .pagegrid:has(.base-dropdown[data-dropdown-open="true"]) {
+    min-height: 100%;
+    scroll-snap-align: end;
+  }
+}
 @media(max-width:570px) {
   .confirm { display:grid; grid-template-columns:1fr; }
   .confirm .space { display:none; }
