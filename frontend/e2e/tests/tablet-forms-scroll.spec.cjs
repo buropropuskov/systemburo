@@ -86,6 +86,42 @@ test('tablet registry: scroll page, load another page on demand, preserve deskto
   }
 });
 
+test('phone application: the attachment heading has a translucent band only after scrolling', async ({ page }) => {
+  await tabletFixtures(page);
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto('/new-application');
+  await page.getByTestId('picker-add').click();
+  await page.locator('.picker-add-menu__item').filter({ hasText: 'Сотрудники' }).click();
+  const add = page.getByTestId('app-files-add');
+  const band = page.locator('.create__blank-band');
+  await expect(add).toBeVisible();
+  await expect(band).toBeHidden();
+  await add.evaluate(button => {
+    window.scrollBy({ top: button.getBoundingClientRect().top - 120, behavior: 'instant' });
+  });
+  await expect(band).toBeVisible();
+  await expect(band).toHaveText(await page.locator('.create__blank-title--header').textContent());
+  const geometry = await band.evaluate(el => {
+    const rect = el.getBoundingClientRect();
+    const header = document.querySelector('.theheader').getBoundingClientRect();
+    const css = getComputedStyle(el);
+    return {
+      full: rect.left === 0 && rect.right === innerWidth,
+      pinned: Math.abs(rect.top - header.bottom) < 1,
+      translucent: css.backgroundColor.includes('0.82') && css.backdropFilter === 'blur(6px)',
+    };
+  });
+  expect(geometry).toEqual({ full: true, pinned: true, translucent: true });
+  await add.click({ trial: true });
+  await page.getByRole('button', { name: 'Файлы-черновики' }).click();
+  await expect(page.locator('.draft-heading')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.draft-heading')).toBeHidden();
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+  await expect(band).toBeHidden();
+  expect(await noOverflow(page)).toBe(true);
+});
+
 test('phone application: readable inputs, phone/plate keyboards and nested modal retain input', async ({ page }) => {
   await tabletFixtures(page);
   await page.setViewportSize({ width: 390, height: 844 });
