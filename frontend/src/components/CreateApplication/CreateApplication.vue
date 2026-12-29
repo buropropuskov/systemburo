@@ -55,7 +55,6 @@
         class="create__form"
         data-testid="ob-app-form"
       >
-
         <div class="form__header">
           <TextConstructor
             v-model="message"
@@ -69,13 +68,21 @@
                 v-model="applicationFileIds"
                 defer-upload
                 :defer-buffer="deferBuffer"
-                :disabled="isSubmitting"
+                :disabled="isSubmitting || !!submissionChanges?.unchecked"
                 @pending-change="pendingFileCount = $event"
               />
             </template>
           </TextConstructor>
-
-          <div class="form__submit-bar">
+          <SubmittedApplicationChanges
+            v-if="submissionChanges"
+            :result="submissionChanges"
+            :files="deferBuffer.files"
+            @start="startNewApplication"
+          />
+          <div
+            v-else
+            class="form__submit-bar"
+          >
             <div
               class="consent-section"
               data-testid="ob-app-consent"
@@ -89,14 +96,14 @@
               />
               <div
                 class="submit-button-container"
-                :data-testid="'create-app-submit-wrapper'"
+                data-testid="create-app-submit-wrapper"
                 @mouseenter="tooltipMouseEnter"
                 @mouseleave="tooltipMouseLeave"
               >
                 <button
                   class="send-all-btn"
                   data-testid="create-app-button-submit"
-                  :disabled="!canSubmit || isSubmitting"
+                  :disabled="(!canSubmit && !awaitingSubmission) || isSubmitting || checkingSubmission"
                   @click="submitApplication"
                 >
                   <span
@@ -104,11 +111,8 @@
                     class="send-all-btn__spinner"
                     aria-hidden="true"
                   />
-                  {{ isSubmitting ? 'Отправляем...' : 'Отправить заявку' }}
+                  {{ isSubmitting ? 'Отправляем...' : awaitingSubmission && !canSubmit ? 'Проверить отправку' : 'Отправить заявку' }}
                 </button>
-                <!-- Честный статус долгой подачи (эпик blank-import, срез E2E3): большой
-                     импортированный список отправляется дольше обычного, кнопка одна
-                     "погасла" читалась бы как зависшая форма. -->
                 <div
                   v-if="isSubmitting"
                   class="submit-progress-hint"
@@ -132,27 +136,17 @@
                       :key="idx"
                       class="tooltip-section"
                     >
-                      <div
-                        v-if="section.type === 'global'"
-                        class="tooltip-global"
-                      >
-                        <div class="tooltip-section-title">
+                      <div :class="`tooltip-${section.type}`">
+                        <div
+                          v-if="section.type === 'global'"
+                          class="tooltip-section-title"
+                        >
                           Необходимо заполнить:
                         </div>
-                        <ul>
-                          <li
-                            v-for="(msg, i) in section.messages"
-                            :key="i"
-                          >
-                            {{ msg }}
-                          </li>
-                        </ul>
-                      </div>
-                      <div
-                        v-else-if="section.type === 'attachment'"
-                        class="tooltip-attachment"
-                      >
-                        <div class="tooltip-attachment-title">
+                        <div
+                          v-else
+                          class="tooltip-attachment-title"
+                        >
                           <span
                             class="attachment-clickable"
                             :data-attachment-key="section.attachmentKey"
@@ -363,6 +357,12 @@
         </div>
       </div>
 
+      <SubmittedApplicationChanges
+        v-else-if="submissionChanges"
+        :result="submissionChanges"
+        :files="deferBuffer.files"
+        @start="startNewApplication"
+      />
       <div
         v-else
         class="form-placeholder"
@@ -416,7 +416,7 @@ import { mapWithConcurrency } from '@/utils/mapWithConcurrency'
 import { useAuthStore } from '@/stores/auth'
 import { takePendingDuplicate } from './pendingDuplicate'
 import applicationLifetime from './applicationLifetime'
-import { prepareApplicationCommand, finishApplicationCommand, resetApplicationCommand } from '@/services/applicationCommand'
+import { prepareApplicationCommand, finishApplicationCommand } from '@/services/applicationCommand'
 import { usePermissionsStore } from '@/stores/permissions'
 import { downloadBlankTemplate as fetchBlankTemplate } from '@/api/blankImport'
 import applicationImportUpload from './applicationImportUpload'
@@ -429,6 +429,8 @@ import { formatRussianPhone, isValidRussianPhone } from '@/composables/useRussia
 import BlankSelector from '../BlankSelector.vue';
 import ApplicationFilesUpload from './ApplicationFilesUpload.vue';
 import applicationCommandRecovery from './applicationCommandRecovery';
+import { matchesSubmittedForm, rememberAppliedItem, submissionComposition } from './submittedForm';
+import SubmittedApplicationChanges from './SubmittedApplicationChanges.vue';
 import UserInfoRow from './UserInfoRow.vue';
 import DateRangeSection from './DateRangeSection.vue';
 import VehicleForm from './VehicleForm.vue';
@@ -486,6 +488,7 @@ export default {
     name: 'CreateApplication',
     components: {
         ApplicationFilesUpload,
+        SubmittedApplicationChanges,
         BlankSelector,
         SchedulePlaceWarningPanel,
         UserInfoRow,
@@ -825,7 +828,7 @@ export default {
         },
 
         canSubmit() {
-            return this.submitValidation.length === 0;
+            return !this.submissionChanges && !this.showSuccessModal && this.submitValidation.length === 0;
         },
 
         submitDisabledReason() {
@@ -2146,6 +2149,7 @@ export default {
             const index = items.findIndex(e => e.id === updatedItem.id);
             if (index !== -1) {
                 items.splice(index, 1, updatedItem);
+                rememberAppliedItem(this, updatedItem);
             }
         },
 
@@ -2261,7 +2265,7 @@ export default {
             // Гард от повторного клика: пока летит подача (проверки + сам POST,
             // включая время внутри модалки привязки и после неё), второй клик
             // по кнопке - no-op, а не второй параллельный прогон.
-            if (this.isSubmitting || this.formClosed) return;
+            if (this.isSubmitting || this.formClosed || this.showSuccessModal || this.submissionChanges || this.checkingSubmission) return;
             this.isSubmitting = true;
             // Модалка привязки доводит подачу до sendCompleteApplication сама
             // (confirmBinding/skipBinding) и сама снимает isSubmitting по
@@ -2639,16 +2643,18 @@ export default {
                 default: return [];
             }
         },
-        async sendCompleteApplication() {
-            if (this.formClosed) return;
+        async sendCompleteApplication(retryKey) {
+            if (this.formClosed || this.showSuccessModal || this.submissionChanges) return;
+            if (!retryKey && this._submitted) return this.recoverSubmittedCommand({ allowUnknown: true });
             if (this.attachments.length === 0) {
                 useDeletionsStore().notify({ prefix: 'Добавьте вложения для отправки', type: 'error' });
                 return;
             }
 
+            const composition = submissionComposition(this);
             const applicationData = {
                 message: this.message || null,
-                file_ids: this.applicationFileIds,
+                file_ids: [...this.applicationFileIds],
                 // Контракт подачи #1437: id, когда поле связано с записью справочника
                 // (профиль или выбранная подсказка), наименование - когда введено руками.
                 // Заполнять оба не нужно: при заданном id наименование не смотрится.
@@ -2717,49 +2723,10 @@ export default {
                     return;
                 }
 
-                const requiredUsers = [];
-                
-                if (this.organizationId) {
-                    try {
-                        const orgResponse = await apiRequest(`/organizations/${this.organizationId}/users`, {});
-                        
-                        if (orgResponse.ok) {
-                            const orgUsers = await orgResponse.json();
-                            orgUsers.forEach(user => {
-                                if (user.required_approval) {
-                                    requiredUsers.push({
-                                        user_id: user.id,
-                                        required_approval: true
-                                    });
-                                }
-                            });
-                        }
-                    } catch (error) {
-                        console.error("Ошибка при загрузке ответственных из организации:", error);
-                    }
-                }
-                
-                if (this.companyId) {
-                    try {
-                        const companyResponse = await apiRequest(`/companies/${this.companyId}/users`, {});
-                        
-                        if (companyResponse.ok) {
-                            const companyUsers = await companyResponse.json();
-                            companyUsers.forEach(user => {
-                                const alreadyAdded = requiredUsers.some(u => u.user_id === user.id);
-                                if (!alreadyAdded && user.required_approval) {
-                                    requiredUsers.push({
-                                        user_id: user.id,
-                                        required_approval: true
-                                    });
-                                }
-                            });
-                        }
-                    } catch (error) {
-                        console.error("Ошибка при загрузке ответственных из компании:", error);
-                    }
-                }
-
+                // Повтор той же команды использует исходный список. Загрузка
+                // справочника в другом порядке изменила бы тело запроса.
+                const requiredUsers = (retryKey ? this._submitted?.requiredUsers : null)
+                    ?? await this.loadRequiredResponsibles();
                 if (this.formClosed) return;
                 // Загрузка начинается только после валидации и решения о привязке.
                 // При повторной подаче используем ранее полученные ID.
@@ -2767,19 +2734,28 @@ export default {
                 if (this.pendingFileCount && !files?.hasPendingFiles?.()) {
                     throw new Error('Дождитесь загрузки формы и проверьте выбранные файлы');
                 }
-                if (files?.uploadPending) {
+                const name = this.deferBuffer?.files.length === 1 ? this.deferBuffer.files[0].name : null;
+                if (retryKey) {
+                    if (this.pendingFileCount || this.deferBuffer?.files.length ||
+                        (this._submitted && !matchesSubmittedForm(this, this._submitted))) return;
+                } else if (files?.uploadPending) {
                     applicationData.file_ids = await files.uploadPending();
                     if (this.formClosed) return;
+                    this.applicationFileIds = [...applicationData.file_ids];
+                    this.pendingFileCount = this.deferBuffer?.files.length ?? 0;
                 }
                 const finalRequestData = {
                     ...applicationData,
                     required_users: requiredUsers
                 };
 
-                command = await prepareApplicationCommand('application.submit', finalRequestData);
+                command = await prepareApplicationCommand('application.submit', finalRequestData, { retryKey });
                 finalRequestData.request_idempotency_key = command.key;
                 if (this.formClosed) return;
-                if (!command.result) this.trackSubmittedForm();
+                if (!command.result && !this._submitted) {
+                    this.trackSubmittedForm(command, composition, applicationData.file_ids.length === 1 ? name : null,
+                        applicationData.file_ids, requiredUsers);
+                }
                 const response = command.result ? { ok: true, json: async () => command.result } : await apiRequest("/applications/submit-complete-application", {
                     method: "POST",
                     body: JSON.stringify(finalRequestData),
@@ -2791,17 +2767,17 @@ export default {
                     const result = await response.json();
                     if (!result?.application_id || !result.application_number) throw new Error('Результат отправки не подтверждён. Проверь список заявок и повтори отправку без изменения формы.');
                     finishApplicationCommand(command, 'success');
-                    if (!this.formClosed) this.handleSubmissionResult(result);
+                    if (!this.formClosed) this.handleSubmissionResult(result, command.key);
                 } else {
                     const documentRevisionChanged = response.status === 409 && response.headers.get('X-Document-Revision-Changed') === 'true';
-                    finishApplicationCommand(command, response.status, { documentRevisionChanged });
+                    this.finishSubmissionAttempt(command, response.status, documentRevisionChanged);
                     if (this.formClosed) return;
                     if (documentRevisionChanged) this.refreshConfirmation();
                     const detail = documentRevisionChanged ? 'Подтвердите актуальную редакцию документа' : await response.text();
                     if (!this.formClosed) notifyApiError('Ошибка отправки заявки: ', detail, undefined, response.status);
                 }
             } catch (error) {
-                finishApplicationCommand(command, error.status);
+                this.finishSubmissionAttempt(command, error.status);
                 if (this.formClosed) return;
                 console.error('Ошибка отправки заявки:', error);
                 useDeletionsStore().notify({ prefix: 'Произошла ошибка при отправке заявки: ', bold: error.message, type: 'error' });
@@ -2862,8 +2838,8 @@ export default {
         },
 
         resetForm() {
+            this.clearSubmission();
             this.resetAttachmentSelection();
-            resetApplicationCommand('application.submit').catch(() => {});
             this.resetFileSelection();
             this.applicationNumber++;
 

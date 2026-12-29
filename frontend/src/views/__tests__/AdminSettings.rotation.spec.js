@@ -88,31 +88,34 @@ describe('AdminSettings: срок действия паролей', () => {
   })
 
   it('показывает, у скольких работников срок вышел, и что с ними будет', async () => {
-    const wrapper = await mountSettings({ mail_configured: true })
+    const wrapper = await mountSettings({ enabled: true, mail_configured: true })
     const block = wrapper.find('[data-testid="rotation-status"]')
 
     expect(block.text()).toContain('5')
     expect(block.text()).toContain('12')
     expect(block.text()).toContain('3')
-    expect(block.text()).toContain('задать новый')
-    expect(block.text()).toContain('адреса проставляет бюро')
+    expect(block.text()).toContain('сам задаёт новый при входе')
+    expect(block.text()).toContain('Без адреса работник не получит предупреждение по почте')
   })
 
   // Обещать рассылку нельзя: пароли по почте больше не ходят, и текст экрана -
   // единственное, откуда администратор об этом узнает.
   it('не обещает, что система сменит пароли и вышлет их письмами', async () => {
-    const wrapper = await mountSettings({ mail_configured: true })
+    const wrapper = await mountSettings({ enabled: true, mail_configured: true })
     const text = wrapper.find('[data-testid="rotation-status"]').text()
 
-    expect(text).toContain('не меняются и письмами не рассылаются')
+    expect(text).toContain('сам задаёт новый при входе')
+    expect(text).toContain('Система не высылает его по почте')
     expect(text).not.toContain('Под смену подпадает')
   })
 
   it('без почты числа остаются, но предупреждает о недоступном', async () => {
-    const wrapper = await mountSettings({ mail_configured: false })
+    const wrapper = await mountSettings({ enabled: true, mail_configured: false })
     const block = wrapper.find('[data-testid="rotation-status"]')
 
     expect(block.text()).toContain('Ближайшая проверка')
+    expect(block.text()).toContain('12')
+    expect(block.text()).toContain('3')
     expect(block.text()).toContain('Почта не настроена')
     expect(block.text()).toContain('предупреждения о скором')
   })
@@ -145,8 +148,19 @@ describe('AdminSettings: срок действия паролей', () => {
   })
 
   it('дата ближайшего прогона показывается человеческим форматом', async () => {
-    const wrapper = await mountSettings({ mail_configured: true })
+    const wrapper = await mountSettings({ enabled: true, mail_configured: true })
     expect(wrapper.vm.nextRotationRunText).toMatch(/\d{2}\.\d{2}\.\d{4}/)
+    expect(wrapper.get('[data-testid="rotation-status"]').text()).toContain(wrapper.vm.nextRotationRunText)
+  })
+
+  it('при выключенной проверке не обещает запуск даже при наличии даты в ответе', async () => {
+    const wrapper = await mountSettings({ enabled: false, mail_configured: false })
+    const text = wrapper.get('[data-testid="rotation-status"]').text()
+    expect(text).toContain('Плановая проверка отключена')
+    expect(text).toContain('Почта не настроена')
+    expect(text).toContain('Предупреждения о сроке пароля не отправляются')
+    expect(text).not.toContain('Ближайшая проверка')
+    expect(text).not.toMatch(/\d{2}\.\d{2}\.\d{4}/)
   })
 })
 
