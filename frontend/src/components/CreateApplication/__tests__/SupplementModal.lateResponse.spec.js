@@ -182,6 +182,117 @@ describe('SupplementModal — ответ после повторного отк�
     expect(wrapper.vm.comment).toBe('Новый комментарий');
   });
 
+  async function editAndConfirm(revision) {
+    await control('comment').setValue('Новый комментарий');
+    wrapper.vm.updateRow({ ...wrapper.vm.currentRows[0], itemName: 'Новый кабель' });
+    await wrapper.vm.$nextTick();
+    if (revision) {
+      wrapper.getComponent(ApplicationConfirmation).vm.$emit('update:modelValue', revision);
+      await wrapper.vm.$nextTick();
+      expect(wrapper.vm.consentGiven).toEqual(revision);
+    }
+  }
+
+  function expectEdits() {
+    expect(detail.showSupplementModal).toBe(true);
+    expect(control('comment').element.value).toBe('Новый комментарий');
+    expect(wrapper.vm.currentRows.map(row => row.itemName)).toEqual(['Новый кабель']);
+    expect(posts).toHaveLength(1);
+  }
+
+  it.each([
+    ['merged', 'ответ'],
+    ['pending', 'ответ'],
+    ['merged', 'сверка'],
+    ['pending', 'сверка'],
+  ])('%s, %s — правка той же строки требует новой отметки после принятия', async (status, source) => {
+    const result = { supplement_id: 5, number: 1, status };
+    if (source === 'сверка') {
+      finish(Response.json({ success: false, error: 'Ошибка сервера' }, { status: 500 }));
+      await flushPromises();
+      statusResult = { state: 'committed', result };
+    }
+    await editAndConfirm(posts[0].document_revision);
+    if (source === 'сверка') await control('submit').trigger('click');
+    else finish(ok(result));
+    await flushPromises();
+    await wrapper.setProps({ waitingForApproval: detail.awaitingSupplement });
+
+    expectEdits();
+    expect(detail.loadApplicationDetails).toHaveBeenCalledTimes(1);
+    expect(detail.awaitingSupplement).toBe(status === 'pending');
+    expect(wrapper.getComponent(ApplicationConfirmation).props('modelValue')).toBeNull();
+    expect(control('submit').element.disabled).toBe(true);
+    await confirmAndClick();
+    if (status === 'pending') {
+      expect(control('submit').element.disabled).toBe(true);
+      expect(posts).toHaveLength(1);
+    } else {
+      expect(posts).toHaveLength(2);
+      expect(posts[1].additions[0].items).toMatchObject([{ name: 'Новый кабель' }]);
+      expect(posts[1].request_idempotency_key).not.toBe(posts[0].request_idempotency_key);
+    }
+  });
+
+  it.each([
+    { name: 'прежняя редакция', change: {}, refresh: true },
+    { name: 'редакция ещё не отмечена', change: null, refresh: true },
+    { name: 'карточка открыта заново', change: {}, refresh: true, remount: true },
+    { name: 'другая публикация', change: { publication_id: 2 }, refresh: false },
+    { name: 'другая версия', change: { version: 2 }, refresh: false },
+    { name: 'другой хеш', change: { hash: 'next' }, refresh: false },
+  ])('поздний 409 со сменой документа — $name', async ({ change, refresh, remount }) => {
+    if (remount) {
+      wrapper.unmount();
+      wrapper = openModal();
+      await flushPromises();
+    }
+    const original = posts[0].document_revision;
+    const checked = change && { ...original, ...change };
+    await editAndConfirm(checked);
+    const previous = wrapper.getComponent(ApplicationConfirmation).element;
+    finish(Response.json({ success: false, error: 'Смена редакции' }, {
+      status: 409, headers: { 'X-Document-Revision-Changed': 'true' },
+    }));
+    await flushPromises();
+
+    expectEdits();
+    expect(wrapper.emitted('submitted')).toBeUndefined();
+    const confirmation = wrapper.getComponent(ApplicationConfirmation);
+    expect(confirmation.element !== previous).toBe(refresh);
+    expect(notify.mock.calls.filter(([message]) => message.type === 'error')).toEqual([[{
+      type: 'error',
+      bold: refresh
+        ? 'Подтвердите актуальную редакцию документа'
+        : 'Дополнение не отправлено. Проверьте данные и отправьте ещё раз.',
+    }]]);
+    expect(confirmation.props('modelValue')).toEqual(refresh ? null : checked);
+    expect(control('submit').element.disabled).toBe(refresh);
+    const next = refresh ? { publication_id: 2, version: 2, hash: 'next' } : checked;
+    if (refresh) {
+      confirmation.vm.$emit('update:modelValue', next);
+      await wrapper.vm.$nextTick();
+    }
+    await control('submit').trigger('click');
+    await flushPromises();
+    expect(posts).toHaveLength(2);
+    expect(posts[1].document_revision).toEqual(next);
+    expect(posts[1].request_idempotency_key).not.toBe(posts[0].request_idempotency_key);
+  });
+
+  it('обычный 409 не снимает отметку и не разрешает отправить правку без результата сверки', async () => {
+    const revision = posts[0].document_revision;
+    await editAndConfirm(revision);
+    finish(Response.json({ success: false, error: 'Смена редакции' }, { status: 409 }));
+    await flushPromises();
+    expect(wrapper.getComponent(ApplicationConfirmation).props('modelValue')).toEqual(revision);
+    await control('submit').trigger('click');
+    await flushPromises();
+    expect(fetch).toHaveBeenCalledWith(expect.stringContaining('/applications/operations/status'), expect.anything());
+    expectEdits();
+    expect(wrapper.emitted('submitted')).toBeUndefined();
+  });
+
   it('отказ по прежнему дополнению не стирает новые данные', async () => {
     await fill('Новый комментарий', 'Разъём');
     finish(Response.json({ success: false, error: 'Ошибка проверки' }, { status: 400 }));

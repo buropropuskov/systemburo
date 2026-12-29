@@ -20,6 +20,20 @@ function changed(form, draft) {
     return form.comment !== draft.comment || JSON.stringify(form.rowsByAttachment) !== JSON.stringify(draft.rowsByAttachment);
 }
 
+// Пока шёл запрос, в новом окне могли уже подтвердить другую редакцию.
+function handleRejectedRevision(form, rejected) {
+    const current = form.consentGiven;
+    const needsConfirmation = !current || (current.publication_id === rejected.publication_id
+        && current.version === rejected.version && current.hash === rejected.hash);
+    if (needsConfirmation) form.refreshConfirmation();
+    useDeletionsStore().notify({
+        bold: needsConfirmation
+            ? 'Подтвердите актуальную редакцию документа'
+            : 'Дополнение не отправлено. Проверьте данные и отправьте ещё раз.',
+        type: 'error',
+    });
+}
+
 // В повторно открытом окне могли изменить одну из строк или добавить новую.
 // Убираем только то, что в точности совпало с принятой частью этого же черновика.
 function removeSubmitted(form, draft) {
@@ -74,11 +88,15 @@ export default {
                         this.restoreSupplement(draft);
                     }
                     if (draft.pending) {
-                        const result = await draft.pending;
-                        if (!result || !current()) return;
+                        const outcome = await draft.pending;
+                        if (!outcome || !current()) return;
+                        if (outcome.rejectedRevision) {
+                            handleRejectedRevision(this, outcome.rejectedRevision);
+                            return;
+                        }
                         removeSubmitted(this, this.previousDraft);
                         this.previousDraft = null;
-                        this.acceptSubmittedResult(result, true);
+                        this.acceptSubmittedResult(outcome.result, true);
                     }
                     return;
                 }
@@ -97,6 +115,7 @@ export default {
                 type: 'success',
             });
             if (keepOpen) {
+                this.resetConfirmation();
                 this.$emit('submitted', result, { keepOpen: true });
             } else {
                 this.$emit('submitted', result);
@@ -111,13 +130,14 @@ export default {
             const appId = this.application.id;
             const seq = this.recoverySeq;
             const draft = snapshot(this);
+            const sentRevision = this.consentGiven;
             this.sendingDraft = draft;
             this.submitting = true;
-            let command, settle, accepted;
+            let command, settle, outcome;
             try {
                 const payload = {
                     comment: draft.comment.trim() || null, additions,
-                    data_approval: true, document_revision: this.consentGiven,
+                    data_approval: true, document_revision: sentRevision,
                 };
                 command = await prepareApplicationCommand(`application.supplement:${appId}`, payload);
                 if (!command.result) {
@@ -130,7 +150,7 @@ export default {
                     throw new Error('Результат отправки не подтверждён. Проверь список дополнений перед новой отправкой.');
                 }
                 finishApplicationCommand(command, 'success');
-                accepted = result;
+                outcome = { result };
                 if (this.disposed || appId !== this.application.id) return;
                 // При сверке статуса может подтвердиться предыдущая отправка, а новая ещё не уходила.
                 const keepOpen = Boolean(command.result) || seq !== this.recoverySeq || changed(this, draft);
@@ -140,14 +160,16 @@ export default {
             } catch (error) {
                 const documentRevisionChanged = error.status === 409 && error.documentRevisionChanged === true;
                 finishApplicationCommand(command, error.status, { documentRevisionChanged });
+                // Пересозданная карточка ждёт исход операции через draft.pending в том же сеансе.
+                if (documentRevisionChanged) outcome = { rejectedRevision: sentRevision };
                 if (this.disposed || appId !== this.application.id) return;
-                if (documentRevisionChanged && seq === this.recoverySeq) this.refreshConfirmation();
+                if (documentRevisionChanged) return handleRejectedRevision(this, sentRevision);
                 useDeletionsStore().notify({
                     bold: error.message || 'Не удалось отправить дополнение',
                     type: 'error',
                 });
             } finally {
-                settle?.(accepted);
+                settle?.(outcome);
                 this.sendingDraft = null;
                 this.submitting = false;
                 if (this.show === false) this.previousDraft = null;
