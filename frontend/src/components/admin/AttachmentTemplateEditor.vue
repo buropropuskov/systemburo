@@ -13,6 +13,7 @@ import { saveTemplateVersion, previewTemplateVersion } from '@/api/templateVersi
 import { isAttachmentAvailable } from '@/api/attachments'
 import TemplateBindingsPanel from './TemplateBindingsPanel.vue'
 import TemplateReviewPanel from './TemplateReviewPanel.vue'
+import TemplateVersionDialog from './TemplateVersionDialog.vue'
 import TemplateVersionsPanel from './TemplateVersionsPanel.vue'
 import TemplateCopyDialog from './TemplateCopyDialog.vue'
 import XlsxViewer from './XlsxViewer.vue'
@@ -130,20 +131,6 @@ const labels = computed(() => {
   return mappings.value.map(m => ({ ...m, fieldLabel: dict.get(m.field_path) || 'Недоступное поле' }))
 })
 const colorMap = computed(() => new Map(mappings.value.map(m => [m.cell_ref, '#515de2'])))
-const modalNotes = {
-  disable: 'Новые бланки не будут формироваться. Все сохранённые версии останутся доступны.',
-  leave: 'Если выйти без сохранения, изменения в редакторе будут потеряны.',
-}
-const modalTitles = {
-  upload: 'Заменить файл', disable: 'Отключить генерацию?',
-  save: 'Сохранить версию', leave: 'Сохранить изменения?',
-}
-const sourceTitles = {
-  missing: 'Исходная версия удалена',
-  unavailable: 'Тип вложения недоступен',
-  unknown: 'Не удалось проверить версии',
-}
-const dialogTitle = computed(() => dialog.value === 'source' ? sourceTitles[sourceIssue.value] : modalTitles[dialog.value])
 function message(e, fallback) {
   return typeof e?.message === 'string' && /[а-яё]/i.test(e.message) && !/[<>]/.test(e.message) ? e.message : fallback
 }
@@ -826,123 +813,27 @@ function viewerFailed(reason) {
     @close="dialog = ''"
     @apply="copyApplied"
   />
-  <BaseModal
-    v-if="dialogTitle"
-    :show="true"
-    width="min(565px,92vw)"
-    :z-index="1010"
-    :title="dialogTitle"
-    :closable="!busy"
-    @close="close"
-  >
-    <div class="details">
-      <template v-if="dialog === 'source'">
-        <p>Привязки и границы списков остались в этой вкладке.</p>
-        <p v-if="canReplace">
-          Выберите файл Excel, чтобы перенести правки в новый черновик. Действующий бланк не изменится.
-        </p>
-        <p v-else>
-          Оставьте вкладку открытой и повторите проверку, когда вложение станет доступно.
-        </p>
-      </template>
-      <template v-else-if="dialog === 'upload'">
-        <p>Файл откроется в редакторе. Сохранённые версии останутся без изменений.</p>
-        <b>{{ replacement?.name }}</b>
-        <p v-if="sourceIssue">
-          Перенесём текущие привязки и границы. Перед сохранением черновика проверьте ячейки.
-        </p>
-        <ToggleSwitch
-          v-else
-          v-model="keep"
-        >
-          Взять текущие привязки и границы
-        </ToggleSwitch>
-      </template>
-      <p v-else-if="modalNotes[dialog]">
-        {{ modalNotes[dialog] }}
-      </p>
-      <template v-else>
-        <p>Файл, границы списков и привязки сохранятся вместе. Черновик можно открыть в разделе «Версии».</p>
-        <b>{{ name }}</b>
-        <p>Привязок — {{ mappings.length }}<span v-if="form.maxListRows"> · Строки {{ form.listStartRow }}–{{ form.listEndRow }}</span></p>
-        <p
-          v-if="previewError"
-          role="alert"
-        >
-          {{ previewError }}
-        </p>
-      </template>
-    </div>
-    <template #actions>
-      <div class="bar confirm">
-        <button
-          v-if="dialog === 'leave'"
-          class="text danger"
-          :disabled="busy"
-          @click="emit('close')"
-        >
-          Выйти без сохранения
-        </button>
-        <div class="space" />
-        <button
-          v-if="dialog === 'save'"
-          class="lk-button lk-button--ghost"
-          :disabled="busy"
-          @click="save(false)"
-        >
-          Оставить черновиком
-        </button>
-        <button
-          v-else
-          class="lk-button lk-button--ghost"
-          :disabled="busy"
-          @click="dialog = ''"
-        >
-          {{ dialog === 'leave' || dialog === 'source' ? 'Остаться' : 'Отмена' }}
-        </button>
-        <button
-          v-if="dialog === 'source'"
-          class="lk-button lk-button--primary"
-          :disabled="busy"
-          @click="recover"
-        >
-          {{ canReplace ? 'Выбрать файл' : 'Повторить проверку' }}
-        </button>
-        <button
-          v-else-if="dialog === 'upload'"
-          class="lk-button lk-button--primary"
-          :disabled="busy"
-          @click="applyFile"
-        >
-          Открыть в редакторе
-        </button>
-        <button
-          v-else-if="dialog === 'disable'"
-          class="lk-button lk-button--primary"
-          :disabled="busy"
-          @click="changeVersion('disable')"
-        >
-          Отключить
-        </button>
-        <button
-          v-else-if="dialog === 'leave' && !needsSource"
-          class="lk-button lk-button--primary"
-          :disabled="busy || !!error"
-          @click="save(false)"
-        >
-          В черновик
-        </button>
-        <button
-          v-else-if="dialog === 'save' && !sourceIssue"
-          class="lk-button lk-button--primary"
-          :disabled="busy || !!previewError || versionsUnknown"
-          @click="save(true)"
-        >
-          Сохранить и включить
-        </button>
-      </div>
-    </template>
-  </BaseModal>
+  <TemplateVersionDialog
+    v-if="dialog && dialog !== 'copy'"
+    v-model:keep="keep"
+    :dialog="dialog"
+    :source-issue="sourceIssue"
+    :needs-source="needsSource"
+    :filename="name"
+    :replacement-name="replacement?.name"
+    :mapping-count="mappings.length"
+    :form="form"
+    :preview-error="previewError"
+    :versions-unknown="versionsUnknown"
+    :busy="busy"
+    :cannot-save="!!error"
+    @cancel="close"
+    @discard="emit('close')"
+    @save="save"
+    @upload="applyFile"
+    @disable="changeVersion('disable')"
+    @recover="recover"
+  />
 </template>
 <style scoped>
 :global(.te-modal-rounded .base-modal__body) { padding:0; }
@@ -953,14 +844,13 @@ function viewerFailed(reason) {
 .heading h2 { font-size:20px; margin:0; white-space:nowrap; }
 .heading span { padding-left:16px; border-left:1px solid var(--border); }
 .heading span,.status,.booktop b { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
-.heading span,.status,.empty p,.details p { color:var(--text-muted); }
+.heading span,.status,.empty p { color:var(--text-muted); }
 .bar { width:100%; font-size:13px; }
 button { white-space:nowrap; cursor:pointer; font:inherit; }
 button:disabled { opacity:.5; cursor:default; }
 .lk-button { padding:9px 16px; font-size:13px; font-weight:600; min-height:36px; border-radius:999px; }
 .text,.pop button,.screen-switch button { background:none; border:0; color:var(--accent-text); font-size:14px; font-weight:550; gap:8px; padding:0; }
 .text:hover { text-decoration:underline; }
-.danger { color:var(--danger-text); }
 .booktop { padding:12px 24px; gap:18px; border-bottom:1px solid var(--border); font-size:14px; position:relative; z-index:5; }
 .booktop b { min-width:0; font-weight:550; }
 .booktop > svg,.empty svg { color:var(--success-text); flex:none; }
@@ -985,8 +875,7 @@ button:disabled { opacity:.5; cursor:default; }
 .load-frame { height:clamp(280px,calc(90dvh - 85px),832px); }
 /* Keep the workbook mounted while its first sheet is parsed. */
 .load-frame ~ :is(.booktop,.screen-switch,.pagegrid) { position:absolute; visibility:hidden; inset-inline:0; top:0; }
-.empty h3,.empty p,.details p { margin:0; line-height:1.55; max-width:42ch; }
-.details { display:grid; gap:16px; padding:22px 26px; overflow-wrap:anywhere; }
+.empty h3,.empty p { margin:0; line-height:1.55; max-width:42ch; }
 .fault { position:absolute; inset:0; background:var(--surface); padding:20px; }
 .screen-switch,.compact { display:none; }
 @media(max-width:850px) {
@@ -1027,10 +916,7 @@ button:disabled { opacity:.5; cursor:default; }
   }
 }
 @media(max-width:570px) {
-  .confirm { display:grid; grid-template-columns:1fr; }
-  .confirm .space { display:none; }
-  .confirm .text { justify-content:center; padding:5px; }
-  .bar:not(.confirm) { justify-content:space-between; }
+  .bar { justify-content:space-between; }
   .status { max-width:35vw; }
 }
 </style>
