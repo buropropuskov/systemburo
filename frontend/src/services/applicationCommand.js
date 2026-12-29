@@ -45,18 +45,22 @@ export function createApplicationCommandKey() {
 }
 
 /** Persist only key/hash/status. Neither form bodies nor personal data are stored. */
-export async function prepareApplicationCommand(scope, payload) {
+export async function prepareApplicationCommand(scope, payload, { retryKey } = {}) {
   const session = identity()
   const storeKey = await storageKey(scope, session)
   const bodyHash = await hash(payload)
   if (identity() !== session) throw new Error('Сеанс изменился. Повтори отправку из текущего сеанса.')
   let state = read(storeKey)
+  // После сверки unknown допустим только повтор исходной команды, даже если за
+  // время подготовки её метаданные исчезли или были заменены другой формой.
+  if (retryKey && (state?.key !== retryKey || state.hash !== bodyHash || state.status === 'failed')) throw new Error(UNKNOWN)
   if (state) {
     if (state.hash !== bodyHash && state.status === 'failed') {
       state = null // an explicitly edited command following a confirmed rejection
     } else {
       const age = serverNow().getTime() - Number(state.key.split('.')[1])
       if (state.hash !== bodyHash || age > WINDOW_MS || age < -300000) {
+        if (retryKey) throw new Error(UNKNOWN)
         if (state.status !== 'failed') {
           const recovered = await recoverApplicationCommand(scope)
           if (recovered) return { key: state.key, storeKey, session, result: recovered }
@@ -120,7 +124,7 @@ export async function restoreApplicationCommandDraft(scope) {
 }
 
 // Absence can mean an in-flight or lost operation; it never authorizes a new key.
-export async function recoverApplicationCommand(scope, { allowUnknown = false } = {}) {
+export async function recoverApplicationCommand(scope, { allowUnknown = false, onChecked } = {}) {
   const session = identity()
   const storeKey = await storageKey(scope, session)
   const state = read(storeKey)
@@ -132,7 +136,11 @@ export async function recoverApplicationCommand(scope, { allowUnknown = false } 
   if (!response.ok) throw new Error('Не удалось проверить прежнюю отправку. Новая отправка не выполнена.')
   const data = await response.json()
   if (identity() !== session) throw new Error('Сеанс изменился. Проверь результат из текущего сеанса.')
-  if (data?.state === 'unknown' && allowUnknown) return null
+  if (data?.state === 'unknown' && allowUnknown) {
+    if (onChecked && read(storeKey)?.key !== state.key) throw new Error(UNKNOWN)
+    onChecked?.(state.key)
+    return null
+  }
   if (data?.state !== 'committed' || !data.result) throw new Error('Прежняя отправка пока не подтверждена. Проверь список заявок или дополнений. Новая отправка не выполнена.')
   const result = data.result
   const valid = scope === 'application.submit'
@@ -141,6 +149,7 @@ export async function recoverApplicationCommand(scope, { allowUnknown = false } 
   if (!valid) throw new Error('Ответ о прежней отправке не подтверждён. Новая отправка не выполнена.')
   const current = read(storeKey)
   if (!current || current.key !== state.key) throw new Error(UNKNOWN)
+  onChecked?.(state.key)
   finishApplicationCommand({ key: state.key, storeKey, session }, 'success')
   return data.result
 }
