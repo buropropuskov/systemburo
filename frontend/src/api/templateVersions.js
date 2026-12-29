@@ -21,6 +21,7 @@ async function requestVersion(id, state, operation, long = false) {
   const response = await apiRequest(`/attachments/${id}/template/${operation}`, {
     method: 'POST',
     body,
+    localServerErrors: state.localServerErrors === true,
   })
   if (!response.ok) {
     const data = await response.json().catch(() => null)
