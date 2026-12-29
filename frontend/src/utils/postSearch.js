@@ -5,7 +5,7 @@ import { apiRequest } from '@/api/client';
 // Only the displayed rows are intersected with the scoped server response.
 export function postSearch(path, tableId) {
   return {
-    data: () => ({ postMatches: null, similarPostIds: new Set(), postSearchTimer: null, postSearchSeq: 0 }),
+    data: () => ({ postMatches: null, similarPostIds: new Set(), postSearchTimer: null, postSearchSeq: 0, postSearchController: null }),
     computed: {
       postSearchUrl() {
         const query = this.searchQuery?.trim();
@@ -18,10 +18,15 @@ export function postSearch(path, tableId) {
       refreshSeq: 'schedulePostSearch',
     },
     beforeUnmount() {
-      clearTimeout(this.postSearchTimer);
-      this.postSearchSeq++;
+      this.cancelPostSearch();
     },
     methods: {
+      cancelPostSearch() {
+        this.postSearchSeq++;
+        clearTimeout(this.postSearchTimer);
+        this.postSearchController?.abort();
+        this.postSearchController = null;
+      },
       filterPostRows(rows, fields) {
         if (this.postMatches) return rows.filter(row => this.postMatches.has(row.id));
         const variants = buildSearchVariants(this.searchQuery);
@@ -29,21 +34,25 @@ export function postSearch(path, tableId) {
         return rows.filter(row => matchesSearch(fields(this, row).filter(Boolean).join(' '), variants));
       },
       schedulePostSearch() {
-        clearTimeout(this.postSearchTimer);
-        const seq = ++this.postSearchSeq;
+        this.cancelPostSearch();
+        const seq = this.postSearchSeq;
         this.postMatches = null;
         this.similarPostIds = new Set();
         const url = this.postSearchUrl;
         if (!url) return;
         this.postSearchTimer = setTimeout(async () => {
+          const controller = new AbortController();
+          this.postSearchController = controller;
           try {
-            const response = await apiRequest(url);
+            const response = await apiRequest(url, { signal: controller.signal, keepDefaultTimeout: true });
             const rows = response.ok ? await response.json() : [];
             if (seq !== this.postSearchSeq) return;
             this.postMatches = new Set(rows.map(row => row.id));
             this.similarPostIds = new Set(rows.filter(row => row.similar_plate).map(row => row.id));
           } catch {
             if (seq === this.postSearchSeq) this.postMatches = new Set();
+          } finally {
+            if (seq === this.postSearchSeq) this.postSearchController = null;
           }
         }, 220);
       },
