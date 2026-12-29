@@ -33,22 +33,40 @@ describe('UserControl: смена пароля с отправкой письм�
     apiRequest.mockResolvedValue({ ok: true, json: vi.fn().mockResolvedValue([]) })
   })
 
-  it('дёргает ручку смены пароля работника и сообщает об отправке', async () => {
+  it('сообщает о постановке письма в очередь после подтверждения', async () => {
     const wrapper = mountUserControl()
     await flushPromises()
 
+    apiRequest.mockResolvedValueOnce({ ok: true, json: async () => 'Password rotated' })
     await wrapper.vm.rotateUserPassword(user)
     await flushPromises()
 
     const calls = apiRequest.mock.calls.filter(([path]) => path === '/users/ivanov/rotate-password')
     expect(calls).toHaveLength(1)
     expect(calls[0][1]).toMatchObject({ method: 'POST' })
-    expect(notify).toHaveBeenCalledWith(expect.objectContaining({ bold: 'ivanov' }))
+    expect(notify).toHaveBeenCalledWith({ bold: 'Пароль изменён, письмо поставлено в очередь' })
+  })
+
+  it('не подтверждает постановку, если клиент вернул ошибку внутри ответа 200', async () => {
+    const wrapper = mountUserControl()
+    await flushPromises()
+    apiRequest.mockResolvedValueOnce({ ok: true, json: async () => ({ message: 'Отказ' }) })
+    await wrapper.vm.rotateUserPassword(user)
+    expect(notify).toHaveBeenCalledWith(expect.objectContaining({ type: 'error', bold: 'Отказ' }))
+  })
+
+  it('не раскрывает причину отсутствия адреса при скрытых контактах', async () => {
+    const wrapper = mountUserControl()
+    await flushPromises()
+    apiRequest.mockResolvedValueOnce({ ok: false, status: 400, json: async () => ({ message: 'Нет адреса' }) })
+    await wrapper.vm.rotateUserPassword({ ...user, pd_hidden: true, email: null })
+    expect(notify).toHaveBeenCalledWith(expect.objectContaining({ type: 'error', bold: 'проверьте возможность отправки письма' }))
   })
 
   it('не показывает пароль в интерфейсе', async () => {
     const wrapper = mountUserControl()
     await flushPromises()
+    apiRequest.mockResolvedValueOnce({ ok: true, json: async () => 'Password rotated' })
 
     await wrapper.vm.rotateUserPassword(user)
     await flushPromises()

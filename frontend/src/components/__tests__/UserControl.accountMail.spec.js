@@ -165,7 +165,7 @@ describe('UserControl - подсказка под сменой пароля в �
     wrapper?.unmount()
   })
 
-  it('с адресом обещает письмо и обязательную смену при первом входе', async () => {
+  it('при наличии адреса поясняет условие постановки письма и смену пароля из поля', async () => {
     wrapper = mountUserControl()
     await flushPromises()
 
@@ -173,8 +173,8 @@ describe('UserControl - подсказка под сменой пароля в �
       selectedUser: { username: 'worker', email: 'worker@example.org' },
     })
 
-    expect(wrapper.vm.changePasswordNote).toContain('уйдёт работнику письмом')
-    expect(wrapper.vm.changePasswordNote).toContain('при первом входе')
+    expect(wrapper.vm.changePasswordNote).toContain('Если почта настроена, письмо с новым паролем попадёт в очередь на отправку')
+    expect(wrapper.vm.changePasswordNote).toContain('Пароль из этого поля нужно сменить при следующем входе')
   })
 
   it('без адреса просит передать пароль лично', async () => {
@@ -183,7 +183,16 @@ describe('UserControl - подсказка под сменой пароля в �
 
     await wrapper.setData({ selectedUser: { username: 'worker', email: '' } })
 
-    expect(wrapper.vm.changePasswordNote).toContain('передайте пароль работнику лично')
+    expect(wrapper.vm.changePasswordNote).toContain('Передайте пароль работнику лично')
+  })
+
+  it('трактует пробелы как отсутствие адреса для обоих способов выдачи', async () => {
+    wrapper = mountUserControl()
+    await flushPromises()
+    await wrapper.setData({ selectedUser: { username: 'demo', email: '   ' } })
+
+    expect(wrapper.vm.changePasswordNote).toContain('Передайте пароль работнику лично')
+    expect(wrapper.vm.passwordMailNotes.rotate).toContain('укажите адрес почты')
   })
 
   // У работника без согласия на обработку данных сервер адреса не присылает.
@@ -197,6 +206,7 @@ describe('UserControl - подсказка под сменой пароля в �
     })
 
     expect(wrapper.vm.changePasswordNote).not.toContain('лично')
-    expect(wrapper.vm.changePasswordNote).toContain('при первом входе')
+    expect(wrapper.vm.passwordMailNotes.rotate).not.toContain('укажите адрес')
+    expect(wrapper.vm.changePasswordNote).toContain('Пароль из этого поля нужно сменить при следующем входе')
   })
 })
