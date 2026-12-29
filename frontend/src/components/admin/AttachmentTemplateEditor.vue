@@ -816,6 +816,11 @@ button:disabled { opacity:.5; cursor:default; }
 .pop { position:absolute; top:100%; left:0; padding:8px; background:var(--surface); border:1px solid var(--border); border-radius:18px; box-shadow:0 12px 36px #16193021; display:grid; }
 .pop button,.pop .toggle-switch { text-align:left; color:var(--text); padding:11px 14px; border-radius:11px; }
 .pop button:hover { background:var(--accent-tint); }
+@media (max-width: 767.98px) and (max-height: 460px) {
+  /* Высота окна без шапки с ручкой, строки книги и нижней панели. */
+  .pop { padding-block: 3px; max-height: calc(90dvh - 190px); overflow-y: auto; }
+  .pop button { min-height: 36px; padding-block: 8px; }
+}
 .pagegrid { display:grid; position:relative; grid-template-columns:minmax(0,1fr) min(405px,43vw); grid-template-rows:minmax(0,1fr); height:clamp(280px,calc(90dvh - 211px),690px); }
 .pagegrid.single { grid-template-columns:1fr; }
 .pagegrid > :is(aside,section:not(.paper)) { min-height:0; min-width:0; border-left:1px solid var(--border); overflow:auto; }
