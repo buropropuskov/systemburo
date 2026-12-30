@@ -61,10 +61,11 @@ export async function getPublicContacts() {
 }
 
 /**
+ * @param {{signal?: AbortSignal, keepDefaultTimeout?: boolean, localServerErrors?: boolean, silent?: boolean}} [options]
  * @returns {Promise<import('@/utils/passwordPolicy').PasswordPolicy>}
  */
-export async function getPasswordPolicy() {
-  const response = await apiRequest('/settings/password-policy')
+export async function getPasswordPolicy(options) {
+  const response = await apiRequest('/settings/password-policy', options)
 
   if (!response.ok) {
     throw new Error(`Ошибка загрузки политики паролей: ${response.status}`)
