@@ -65,16 +65,7 @@ var applicationsListSelect = `
 		EXISTS (SELECT 1 FROM application_reads ar WHERE ar.application_id = a.id AND ar.user_id = ?) as is_read,
 		EXISTS (SELECT 1 FROM attachments att WHERE att.application_id = a.id AND att.roof_access = true AND ` + forwardAttachmentVisible + `) as has_roof_access,
 		EXISTS (SELECT 1 FROM attachments att WHERE att.application_id = a.id AND att.free_parking = true AND ` + forwardAttachmentVisible + `) as has_free_parking,
-		(SELECT COUNT(*) FROM application_blacklist_flags f
-		  WHERE f.application_id = a.id
-		    AND NOT EXISTS (SELECT 1 FROM application_blacklist_overrides o WHERE o.flag_id = f.id)
-		    -- Снятый из чёрного списка запрет в счётчике не участвует: предупреждать не о чем.
-		    AND (
-		          (f.element_type = 'car' AND EXISTS (
-		             SELECT 1 FROM vehicle_blacklists vb WHERE vb.id = f.matched_blacklist_id AND vb.is_active))
-		       OR (f.element_type = 'employee' AND EXISTS (
-		             SELECT 1 FROM person_blacklists pb WHERE pb.id = f.matched_blacklist_id AND pb.is_active))
-		        )) as blacklist_flags_count,
+		(SELECT COUNT(*) ` + centerBlacklistFlagsSQL + `) as blacklist_flags_count,
 		(
 			EXISTS (SELECT 1 FROM application_questions q WHERE q.application_id = a.id
 				AND q.author_user_id <> ?
@@ -119,6 +110,7 @@ func forwardViewerID(user *models.User) int {
 type ApplicationService interface {
 	// GetApplications возвращает список заявок для Центра заявок с фильтрацией.
 	GetApplications(ctx context.Context, username string, filter ApplicationFilter) ([]ApplicationWithDetails, error)
+	GetApplicationSelection(ctx context.Context, username string, filter ApplicationFilter) ([]ApplicationSelectionRow, error)
 	GetAttachableApplications(ctx context.Context, username string, filter ApplicationFilter) ([]ApplicationWithDetails, error)
 
 	// GetApplicationsPaginated возвращает страницу заявок с общим количеством.
@@ -359,9 +351,10 @@ type ApplicationService interface {
 
 // ApplicationFilter параметры фильтрации списка заявок.
 type ApplicationFilter struct {
-	SearchQuery    *string `query:"search_query"`
-	OrganizationID *int    `query:"organization_id"`
-	CompanyID      *int    `query:"company_id"`
+	Center         CenterFilter `json:"-" xml:"-" query:"-"`
+	SearchQuery    *string      `query:"search_query"`
+	OrganizationID *int         `query:"organization_id"`
+	CompanyID      *int         `query:"company_id"`
 	// OrganizationIDs/CompanyIDs - мультивыбор справочников в Центре (#1398): comma-список
 	// id -> IN. Живут рядом с одиночными OrganizationID/CompanyID, а не вместо них: те
 	// по-прежнему шлёт ЛК (организация пользователя из профиля). Заданные одновременно
@@ -586,17 +579,18 @@ type RevokeApprovalRequest struct {
 
 // ApplicationWithDetails заявка с развёрнутой информацией для списков.
 type ApplicationWithDetails struct {
-	SimilarPlate bool `json:"similar_plate,omitempty"`
-	ID                   int        `json:"id"`
-	ApplicationNumber    string     `json:"application_number"`
-	Confirmation         string     `json:"confirmation"`
-	SendingDatetime      time.Time  `json:"sending_datetime"`
-	ReadingDatetime      *time.Time `json:"reading_datetime"`
-	ConfirmationDatetime *time.Time `json:"confirmation_datetime"`
-	OrganizationID       int        `json:"organization_id"`
-	OrganizationName     string     `json:"organization_name"`
-	CompanyID            *int       `json:"company_id"`
-	CompanyName          string     `json:"company_name"`
+	MatchingAttachments  []ApplicationSelectionRow `gorm:"-" json:"matching_attachments,omitempty"`
+	SimilarPlate         bool                      `json:"similar_plate,omitempty"`
+	ID                   int                       `json:"id"`
+	ApplicationNumber    string                    `json:"application_number"`
+	Confirmation         string                    `json:"confirmation"`
+	SendingDatetime      time.Time                 `json:"sending_datetime"`
+	ReadingDatetime      *time.Time                `json:"reading_datetime"`
+	ConfirmationDatetime *time.Time                `json:"confirmation_datetime"`
+	OrganizationID       int                       `json:"organization_id"`
+	OrganizationName     string                    `json:"organization_name"`
+	CompanyID            *int                      `json:"company_id"`
+	CompanyName          string                    `json:"company_name"`
 	// Статус разбора организации и компании заявки (#1437). nil - записи нет (заявка
 	// без компании), pending - наименование заведено подачей и ждёт разбора: по нему
 	// деталь заявки показывает плашку принимающему.
@@ -1060,19 +1054,9 @@ func (s *applicationService) GetApplications(ctx context.Context, username strin
 		return nil, err
 	}
 
-	query := s.db.WithContext(ctx).Table("applications a").
+	query := s.buildApplicationsBaseQuery(ctx, user.ID, forwardViewerID(user), isApprover, filter).
 		Select(applicationsListSelect, applicationsListSelectArgs(user.ID, forwardViewerID(user))...).
-		Joins("LEFT JOIN organizations o ON a.organization_id = o.id").
-		Joins("LEFT JOIN companies c ON a.company_id = c.id").
-		Joins("LEFT JOIN users u ON a.sender_user_id = u.id").
-		Joins("LEFT JOIN users ru ON a.responsible_user_id = ru.id")
-
-	query = applyApplicationAccessFilter(query, user.ID, isApprover)
-
-	query = applyApplicationFilters(query, filter, true, user.ID, forwardViewerID(user))
-	query = applyArchiveScope(query, filter)
-	query = applyStatusUpdatedFilter(query, user.ID, filter.StatusUpdated, true)
-	query = query.Order("a.sending_datetime DESC, a.id DESC")
+		Order("a.sending_datetime DESC, a.id DESC")
 
 	rows := make([]ApplicationWithDetails, 0)
 	if err := query.Find(&rows).Error; err != nil {
@@ -1143,6 +1127,7 @@ func (s *applicationService) buildApplicationsBaseQuery(ctx context.Context, use
 	query = applyApplicationAccessFilter(query, userID, isApprover)
 
 	query = applyApplicationFilters(query, filter, true, userID, viewerID)
+	query = applyCenterFilter(query, filter.Center, viewerID)
 	query = applyArchiveScope(query, filter)
 	// Центр: чип "Обновления" показывает только прочитанные заявки (requireRead=true).
 	return applyStatusUpdatedFilter(query, userID, filter.StatusUpdated, true)
@@ -1182,7 +1167,7 @@ func (s *applicationService) GetApplicationsPaginated(ctx context.Context, usern
 	if filter.SearchQuery != nil {
 		if near, _ := nearPlateCondition("cp.car_number", *filter.SearchQuery); near != "FALSE" {
 			regular, args := centerSearchCondition(*filter.SearchQuery, true, forwardViewerID(user))
-			selectSQL += ", NOT COALESCE(("+regular+"), FALSE) AS similar_plate"
+			selectSQL += ", NOT COALESCE((" + regular + "), FALSE) AS similar_plate"
 			selectArgs = append(selectArgs, args...)
 			dataQuery = dataQuery.Order("similar_plate")
 		}
@@ -1200,6 +1185,9 @@ func (s *applicationService) GetApplicationsPaginated(ctx context.Context, usern
 
 	if maskErr := s.maskApplicationNames(ctx, rows); maskErr != nil {
 		return nil, 0, maskErr
+	}
+	if err := s.addCenterMatches(ctx, user, isApprover, filter, rows); err != nil {
+		return nil, 0, err
 	}
 	return rows, total, nil
 }

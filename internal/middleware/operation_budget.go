@@ -66,6 +66,8 @@ var operationRoutes = map[string]OperationClass{
 	"PUT /api/documents/:id/file":                                 OperationUpload,
 	"PUT /api/guide/admin/sections/:role/file":                    OperationUpload,
 	"POST /api/settings/data-processing/document":                 OperationUpload,
+	"GET /api/applications/export/selection":                      OperationExport,
+	"POST /api/applications/export/selection":                     OperationExport,
 	"GET /api/applications/export":                                OperationExport,
 	"GET /api/applications/:id/blank":                             OperationExport,
 	"GET /api/applications/:id/archive":                           OperationExport,

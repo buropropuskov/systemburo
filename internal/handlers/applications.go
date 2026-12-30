@@ -3,6 +3,7 @@ package handlers
 import (
 	"log/slog"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 
@@ -46,8 +47,30 @@ func canOverrideOrganization(c *echo.Context, resolver *services.PermissionResol
 // *bool, а отсутствие параметра должно означать «фильтр не задан», а не false.
 func (h *ApplicationHandler) bindApplicationListFilter(c *echo.Context) (services.ApplicationFilter, error) {
 	var filter services.ApplicationFilter
-	if err := c.Bind(&filter); err != nil {
-		return filter, echo.NewHTTPError(http.StatusBadRequest, "Invalid request body")
+	// Список и выгрузка читают один набор параметров. Тело POST содержит только выбор вложений.
+	if err := echo.BindQueryParams(c, &filter); err != nil {
+		return filter, echo.NewHTTPError(http.StatusBadRequest, "Проверьте параметры списка заявок")
+	}
+	values, err := url.ParseQuery(c.Request().URL.RawQuery)
+	if err != nil {
+		return filter, echo.NewHTTPError(http.StatusBadRequest, "Проверьте параметры списка заявок")
+	}
+	filter.Center, err = services.ParseCenterFilter(values)
+	if err != nil {
+		return filter, err
+	}
+	if filter.Center.Party || filter.Center.Sender != "" {
+		if h.resolver == nil {
+			return filter, echo.NewHTTPError(http.StatusServiceUnavailable, "Проверка доступа временно недоступна")
+		}
+		set, err := h.resolver.ResolveFresh(c.Request().Context(), GetUserID(c))
+		if err != nil {
+			return filter, err
+		}
+		if (filter.Center.Party && !set.Has(services.KeyPageAdminDirectories)) ||
+			(filter.Center.Sender != "" && !set.Has(services.KeyPageAdminUsers)) {
+			return filter, echo.NewHTTPError(http.StatusForbidden, "Нет доступа к выбранному условию поиска")
+		}
 	}
 	if filter.SearchQuery != nil {
 		query := strings.TrimSpace(*filter.SearchQuery)
@@ -60,7 +83,7 @@ func (h *ApplicationHandler) bindApplicationListFilter(c *echo.Context) (service
 	if archiveScope := c.QueryParam("archive"); archiveScope != "" {
 		archive := archiveScope == "true"
 		filter.Archive = &archive
-		searchBoth := archiveScope == "all" && filter.SearchQuery != nil
+		searchBoth := archiveScope == "all" && (filter.SearchQuery != nil || filter.Center.Work != "")
 		if archive || searchBoth {
 			if h.resolver == nil {
 				return filter, echo.NewHTTPError(http.StatusServiceUnavailable, "Проверка доступа временно недоступна")
@@ -105,6 +128,15 @@ func (h *ApplicationHandler) bindApplicationListFilter(c *echo.Context) (service
 // @Param        search_query      query string false "Поисковый запрос"
 // @Param        organization_id   query int    false "ID организации"
 // @Param        company_id        query int    false "ID компании"
+// @Param        attachment_type_ids query string false "Типы вложений по ID через запятую"
+// @Param        attachment_match query string false "Любой тип (any) или все (all)"
+// @Param        tags query string false "Теги Центра через запятую"
+// @Param        work_query query string false "Темы работ через запятую"
+// @Param        work_mode query string false "Любая тема (any) или все (all)"
+// @Param        work_exact query bool false "Точные фразы"
+// @Param        tenant_party query string false "За кого подано (renter)"
+// @Param        sender_kind query string false "Тип отправителя (renter, bureau)"
+// @Param        tenant_logic query string false "Условия для организации и отправителя (either, both)"
 // @Param        organization_ids  query string false "ID организаций через запятую (мультивыбор)"
 // @Param        company_ids       query string false "ID компаний через запятую (мультивыбор)"
 // @Param        unload_place_ids  query string false "ID мест разгрузки через запятую (мультивыбор)"
