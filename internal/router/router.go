@@ -986,6 +986,9 @@ func Setup(e *echo.Echo, d Dependencies) {
 	// персональные данные пачкой.
 	apg.GET("/export", operationBudget(app.ExportApplications),
 		mw.RequirePermissionV2(permResolver, denialLog, services.KeyActionExportApplications))
+	requireExport := mw.RequirePermissionV2(permResolver, denialLog, services.KeyActionExportApplications)
+	apg.GET("/export/selection", operationBudget(app.PreviewApplicationSelection), requireExport)
+	apg.POST("/export/selection", operationBudget(app.ExportApplicationSelection), requireExport)
 	apg.GET("/user", app.GetUserApplications)
 	apg.GET("/user/status-updates-count", app.GetUserStatusUpdatesCount) // #1349 - счётчик чипа "Обновления" в ЛК
 	apg.GET("/unread-count", app.GetUnreadCount)

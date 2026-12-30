@@ -1,0 +1,161 @@
+package services
+
+import (
+	"regexp"
+	"strings"
+	"unicode"
+	"unicode/utf8"
+
+	"systemburo/internal/normalize"
+
+	"gorm.io/gorm/clause"
+)
+
+// Словарь действует только для названия работы. У вариантов запроса должны
+// совпадать формы объекта, но само по себе упоминание объекта не заменяет действие.
+var workFamilies = []struct {
+	pattern *regexp.Regexp
+	query   string
+}{
+	{regexp.MustCompile(`^(выход|доступ)(а|у|ом|е|ы|ов|ам|ами|ах)?$`), "выход|доступ"},
+	{regexp.MustCompile(`^(крыш|кровл)(а|я|и|е|у|ю|ей|ам|ям|ами|ями|ах|ях)?$`), "крыша|кровля"},
+	{regexp.MustCompile(`^о?чистк(а|и|е|у|ой|ам|ами|ах)$`), "чистка|очистка"},
+	{regexp.MustCompile(`^замен(а|ы|е|у|ой|ам|ами|ах)$`), "замена"},
+	{regexp.MustCompile(`^(вентиляци(я|и|ю|ей|й)|вытяжк(а|и|е|у|ой)|(вентканал|воздуховод)(а|у|ом|е|ы|ов|ам|ами|ах)?)$`), "вентиляция|вентканал|вытяжка|воздуховод"},
+	{regexp.MustCompile(`^жироуловител(ь|я|ю|ем|е|и|ей|ям|ями|ях)$`), "жироуловитель"},
+}
+
+func workFamily(word string) string {
+	for _, family := range workFamilies {
+		if family.pattern.MatchString(word) {
+			return family.query
+		}
+	}
+	return ""
+}
+
+func normalizeWorkQuery(raw string) string {
+	parts := strings.FieldsFunc(strings.ToLower(raw), func(r rune) bool {
+		return unicode.IsSpace(r) || strings.ContainsRune("-‐‑‒–—−", r)
+	})
+	return strings.NewReplacer("ё", "е", "жиро уловител", "жироуловител", "вент канал", "вентканал").Replace(strings.Join(parts, " "))
+}
+
+// expr — статическое выражение из вызывающего кода для ОДНОГО вложения.
+// Все слова и варианты запроса передаются параметрами. В режиме similar
+// возвращаем надмножество, разность с обычным поиском требует проверки.
+func centerWorkMatch(raw string, mode string, expr string, similar bool) clause.Expr {
+	text := normalizeWorkQuery(raw)
+	if strings.Trim(text, ",; ") == "" {
+		return clause.Expr{SQL: "TRUE"}
+	}
+	// Пробелы и дефисы эквивалентны. strpos не придаёт специального смысла
+	// символам %, _ и обратной косой черте даже в точной фразе.
+	title := `replace(replace(regexp_replace(replace(lower(coalesce(` + expr + `, '')), 'ё', 'е'),
+		'[[:space:]‐‑‒–—−-]+', ' ', 'g'), 'жиро уловител', 'жироуловител'), 'вент канал', 'вентканал')`
+	if mode == "exact" {
+		return clause.Expr{SQL: "(strpos(" + title + ", ?) > 0)", Vars: []any{text}}
+	}
+
+	var groups []string
+	var args []any
+	budget := searchMaxWords
+	if !similar || mode == "exclude" {
+		budget = 0
+		similar = false
+	}
+	for _, group := range strings.FieldsFunc(text, func(r rune) bool { return r == ',' || r == ';' }) {
+		group = strings.TrimSpace(group)
+		if group == "" {
+			continue
+		}
+		terms := workTerms(group, similar)
+		if len(terms) == 0 {
+			groups = append(groups, "strpos(wm.title, ?) > 0")
+			args = append(args, group)
+			continue
+		}
+		var conditions []string
+		for _, term := range terms {
+			part := "wm.words @@ to_tsquery('pg_catalog.russian', ?)"
+			args = append(args, term.query)
+			if budget > 0 && utf8.RuneCountInString(term.word) >= 5 && !strings.ContainsFunc(term.word, unicode.IsDigit) {
+				// Короткие слова и номера не исправляем. Сравнение целого слова
+				// с явным порогом не зависит от настроек соединения pg_trgm.
+				part = "(" + part + " OR strict_word_similarity(?, left(wm.title, 512)) >= 0.50)"
+				args = append(args, term.word)
+				budget--
+			}
+			conditions = append(conditions, part)
+		}
+		groups = append(groups, "("+strings.Join(conditions, " AND ")+")")
+	}
+	join := " OR "
+	if mode == "all" {
+		join = " AND "
+	}
+	// OFFSET 0 оставляет нормализацию и разбор названия один раз на строку
+	// даже при нескольких темах и большом числе слов.
+	sql := "(SELECT " + strings.Join(groups, join) + `
+		FROM (SELECT s.title, to_tsvector('pg_catalog.russian', s.title) AS words
+			FROM (SELECT ` + title + ` AS title OFFSET 0) s OFFSET 0) wm)`
+	if mode == "exclude" {
+		sql = "NOT " + sql
+	}
+	return clause.Expr{SQL: sql, Vars: args}
+}
+
+type workTerm struct {
+	word  string
+	query string
+}
+
+// В запросе «чистка или замена жироуловителя» альтернативны только два
+// соседних действия. Объект остаётся обязательным для каждого варианта.
+func workTerms(group string, similar bool) []workTerm {
+	if strings.ContainsAny(group, "%_\\") {
+		return nil
+	}
+	tokens := strings.FieldsFunc(group, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
+	var terms []workTerm
+	var alternative, roof, grease bool
+	for _, word := range tokens {
+		switch word {
+		case "и", "на", "в", "для", "с", "к", "по", "из", "над", "под", "при", "от":
+			continue
+		case "или":
+			alternative = len(terms) != 0
+			continue
+		}
+		query := workFamily(word)
+		roof = roof || query == "крыша|кровля"
+		grease = grease || query == "жироуловитель"
+		if query == "" {
+			query = word
+			if similar {
+				if other := workFamily(normalize.SwitchLayout(word)); other != "" {
+					query += "|" + other
+				}
+			}
+		}
+		if alternative {
+			terms[len(terms)-1].query += "|" + query
+			alternative = false
+		} else {
+			terms = append(terms, workTerm{word, query})
+		}
+	}
+	if similar {
+		for i, t := range terms {
+			switch {
+			case roof && t.query == "выход|доступ":
+				terms[i].query += "|осмотр"
+			case grease && (t.query == "замена" || strings.Contains(t.query, "чистка|очистка")):
+				terms[i].query += "|обслуживание"
+			case t.query == "жироуловитель":
+				terms[i].query += "|жироловка"
+			}
+		}
+	}
+	return terms
+}

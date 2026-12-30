@@ -776,10 +776,17 @@ func (s *organizationService) ReassignMembers(ctx context.Context, callerUserID,
 	return count, nil
 }
 
+// Изменение связей и запись истории должны завершиться в одной транзакции.
+// В групповом запросе каждая организация обрабатывается отдельно.
+func (s *organizationService) recordLinkChange(ctx context.Context, tx *gorm.DB, orgID, actorID int, action string, diff any) error {
+	if err := s.recorder.Record(ctx, tx, models.AuditEntityOrganization, &orgID, action, &actorID, diff); err != nil {
+		slog.Error("Не удалось сохранить историю организации", "org_id", orgID, "action", action, "error", err)
+		return echo.NewHTTPError(http.StatusInternalServerError, "Не удалось сохранить историю организации. Изменения отменены")
+	}
+	return nil
+}
+
 // UpdateOrganizationUsers заменяет ответственных пользователей организации.
-// После применения пишет в audit_log запись «кто был -> кто стал» (added/removed/
-// approval_changed), если набор реально изменился. Логирование - в шаренном методе,
-// поэтому bulk (реюз в цикле) и одиночная деталь-панель пишут историю консистентно.
 func (s *organizationService) UpdateOrganizationUsers(ctx context.Context, callerUserID, orgID int, req UpdateOrganizationUsersRequest) error {
 	// Проверяем, что только один пользователь назначен главным
 	primaryCount := 0
@@ -792,10 +799,15 @@ func (s *organizationService) UpdateOrganizationUsers(ctx context.Context, calle
 		return echo.NewHTTPError(http.StatusBadRequest, "Только один пользователь может быть главным ответственным")
 	}
 
-	oldUsers := s.attachedUserStates(ctx, orgID)
-	var applied []auditUserState
-
-	if err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		// Блокируем организацию до чтения состава, даже если ответственных пока нет.
+		if err := validateDirectoryLinkTargets(tx, &models.Organization{}, orgID, &models.User{}, nil); err != nil {
+			return err
+		}
+		oldUsers, err := s.attachedUserStates(tx, orgID)
+		if err != nil {
+			return err
+		}
 		var previous []applicationAssignee
 		if err := tx.Model(&models.OrganizationUser{}).Clauses(clause.Locking{Strength: "UPDATE"}).
 			Select("user_id, is_primary, required_approval").Where("organization_id = ?", orgID).Order("user_id").Find(&previous).Error; err != nil {
@@ -807,7 +819,7 @@ func (s *organizationService) UpdateOrganizationUsers(ctx context.Context, calle
 			return echo.NewHTTPError(http.StatusInternalServerError, "Error updating organization users")
 		}
 
-		applied = applied[:0]
+		applied := make([]auditUserState, 0, len(req.Users))
 		// Добавляем новых пользователей
 		for _, userReq := range req.Users {
 			var user models.User
@@ -857,29 +869,26 @@ func (s *organizationService) UpdateOrganizationUsers(ctx context.Context, calle
 				IsPrimary:        isPrimary,
 			})
 		}
+		if diff := diffUsers(oldUsers, applied); !diff.empty() {
+			return s.recordLinkChange(ctx, tx, orgID, callerUserID, models.OrganizationActionResponsiblesChanged, diff)
+		}
 		return nil
-	}); err != nil {
-		return err
-	}
-
-	if diff := diffUsers(oldUsers, applied); !diff.empty() {
-		s.recorder.Log(ctx, nil, models.AuditEntityOrganization, &orgID, models.OrganizationActionResponsiblesChanged, &callerUserID, diff)
-	}
-	return nil
+	})
 }
 
 // attachedUserStates - снимок текущих ответственных организации (username, ФИО,
 // флаг согласования) для diff аудита.
-func (s *organizationService) attachedUserStates(ctx context.Context, orgID int) []auditUserState {
+func (s *organizationService) attachedUserStates(tx *gorm.DB, orgID int) ([]auditUserState, error) {
 	var rows []auditUserState
-	if err := s.db.WithContext(ctx).
+	if err := tx.
 		Table("organization_users ou").
 		Select("u.username AS username, "+auditUserNameSQL+" AS name, ou.required_approval AS required_approval, ou.is_primary AS is_primary").
 		Joins("JOIN users u ON u.id = ou.user_id").
 		Where("ou.organization_id = ?", orgID).Scan(&rows).Error; err != nil {
-		slog.Warn("audit: не удалось прочитать текущих ответственных организации", "org_id", orgID, "error", err)
+		slog.Error("Не удалось прочитать ответственных организации", "org_id", orgID, "error", err)
+		return nil, echo.NewHTTPError(http.StatusInternalServerError, "Не удалось проверить ответственных организации")
 	}
-	return rows
+	return rows, nil
 }
 
 // GetOrganizationTables возвращает таблицы, привязанные к организации.
@@ -902,10 +911,12 @@ func (s *organizationService) GetOrganizationTables(ctx context.Context, orgID i
 // UpdateOrganizationTables заменяет привязку таблиц к организации. После применения
 // пишет в audit_log added/removed по именам таблиц, если набор изменился.
 func (s *organizationService) UpdateOrganizationTables(ctx context.Context, callerUserID, orgID int, req UpdateOrganizationTablesRequest) error {
-	oldTables := s.attachedTableNames(ctx, orgID)
-
-	if err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := validateDirectoryLinkTargets(tx, &models.Organization{}, orgID, &models.SystemTable{}, req.TableIDs); err != nil {
+			return err
+		}
+		oldTables, err := s.attachedTableNames(tx, orgID)
+		if err != nil {
 			return err
 		}
 		// Удаляем старые связи
@@ -925,40 +936,29 @@ func (s *organizationService) UpdateOrganizationTables(ctx context.Context, call
 				return echo.NewHTTPError(http.StatusInternalServerError, "Error updating organization tables")
 			}
 		}
+		current, err := s.attachedTableNames(tx, orgID)
+		if err != nil {
+			return err
+		}
+		if diff := diffIDNames(oldTables, req.TableIDs, current); !diff.empty() {
+			return s.recordLinkChange(ctx, tx, orgID, callerUserID, models.OrganizationActionTablesChanged, diff)
+		}
 		return nil
-	}); err != nil {
-		return err
-	}
-
-	if diff := diffIDNames(oldTables, req.TableIDs, s.tableNamesByIDs(ctx, req.TableIDs)); !diff.empty() {
-		s.recorder.Log(ctx, nil, models.AuditEntityOrganization, &orgID, models.OrganizationActionTablesChanged, &callerUserID, diff)
-	}
-	return nil
+	})
 }
 
 // attachedTableNames - id->display_name таблиц, привязанных к организации (сырая
 // junction, без is_active: replace удаляет и неактивные привязки, diff их учитывает).
-func (s *organizationService) attachedTableNames(ctx context.Context, orgID int) map[int]string {
+func (s *organizationService) attachedTableNames(tx *gorm.DB, orgID int) (map[int]string, error) {
 	var rows []idName
-	if err := s.db.WithContext(ctx).Table("organization_tables ot").
+	if err := tx.Table("organization_tables ot").
 		Select("st.id AS id, COALESCE(NULLIF(st.display_name, ''), st.name) AS name").
 		Joins("JOIN system_tables st ON st.id = ot.table_id").
 		Where("ot.organization_id = ?", orgID).Scan(&rows).Error; err != nil {
-		slog.Warn("audit: не удалось прочитать таблицы организации", "org_id", orgID, "error", err)
+		slog.Error("Не удалось прочитать таблицы организации", "org_id", orgID, "error", err)
+		return nil, echo.NewHTTPError(http.StatusInternalServerError, "Не удалось проверить таблицы организации")
 	}
-	return idNameMap(rows)
-}
-
-func (s *organizationService) tableNamesByIDs(ctx context.Context, ids []int) map[int]string {
-	if len(ids) == 0 {
-		return map[int]string{}
-	}
-	var rows []idName
-	if err := s.db.WithContext(ctx).Table("system_tables").
-		Select("id AS id, COALESCE(NULLIF(display_name, ''), name) AS name").Where("id IN ?", ids).Scan(&rows).Error; err != nil {
-		slog.Warn("audit: не удалось прочитать имена таблиц", "error", err)
-	}
-	return idNameMap(rows)
+	return idNameMap(rows), nil
 }
 
 // GetOrganizationUnloadPlaces возвращает места разгрузки организации.
@@ -981,10 +981,12 @@ func (s *organizationService) GetOrganizationUnloadPlaces(ctx context.Context, o
 // UpdateOrganizationUnloadPlaces заменяет привязку мест разгрузки к организации.
 // После применения пишет в audit_log added/removed по именам мест, если набор изменился.
 func (s *organizationService) UpdateOrganizationUnloadPlaces(ctx context.Context, callerUserID, orgID int, req UpdateOrganizationUnloadPlacesRequest) error {
-	oldPlaces := s.attachedPlaceNames(ctx, orgID)
-
-	if err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := validateDirectoryLinkTargets(tx, &models.Organization{}, orgID, &models.UnloadPlace{}, req.UnloadPlaceIDs); err != nil {
+			return err
+		}
+		oldPlaces, err := s.attachedPlaceNames(tx, orgID)
+		if err != nil {
 			return err
 		}
 		// Удаляем старые связи
@@ -1004,39 +1006,28 @@ func (s *organizationService) UpdateOrganizationUnloadPlaces(ctx context.Context
 				return echo.NewHTTPError(http.StatusInternalServerError, "Error updating unload places")
 			}
 		}
+		current, err := s.attachedPlaceNames(tx, orgID)
+		if err != nil {
+			return err
+		}
+		if diff := diffIDNames(oldPlaces, req.UnloadPlaceIDs, current); !diff.empty() {
+			return s.recordLinkChange(ctx, tx, orgID, callerUserID, models.OrganizationActionUnloadPlacesChanged, diff)
+		}
 		return nil
-	}); err != nil {
-		return err
-	}
-
-	if diff := diffIDNames(oldPlaces, req.UnloadPlaceIDs, s.placeNamesByIDs(ctx, req.UnloadPlaceIDs)); !diff.empty() {
-		s.recorder.Log(ctx, nil, models.AuditEntityOrganization, &orgID, models.OrganizationActionUnloadPlacesChanged, &callerUserID, diff)
-	}
-	return nil
+	})
 }
 
 // attachedPlaceNames - id->name мест разгрузки, привязанных к организации (сырая junction).
-func (s *organizationService) attachedPlaceNames(ctx context.Context, orgID int) map[int]string {
+func (s *organizationService) attachedPlaceNames(tx *gorm.DB, orgID int) (map[int]string, error) {
 	var rows []idName
-	if err := s.db.WithContext(ctx).Table("organization_unload_places oup").
+	if err := tx.Table("organization_unload_places oup").
 		Select("up.id AS id, up.name AS name").
 		Joins("JOIN unload_places up ON up.id = oup.unload_place_id").
 		Where("oup.organization_id = ?", orgID).Scan(&rows).Error; err != nil {
-		slog.Warn("audit: не удалось прочитать места разгрузки организации", "org_id", orgID, "error", err)
+		slog.Error("Не удалось прочитать места разгрузки организации", "org_id", orgID, "error", err)
+		return nil, echo.NewHTTPError(http.StatusInternalServerError, "Не удалось проверить места разгрузки организации")
 	}
-	return idNameMap(rows)
-}
-
-func (s *organizationService) placeNamesByIDs(ctx context.Context, ids []int) map[int]string {
-	if len(ids) == 0 {
-		return map[int]string{}
-	}
-	var rows []idName
-	if err := s.db.WithContext(ctx).Table("unload_places").
-		Select("id AS id, name AS name").Where("id IN ?", ids).Scan(&rows).Error; err != nil {
-		slog.Warn("audit: не удалось прочитать имена мест разгрузки", "error", err)
-	}
-	return idNameMap(rows)
+	return idNameMap(rows), nil
 }
 
 // --- Групповые операции ---
