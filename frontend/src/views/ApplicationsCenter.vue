@@ -2233,6 +2233,8 @@ export default {
 }
 </script>
 
+<!-- Внешний блок первым, чтобы Vue мог загрузить его отдельно при повторной сборке. -->
+<style scoped src="./applicationsCenter/selection.css"></style>
 <style scoped>
 @import '@/assets/application-row-transitions.css';
 
@@ -3872,4 +3874,3 @@ export default {
     transform: translateY(-6px);
 }
 </style>
-<style scoped src="./applicationsCenter/selection.css"></style>
