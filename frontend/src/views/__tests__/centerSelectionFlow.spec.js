@@ -5,8 +5,8 @@ import selection from '../applicationsCenter/selection';
 import { previewSelection, exportSelection, downloadSelectionBlanks } from '@/api/applicationSelection';
 
 vi.mock('@/api/client', () => ({ apiRequest: vi.fn() }));
-vi.mock('@/api/attachments', () => ({ listAttachments: vi.fn().mockResolvedValue([]) }));
 vi.mock('@/api/applicationSelection', () => ({
+  listCenterAttachmentTypes: vi.fn().mockResolvedValue([4, 5, 9].map(id => ({ id, name: 'Тип ' + id, is_active: true }))),
   previewSelection: vi.fn(), exportSelection: vi.fn(), downloadSelectionBlanks: vi.fn(),
 }));
 vi.mock('@/utils/notificationSound', () => ({ playPreset: vi.fn(), SOUND_PRESETS: [] }));

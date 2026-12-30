@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createPinia, setActivePinia } from 'pinia';
 import JSZip from 'jszip';
 import { downloadBlank, saveBlobAs } from '../attachment-templates';
-import { previewSelection, exportSelection, downloadSelectionBlanks } from '../applicationSelection';
+import { listCenterAttachmentTypes, previewSelection, exportSelection, downloadSelectionBlanks } from '../applicationSelection';
 
 vi.mock('@/router', () => ({
   default: { push: vi.fn(), currentRoute: { value: { path: '/applications' } } },
@@ -42,6 +42,35 @@ afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
+});
+
+describe('Справочник вложений Центра', () => {
+  const active = { id: 2, display_name: 'Ввоз', is_active: true };
+  const archived = { id: 3, display_name: 'Вывоз', is_active: false };
+
+  it.each([true, false])('отправляет только конкретную вкладку archive=%s и сохраняет признак архивного типа', async archive => {
+    const data = [active, archived];
+    request.mockResolvedValueOnce(Response.json({ success: true, data }));
+    expect(await listCenterAttachmentTypes(archive)).toEqual(data);
+    expect(request.mock.calls.map(([url]) => url)).toEqual(['/api/applications/attachment-types?archive=' + archive]);
+  });
+
+  it.each([[active, active], [{ id: 5 }], [{ ...active, id: -1 }]].map(data => ({ data })))(
+    'отклоняет ответ с недействительными или повторяющимися типами %#',
+    async ({ data }) => {
+      request.mockResolvedValueOnce(Response.json({ success: true, data }));
+      await expect(listCenterAttachmentTypes(false)).rejects.toThrow('Не удалось получить типы вложений');
+    },
+  );
+
+  it('не использует ответ после отмены запроса', async () => {
+    const controller = new AbortController();
+    request.mockImplementationOnce(async () => {
+      controller.abort();
+      return Response.json({ success: true, data: [archived] });
+    });
+    await expect(listCenterAttachmentTypes(true, controller.signal)).rejects.toMatchObject({ name: 'AbortError' });
+  });
 });
 
 describe('Выгрузка выбранных вложений', () => {
