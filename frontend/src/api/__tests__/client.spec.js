@@ -798,6 +798,49 @@ describe('429 handling', () => {
     expect(notifyMock).not.toHaveBeenCalled();
   });
 
+  it('прерывает ожидание после позднего 429 в срок создания пользователя', async () => {
+    vi.useFakeTimers();
+    const request = new AbortController();
+    const timeout = new DOMException('Срок запроса истёк', 'TimeoutError');
+    setTimeout(() => request.abort(timeout), 30_000);
+    fetchMock.mockImplementationOnce(() => new Promise(resolve => {
+      setTimeout(() => resolve(err429(6)), 29_000);
+    }));
+    const rejected = vi.fn();
+    const pending = apiRequest('/users', { method: 'POST', signal: request.signal, body: '{}' }).catch(rejected);
+
+    await vi.advanceTimersByTimeAsync(29_999);
+    expect(rejected).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(rejected).toHaveBeenCalledExactlyOnceWith(timeout);
+    expect(vi.getTimerCount()).toBe(0);
+    await vi.advanceTimersByTimeAsync(6000);
+    await pending;
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(notifyMock).not.toHaveBeenCalled();
+  });
+
+  it('повторяет запрос после раннего 429 и прерывает следующую паузу при отмене', async () => {
+    vi.useFakeTimers();
+    const request = new AbortController();
+    fetchMock.mockResolvedValue(err429(1));
+    const rejected = vi.fn();
+    const pending = apiRequestRaw('/users', { signal: request.signal }).catch(rejected);
+
+    await vi.advanceTimersByTimeAsync(999);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    request.abort();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(rejected).toHaveBeenCalledExactlyOnceWith(request.signal.reason);
+    expect(vi.getTimerCount()).toBe(0);
+    await vi.advanceTimersByTimeAsync(1000);
+    await pending;
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(notifyMock).not.toHaveBeenCalled();
+  });
+
   it('ограничивает ожидание потолком: Retry-After 60с не ждём дольше 6с на попытку', async () => {
     vi.useFakeTimers();
     fetchMock
