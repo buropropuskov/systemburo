@@ -122,10 +122,11 @@ export async function downloadSelectionBlanks(params, revision, rows, signal) {
     signal?.throwIfAborted();
     let file;
     try {
-      file = await downloadBlank(appId, id, { withDocuments: false, signal });
+      file = await downloadBlank(appId, id, { withDocuments: false, signal, handle500Locally: true });
     } catch (error) {
       signal?.throwIfAborted();
       if (error?.name === 'AbortError') throw error;
+      if (error?.status === 500) throw new Error('Не удалось загрузить бланк. Повторите выгрузку.', { cause: error });
       throw new Error('Не удалось загрузить бланк. Обновите список и повторите выгрузку.', { cause: error });
     }
     signal?.throwIfAborted();

@@ -237,24 +237,28 @@ export async function getTemplateFile(uniqueAttachmentID) {
  * Возвращает Blob, который нужно сохранить через createObjectURL + link.click().
  * @param {number} applicationID
  * @param {number} attachmentID
- * @param {{withDocuments?: boolean, signal?: AbortSignal}} [options] withDocuments - подставить документы
+ * @param {{withDocuments?: boolean, signal?: AbortSignal, handle500Locally?: boolean}} [options] withDocuments - подставить документы
  *   участников (паспорт, патент, иное разрешение). Решение всё равно перепроверяет
  *   сервер по правам detail.documents и detail.documents.export: без них бланк
- *   приходит с прочерками.
+ *   приходит с прочерками. handle500Locally оставляет обработку HTTP 500 вызывающему окну.
  *
  * Источник (сохранённый файл архива против генерации заново) в интерфейсе не
  * выбирается: заявителю разница непонятна, а бланк собирается заново всегда.
  * Сохранённые копии забирают из раздела «Файловый архив», у сервера параметр
  * source остался.
  */
-export async function downloadBlank(applicationID, attachmentID, { withDocuments, signal } = {}) {
+export async function downloadBlank(applicationID, attachmentID, { withDocuments, signal, handle500Locally = false } = {}) {
   const { apiRequestRaw } = await import('./client');
   let url = `/applications/${applicationID}/blank?attachment_id=${attachmentID}`;
   if (withDocuments) url += '&documents=1';
-  const res = signal ? await apiRequestRaw(url, { signal, keepDefaultTimeout: true }) : await apiRequestRaw(url);
+  const res = await apiRequestRaw(url, {
+    signal, keepDefaultTimeout: true, localServerErrors: handle500Locally ? [500] : false,
+  });
   signal?.throwIfAborted();
   if (!res.ok) {
-    throw new Error(`Failed to download blank: ${res.status}`);
+    const error = new Error(`Failed to download blank: ${res.status}`);
+    if (handle500Locally) error.status = res.status;
+    throw error;
   }
   // После получения заголовков транспорт снимает обработчик отмены.
   const blob = signal && typeof TransformStream === 'function' && typeof res.body?.pipeThrough === 'function'
