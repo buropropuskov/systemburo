@@ -266,18 +266,27 @@ export async function downloadBlank(applicationID, attachmentID, { withDocuments
  * Тот же эндпоинт, что downloadBlank, но без сохранения в файл - буфер парсит exceljs во вьювере.
  * @param {number} applicationID
  * @param {number} attachmentID
- * @param {{withDocuments?: boolean}} [options] withDocuments - показать документы
- *   участников; проверяется сервером по правам, как и при скачивании.
+ * @param {object} [options]
+ * @param {boolean} [options.withDocuments] Показать документы участников при наличии прав.
+ * @param {AbortSignal} [options.signal] Отмена при закрытии просмотра.
  * @returns {Promise<ArrayBuffer>}
  */
-export async function previewBlank(applicationID, attachmentID, { withDocuments } = {}) {
+export async function previewBlank(applicationID, attachmentID, { withDocuments, signal } = {}) {
   const { apiRequestRaw } = await import('./client');
   const docs = withDocuments ? '&documents=1' : '';
-  const res = await apiRequestRaw(`/applications/${applicationID}/blank?attachment_id=${attachmentID}${docs}`);
+  const res = await apiRequestRaw(`/applications/${applicationID}/blank?attachment_id=${attachmentID}${docs}`, {
+    signal, keepDefaultTimeout: true,
+  });
   if (!res.ok) {
     throw new Error(`Failed to preview blank: ${res.status}`);
   }
-  return res.arrayBuffer();
+  // После получения заголовков транспорт снимает внешний обработчик отмены.
+  // Передаём тот же сигнал потоку, чтобы закрытие прервало и чтение файла.
+  if (!signal || typeof TransformStream !== 'function' || typeof res.body?.pipeThrough !== 'function') {
+    return res.arrayBuffer();
+  }
+  const body = res.body.pipeThrough(new TransformStream(), { signal });
+  return new Response(body).arrayBuffer();
 }
 
 /**
