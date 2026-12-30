@@ -62,8 +62,19 @@ function show403Notify(msg) {
   useDeletionsStore().notify({ prefix: msg, type: 'error' })
 }
 
-function sleep(ms) {
-  return new Promise((resolve) => setTimeout(resolve, ms))
+function waitForRetry(ms, signal) {
+  signal?.throwIfAborted()
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', cancel)
+      resolve()
+    }, ms)
+    function cancel() {
+      clearTimeout(timer)
+      reject(signal.reason)
+    }
+    signal?.addEventListener('abort', cancel, { once: true })
+  })
 }
 
 function show429Notify(retryAfterSec) {
@@ -264,7 +275,7 @@ async function baseRequest(path, options = {}) {
       const waitMs = Number.isFinite(retryAfterSec) && retryAfterSec > 0
         ? Math.min(retryAfterSec * 1000, RETRY_429_CAP_MS)
         : RETRY_429_CAP_MS
-      await sleep(waitMs)
+      await waitForRetry(waitMs, options.signal)
       options.signal?.throwIfAborted()
       if (sessionBlocked() || identity !== requestIdentity(authStore)) return response
       return baseRequest(path, { ...options, _429retry: attempt + 1 })
