@@ -24,8 +24,10 @@
           :options="filter.options"
           :placeholder="filter.allLabel"
           :summary-label="filter.summaryLabel"
+          :selection-text="filter.selectionText"
           :data-testid="filter.testid"
           multiple
+          switch-options
           searchable
           teleport
           @update:model-value="values => $emit('set-filter', filter.field, values)"
@@ -82,10 +84,12 @@
           :options="filter.options"
           :placeholder="filter.allLabel"
           :summary-label="filter.summaryLabel"
+          :selection-text="filter.selectionText"
           label-key="label"
           value-key="value"
           :data-testid="filter.testid"
           multiple
+          switch-options
           teleport
           @update:model-value="values => $emit('set-filter', filter.field, values)"
         />
@@ -326,5 +330,13 @@ export default {
   background: var(--color-danger);
   border-color: var(--danger);
   color: var(--fill-text);
+}
+
+@media (max-width: 389.98px) {
+  .reset-sort-btn,
+  .reset-filters-btn {
+    font-size: 11px;
+    padding-inline: 7px;
+  }
 }
 </style>

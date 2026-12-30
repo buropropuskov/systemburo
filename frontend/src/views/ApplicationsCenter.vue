@@ -213,13 +213,11 @@
         </Transition>
       </div>
 
-      <!-- Десктоп: инлайн-фильтры Центра (как до волны 3). На мобилке - в модалке. -->
       <div
         v-if="!isMobileHeader"
         class="center__filters"
       >
         <div class="filters__main">
-          <!-- Ряд 1 - «кто и куда»: поиск и справочники мультивыбором (#1398). -->
           <div class="filters-row">
             <div class="field search">
               <input
@@ -235,37 +233,42 @@
                 class="center__icon"
               />
             </div>
-
             <div
               v-for="filter in directoryFilters"
               :key="filter.field"
               class="filters-row__control"
+              :class="{ applied: filter.values.length }"
             >
               <BaseDropdown
-                :model-value="filter.values"
-                :options="filter.options"
-                :placeholder="filter.allLabel"
-                :summary-label="filter.summaryLabel"
+                v-bind="multiFilterProps(filter)"
                 :label-key="filter.labelKey || 'name'"
-                :data-testid="filter.testid"
-                multiple
                 searchable
-                teleport
                 @update:model-value="ids => setMultiFilter(filter.field, ids)"
               />
             </div>
-
+            <button
+              type="button"
+              class="status-btn center-more"
+              :class="{ applied: searchOptionsActive }"
+              data-testid="center-button-more"
+              aria-haspopup="dialog"
+              @click="openSearchOptions"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M4 6h7M15 6h5M4 12h2m4 0h10M4 18h10m4 0h2M11 4v4m-5 2v4m8 2v4" />
+              </svg>
+              {{ selectionFilterLabel }}
+            </button>
             <button
               class="reset-filters-btn"
               data-testid="center-button-reset-filters"
               :disabled="!hasActiveFilters"
               @click="resetFilters"
             >
-              Сбросить фильтры
+              {{ compactFilters ? 'Сбросить' : 'Сбросить фильтры' }}
             </button>
           </div>
 
-          <!-- Ряд 2 - «когда и в каком состоянии»: дата, состояния заявки, теги. -->
           <div class="filters-row filters-row--secondary">
             <DateFilter
               ref="dateFilter"
@@ -284,61 +287,47 @@
               v-for="filter in stateFilters"
               :key="filter.field"
               class="filters-row__control"
+              :class="{ applied: filter.values.length }"
             >
               <BaseDropdown
-                :model-value="filter.values"
-                :options="filter.options"
-                :placeholder="filter.allLabel"
-                :summary-label="filter.summaryLabel"
+                v-bind="multiFilterProps(filter)"
                 label-key="label"
                 value-key="value"
-                :data-testid="filter.testid"
-                multiple
-                teleport
                 @update:model-value="values => setMultiFilter(filter.field, values)"
               />
             </div>
-
             <button
               class="status-btn"
               :class="{ 'status-btn--active': activeToday }"
               data-testid="center-button-today"
               @click="toggleActiveToday"
             >
-              Заявки на сегодня
+              {{ compactFilters ? 'Сегодня' : 'Заявки на сегодня' }}
             </button>
-
-            <!-- Кнопка появляется только при активной сортировке: постоянно висящая
-                 disabled-кнопка занимала 167px и выдавливала ряд на вторую строку
-                 при ширине окна около 1150 (#1398). -->
             <button
               v-if="sortField"
               class="reset-sort-btn"
+              aria-label="Сбросить сортировку"
               @click="resetSort"
             >
-              Сбросить сортировку
+              {{ compactFilters ? 'Сортировка ×' : 'Сбросить сортировку' }}
             </button>
-
-            <!-- Выгрузка реестра (#1832). На мобилке та же кнопка живёт во втором ряду
-                 шапки рядом с «Фильтром» - как и «Обновить», которая тоже двоится между
-                 раскладками. Отдаёт ТЕКУЩУЮ выборку: что отобрано на экране, то и уедет
-                 в файл. -->
             <button
               v-if="can('action.export.applications')"
               type="button"
               class="status-btn export-btn"
               :disabled="exporting"
-              :title="exporting ? 'Готовим файл' : 'Выгрузить реестр заявок в Excel'"
+              :title="exportTitle"
               data-testid="center-button-export-desktop"
               @click="exportRegistry"
             >
-              {{ exporting ? 'Готовим...' : 'Выгрузить в Excel' }}
+              <AppIcon name="export" width="14" height="14" />
+              {{ exporting ? 'Готовим...' : 'Выгрузить' }}
             </button>
           </div>
         </div>
       </div>
 
-      <!-- Мобилка: второй ряд - переключатель Активные/Архив (дропдаун) + кнопка Фильтр -->
       <div
         v-if="isMobileHeader"
         class="header-row2"
@@ -357,24 +346,19 @@
           />
         </div>
 
-        <!-- На мобильной ширине шапка таблицы скрыта, обновление остаётся в ряду действий. -->
         <RefreshButton
           aria-label="Обновить"
           :loading="refreshing"
           @refresh="fetchApplications"
         />
 
-        <!-- Выгрузка реестра (#1832): отдаёт ТЕКУЩУЮ выборку, поэтому стоит рядом с
-             «Фильтром» - что отобрал, то и уедет в файл. Право то же, что у скачивания
-             бланка одной заявки. На мобилке - только иконка, как «Обновить» слева:
-             четыре подписи в один ряд шириной 390px не влезают. -->
         <button
           v-if="can('action.export.applications')"
           type="button"
           class="filter-btn export-btn"
           :disabled="exporting"
-          :aria-label="exporting ? 'Готовим файл' : 'Выгрузить реестр заявок в Excel'"
-          :title="exporting ? 'Готовим файл' : 'Выгрузить реестр заявок в Excel'"
+          :aria-label="exportTitle"
+          :title="exportTitle"
           data-testid="center-button-export"
           @click="exportRegistry"
         >
@@ -416,10 +400,25 @@
           />
         </button>
       </div>
+      <div v-if="isMobileHeader || searchOptions.text || typeLoadFailed" class="selection-summary">
+        <button v-if="typeLoadFailed" type="button" @click="loadCenterTypes">Повторить загрузку типов вложений</button>
+        <span v-if="searchOptions.text">{{ searchOptions.text }}</span>
+        <span v-if="isMobileHeader && selectedAttachmentTypes.length">{{ selectionHeading }}</span>
+        <button
+          v-if="isMobileHeader || searchOptions.text"
+          type="button"
+          class="center-more"
+          aria-haspopup="dialog"
+          data-testid="center-button-search-options"
+          @click="openSearchOptions"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M4 6h7M15 6h5M4 12h2m4 0h10M4 18h10m4 0h2M11 4v4m-5 2v4m8 2v4" />
+          </svg>
+          {{ searchOptionsActive ? selectionFilterLabel : 'Дополнительные фильтры' }}
+        </button>
+      </div>
     </header>
-
-    <!-- Модалка вторичных фильтров - только на мобилке (десктоп фильтрует инлайн).
-         Организация тоже внутри модалки на мобилке (в шапке её нет). -->
     <ApplicationsFilterModal
       v-if="isMobileHeader"
       ref="filterModal"
@@ -446,60 +445,23 @@
       @reset-filters="resetFilters"
     />
 
-    <div class="applications-table rt-table">
+    <div class="applications-table rt-table" :class="{ 'has-selection': selectionActive }">
       <div
         class="table-header"
         data-testid="ob-center-table-head"
       >
         <div class="header-row rt-head-row">
           <RegistrySortButton
-            class="header-col confirmation-col"
-            field="confirmation"
-            label="Подтверждение"
+            v-for="(label, field) in sortColumns"
+            :key="field"
+            :class="['header-col', field + '-col']"
+            :field="field"
+            :label="label"
             :sort-field="sortField"
             :sort-direction="sortDirection"
             @sort="sortBy"
           />
-          <RegistrySortButton
-            class="header-col number-col"
-            field="number"
-            label="Номер заявки"
-            :sort-field="sortField"
-            :sort-direction="sortDirection"
-            @sort="sortBy"
-          />
-          <RegistrySortButton
-            class="header-col date-col"
-            field="date"
-            label="Дата и время"
-            :sort-field="sortField"
-            :sort-direction="sortDirection"
-            @sort="sortBy"
-          />
-          <RegistrySortButton
-            class="header-col organization-col"
-            field="organization"
-            label="Организация"
-            :sort-field="sortField"
-            :sort-direction="sortDirection"
-            @sort="sortBy"
-          />
-          <RegistrySortButton
-            class="header-col sender-col"
-            field="sender"
-            label="Отправитель"
-            :sort-field="sortField"
-            :sort-direction="sortDirection"
-            @sort="sortBy"
-          />
-          <RegistrySortButton
-            class="header-col status-col"
-            field="status"
-            label="Статус заявки"
-            :sort-field="sortField"
-            :sort-direction="sortDirection"
-            @sort="sortBy"
-          />
+          <div v-if="selectionActive" class="header-col selection-col">Вложения</div>
           <div
             ref="tagsHeaderCol"
             class="header-col tags-col"
@@ -539,7 +501,6 @@
               v-for="group in applicationGroups"
               :key="group.key"
             >
-              <!-- Разделитель периода (серая линия + подпись), без дат (#1097 r2). -->
               <div
                 v-if="group.label"
                 :key="`${group.key}-sep`"
@@ -638,6 +599,14 @@
                     />
                   </span>
                 </div>
+                <div v-if="selectionActive" class="application-col selection-col" data-label="Вложения">
+                  <span
+                    v-for="(count, name) in matchingTypes(application)"
+                    :key="name"
+                    class="selection-type"
+                    :class="{ inbound: name === 'Ввоз', outbound: name === 'Вывоз' }"
+                  >{{ name }}<b v-if="count > 1"> × {{ count }}</b></span>
+                </div>
                 <div
                   class="application-col tags-col"
                   data-label="Теги"
@@ -654,6 +623,16 @@
                   />
                 </div>
               </div>
+              <template v-if="selectionActive">
+                <div
+                  v-for="item in matchingDetails(application)"
+                  :key="item.attachment_id"
+                  class="selection-match"
+                >
+                  <span>{{ item.work_name || item.attachment_name }}</span>
+                  <small v-if="item.review">{{ item.review_reason || 'Требует проверки' }}</small>
+                </div>
+              </template>
             </div>
             </template>
           </TransitionGroup>
@@ -761,6 +740,24 @@
       @questions-read="onQuestionsRead"
       @download="downloadApplication"
     />
+    <ApplicationSearchOptions
+      v-if="searchOptionsOpen"
+      :show="searchOptionsOpen"
+      :value="searchOptions"
+      :can-party="can('page.admin.directories')"
+      :can-sender="can('page.admin.users')"
+      @close="searchOptionsOpen = false"
+      @apply="applySearchOptions"
+    />
+    <ApplicationSelectionModal
+      v-if="selectionDialog.show"
+      v-bind="selectionModalProps"
+      @close="closeSelection"
+      @retry="reloadSelection"
+      @excel="selectionExcel"
+      @blanks="selectionBlanks"
+      @single="selectionSingle"
+    />
     <DownloadBlanksModal
       :show="!!(showDownloadModal && downloadAppId)"
       :application-id="downloadAppId || 0"
@@ -777,6 +774,8 @@ import { useHeaderCounters } from '@/composables/useHeaderCounters'
 import { useRowTransition } from '@/composables/useRowTransition'
 import eventStream from '@/services/eventStream'
 import realtimeRefresh from './applicationsCenter/realtimeRefresh'
+import selection from './applicationsCenter/selection'
+import { useNarrowScreen } from '@/composables/useNarrowScreen'
 import { useAuthStore } from '@/stores/auth'
 import { useSoundStore } from '@/stores/sound'
 import { usePermissionsStore } from '@/stores/permissions'
@@ -817,7 +816,7 @@ const APPLICATIONS_PER_PAGE = 30;
 const UNREAD_STATUS = 'Непрочитано';
 
 export default {
-    mixins: [realtimeRefresh],
+    mixins: [realtimeRefresh, selection],
     name: 'ApplicationsCenter',
     components: { RegistrySortButton,
         DateFilter,
@@ -848,6 +847,17 @@ export default {
         const headerCounters = useHeaderCounters()
         const rowTransition = useRowTransition('app-row', 'app-row-filter')
         return {
+            compactFilters: useNarrowScreen(1199.98).isNarrow,
+            shortLabels: {
+                selectedOrganizationIds: 'Организации', selectedCompanyIds: 'Компании',
+                selectedUnloadPlaceIds: 'Разгрузка', selectedPassageTableIds: 'Проходы',
+                selectedAttachmentTypes: 'Вложения', selectedConfirmations: 'Решение',
+                selectedApplicationStatuses: 'Статус', selectedTags: 'Теги',
+            },
+            sortColumns: {
+                confirmation: 'Подтверждение', number: 'Номер заявки', date: 'Дата и время',
+                organization: 'Организация', sender: 'Отправитель', status: 'Статус заявки',
+            },
             headerCounters,
             rowTransition,
             soundStore,
@@ -973,6 +983,10 @@ export default {
         };
     },
     computed: {
+        selectionModalProps() {
+            const { show, title, subtitle, rows, busy, loading, error } = this.selectionDialog;
+            return { show, title, subtitle, rows, busy, loading, error };
+        },
         canViewArchive() {
             return this.permissionsStore.hasPermission('center.archive');
         },
@@ -982,35 +996,27 @@ export default {
         directoryFilters() {
             return [
                 {
-                    field: 'selectedOrganizationIds',
-                    values: this.selectedOrganizationIds,
+                    field: 'selectedOrganizationIds', values: this.selectedOrganizationIds,
                     options: this.organizations,
-                    allLabel: 'Все организации',
-                    summaryLabel: 'Организация',
+                    allLabel: 'Все организации', summaryLabel: 'Организация',
                     testid: 'center-filter-organizations',
                 },
                 {
-                    field: 'selectedCompanyIds',
-                    values: this.selectedCompanyIds,
+                    field: 'selectedCompanyIds', values: this.selectedCompanyIds,
                     options: this.companies,
-                    allLabel: 'Все компании',
-                    summaryLabel: 'Компания',
+                    allLabel: 'Все компании', summaryLabel: 'Компания',
                     testid: 'center-filter-companies',
                 },
                 {
-                    field: 'selectedUnloadPlaceIds',
-                    values: this.selectedUnloadPlaceIds,
+                    field: 'selectedUnloadPlaceIds', values: this.selectedUnloadPlaceIds,
                     options: this.unloadPlaces,
-                    allLabel: 'Все места разгрузки',
-                    summaryLabel: 'Места разгрузки',
+                    allLabel: 'Все места разгрузки', summaryLabel: 'Места разгрузки',
                     testid: 'center-filter-unload-places',
                 },
                 {
-                    field: 'selectedPassageTableIds',
-                    values: this.selectedPassageTableIds,
+                    field: 'selectedPassageTableIds', values: this.selectedPassageTableIds,
                     options: this.passageTables,
-                    allLabel: 'Все проходы',
-                    summaryLabel: 'Проход',
+                    allLabel: 'Все проходы', summaryLabel: 'Проход',
                     testid: 'center-filter-passage-tables',
                 },
             ];
@@ -1018,33 +1024,29 @@ export default {
 
         stateFilters() {
             return [
+                this.attachmentTypeFilter,
                 {
-                    field: 'selectedConfirmations',
-                    values: this.selectedConfirmations,
+                    field: 'selectedConfirmations', values: this.selectedConfirmations,
                     options: this.confirmations,
-                    allLabel: 'Всё подтверждение',
-                    summaryLabel: 'Подтверждение',
+                    allLabel: 'Согласование', summaryLabel: 'Подтверждение',
                     testid: 'center-filter-confirmations',
                 },
                 {
-                    field: 'selectedApplicationStatuses',
-                    values: this.selectedApplicationStatuses,
+                    field: 'selectedApplicationStatuses', values: this.selectedApplicationStatuses,
                     options: this.applicationStatuses,
-                    allLabel: 'Все статусы',
-                    summaryLabel: 'Статус',
+                    allLabel: 'Все статусы', summaryLabel: 'Статус',
                     testid: 'center-filter-statuses',
                 },
                 {
-                    field: 'selectedTags',
-                    values: this.selectedTags,
+                    field: 'selectedTags', values: this.selectedTags,
                     options: this.tags,
-                    allLabel: 'Все теги',
-                    summaryLabel: 'Теги',
+                    allLabel: 'Все теги', summaryLabel: 'Теги',
                     testid: 'center-filter-tags',
                 },
             ];
         },
         filteredApplications() {
+            if (this.selectionActive) return this.applications;
             let filtered = this.applications;
 
             // Поиск по тексту выполняется на бэке через search_query — здесь не дублируем.
@@ -1126,11 +1128,12 @@ export default {
             return filtered;
         },
         
-        // Группировка по периодам для визуальных разделителей (#1097 r2). Возвращает
-        // массив групп {label,key,apps[]}; при сортировке НЕ по дате - одна группа без
-        // подписи (порядок не по времени, разделители не рисуем). Разделитель ставится,
-        // когда бакет периода меняется в уже отсортированном списке -> учитывает сортировку.
         applicationGroups() {
+            if (this.selectionActive) {
+                const groups = groupSearchResults(this.sortedApplications, false);
+                groups[0].label = 'Заявок: ' + this.total;
+                return groups;
+            }
             const sortedByDate = !this.sortField || this.sortField === 'date';
             return groupSearchResults(this.sortedApplications, sortedByDate);
         },
@@ -1188,7 +1191,11 @@ export default {
         },
         
         hasActiveFilters() {
-            return !!this.searchQuery.trim() || this.statusUpdatedOnly || this.hasModalFilters;
+            return !!this.searchQuery.trim() || this.searchOptionsActive || this.statusUpdatedOnly || this.hasModalFilters;
+        },
+        exportTitle() {
+            if (this.exporting) return 'Готовим файл';
+            return this.selectionActive ? 'Выбрать вложения для выгрузки' : 'Выгрузить реестр заявок в Excel';
         },
 
         // Только фильтры ВНУТРИ модалки «Фильтр» - для точки-индикатора на кнопке
@@ -1198,16 +1205,9 @@ export default {
         // «Обновления» тоже не входят - переключатель переехал в шапку и виден там сам,
         // а «Новые» входят: это псевдо-статус дропдауна «Статус», который в модалке остался.
         hasModalFilters() {
-            return this.selectedConfirmations.length > 0 ||
-                   this.selectedApplicationStatuses.length > 0 ||
-                   this.selectedTags.length > 0 ||
-                   !!this.selectedDate ||
-                   !!(this.dateRangeStart && this.dateRangeEnd) ||
-                   this.activeToday ||
-                   this.selectedOrganizationIds.length > 0 ||
-                   this.selectedCompanyIds.length > 0 ||
-                   this.selectedUnloadPlaceIds.length > 0 ||
-                   this.selectedPassageTableIds.length > 0;
+            return this.stateFilters.some(filter => filter.values.length) ||
+                   this.directoryFilters.some(filter => filter.values.length) ||
+                   !!this.selectedDate || !!(this.dateRangeStart && this.dateRangeEnd) || this.activeToday;
         },
 
         unreadCount() {
@@ -1227,20 +1227,12 @@ export default {
             return this.headerCounters.statusUpdates.value;
         },
 
-        // Теги фильтруются клиентски (бэк их не знает), сортировка по колонкам - тоже
-        // клиентски. Чтобы они работали по ВСЕМУ набору (как на dev до пагинации), а не
-        // по одной загруженной порции, при их активности отключаем инкрементальную
-        // пагинацию и догружаем весь набор (см. loadAllRemaining). Долг: перенос
-        // тегов/сортировки на бэк - отдельный будущий срез (#1158).
+        // Догружаем весь набор для клиентской сортировки и проверки тегов (#1158).
         isFullLoad() {
             return this.selectedTags.length > 0 || !!this.sortField;
         },
 
-        // Футер "Показано X из Y": показываем реально ВИДИМОЕ число строк
-        // (sortedApplications), а не applications - иначе при клиентском фильтре по тегам/
-        // мультивыборе он завышал бы. "из {total}" дописываем только когда клиентские
-        // фильтры набор не урезали (sorted === applications): total бэковый, тегов/
-        // мультивыбора не знает и с ними врал бы (#1158).
+        // Общий счётчик сервера верен, пока клиентские фильтры не сократили список.
         showTotalInFooter() {
             return this.sortedApplications.length === this.applications.length;
         },
@@ -1544,6 +1536,7 @@ export default {
 
         resetFilters() {
             this.searchQuery = '';
+            this.clearSelectionFilters();
             clearTimeout(this.searchDebounceTimer);
             this.selectedOrganizationIds = [];
             this.selectedCompanyIds = [];
@@ -1759,21 +1752,7 @@ export default {
                 // (2) Prepend новых - только без активных фильтров: под фильтром новая
                 // заявка может не подходить под условие, prepend был бы некорректен (её
                 // судьбу решит явное действие/следующий reset).
-                const hasFilters = !!(
-                    this.searchQuery ||
-                    this.selectedOrganizationIds.length ||
-                    this.selectedCompanyIds.length ||
-                    this.selectedUnloadPlaceIds.length ||
-                    this.selectedPassageTableIds.length ||
-                    this.selectedConfirmations.length ||
-                    this.selectedApplicationStatuses.length ||
-                    this.selectedTags.length ||
-                    this.selectedDate ||
-                    (this.dateRangeStart && this.dateRangeEnd) ||
-                    this.activeToday ||
-                    this.statusUpdatedOnly
-                );
-                if (!hasFilters) {
+                if (!this.hasActiveFilters) {
                     const prevIds = this._pollKnownIds;
                     const loadedIds = new Set(this.applications.map(a => a.id));
                     const newlyAppeared = prevIds
@@ -1799,18 +1778,29 @@ export default {
             }
         },
 
-        /**
-         * Query-параметры активных фильтров - одна точка на листинг и на выгрузку
-         * реестра (#1832). Выгрузка обязана отдавать ровно то, что человек видит на
-         * экране, а скопированная сборка разъедется с первым же новым фильтром.
-         */
-        /**
-         * Выгрузка реестра заявок (#1832). Фильтры берутся из общей сборки, поэтому в
-         * файл уезжает ровно текущая выборка; видимость и подмену ФИО без согласия
-         * применяет сервер - тем же кодом, что отдаёт список на экран.
-         */
+        multiFilterProps(filter) {
+            return {
+                modelValue: filter.values, options: filter.options, 'data-testid': filter.testid,
+                placeholder: (this.compactFilters && this.shortLabels[filter.field]) || filter.allLabel,
+                summaryLabel: filter.summaryLabel, selectionText: filter.selectionText,
+                multiple: true, switchOptions: true, teleport: true, menuMinWidth: 224,
+            };
+        },
+        matchingDetails(application) {
+            return (application.matching_attachments || []).filter(item =>
+                item.review || (this.searchOptions.text && (item.work_name || item.attachment_name)));
+        },
+        matchingTypes(application) {
+            const counts = Object.create(null);
+            for (const item of application.matching_attachments || []) {
+                const name = item.type_name || 'Без типа';
+                counts[name] = (counts[name] || 0) + 1;
+            }
+            return counts;
+        },
         async exportRegistry() {
             if (this.exporting) return;
+            if (this.selectionActive) return this.openSelection();
             this.exporting = true;
             try {
                 await downloadApplicationsRegistry(this.buildApplicationsFilterParams());
@@ -1861,7 +1851,7 @@ export default {
                 }
             }
 
-            params.archive = this.canViewArchive && search ? 'all' : String(this.archiveMode === 'archive');
+            params.archive = this.canViewArchive && (search || this.searchOptions.text) ? 'all' : String(this.archiveMode === 'archive');
 
             if (this.activeToday) {
                 params.active_today = 'true';
@@ -1886,7 +1876,7 @@ export default {
                 params.date_to = this.toLocalYMD(this.dateRangeEnd);
             }
 
-            return params;
+            return { ...params, ...this.selectionParams() };
         },
 
         /**
@@ -2443,7 +2433,6 @@ export default {
     align-items: center;
     gap: 10px;
     margin-bottom: 12px;
-    flex-wrap: wrap;
 }
 
 .filters-row--secondary {
@@ -2451,22 +2440,11 @@ export default {
     margin-bottom: 0;
     padding-top: 12px;
     border-top: 1px dashed var(--color-border);
-    flex-wrap: wrap;
 }
 
-/* Мультивыборные дропдауны делят свободную ширину поровну и ужимаются сами (#1398):
-   с фиксированной шириной ряд из пяти контролов переносился уже на 1280. Минимум
-   держит подпись «Места разгрузки: 2» читаемой, максимум не даёт им растянуться на
-   полряда, когда соседей мало. */
 .filters-row__control {
     flex: 1 1 0;
-    min-width: 150px;
-    max-width: 210px;
-}
-
-.filters-row--secondary .filters-row__control {
-    min-width: 140px;
-    max-width: 190px;
+    min-width: 0;
 }
 
 .status-btn,
@@ -3894,3 +3872,4 @@ export default {
     transform: translateY(-6px);
 }
 </style>
+<style scoped src="./applicationsCenter/selection.css"></style>
