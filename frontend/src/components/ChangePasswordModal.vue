@@ -147,6 +147,9 @@ export default {
       newPassword: '',
       repeatPassword: '',
       policy: { ...DEFAULT_PASSWORD_POLICY },
+      policyTimer: null,
+      policyRequest: null,
+      openingId: 0,
       saving: false,
     };
   },
@@ -170,10 +173,21 @@ export default {
       handler(opened) {
         if (opened) {
           this.reset();
+          window.addEventListener('focus', this.schedulePolicyRefresh);
+          document.addEventListener('visibilitychange', this.schedulePolicyRefresh);
           this.loadPolicy();
+        } else {
+          this.stopPolicyRefresh();
         }
       },
     },
+    repeatMatches(matches) {
+      // При смягчении требований старая проверка блокирует саму отправку.
+      if (matches) this.schedulePolicyRefresh();
+    },
+  },
+  beforeUnmount() {
+    this.stopPolicyRefresh();
   },
   methods: {
     reset() {
@@ -182,13 +196,36 @@ export default {
       this.repeatPassword = '';
       this.saving = false;
     },
-    async loadPolicy() {
+    stopPolicyRefresh() {
+      // Ответ на уже отправленный пароль может прийти после закрытия и нового открытия.
+      this.openingId++;
+      window.removeEventListener('focus', this.schedulePolicyRefresh);
+      document.removeEventListener('visibilitychange', this.schedulePolicyRefresh);
+      clearTimeout(this.policyTimer);
+      this.policyRequest?.abort();
+      this.policyRequest = null;
+    },
+    schedulePolicyRefresh() {
+      clearTimeout(this.policyTimer);
+      if (!this.show || document.hidden || this.saving) return;
+      // При возврате в окно focus и visibilitychange часто приходят вместе.
+      this.policyTimer = setTimeout(() => this.loadPolicy({ silent: true }), 250);
+    },
+    async loadPolicy({ silent = false } = {}) {
+      clearTimeout(this.policyTimer);
+      this.policyRequest?.abort();
+      const request = new AbortController();
+      this.policyRequest = request;
       try {
-        this.policy = await getPasswordPolicy();
+        const policy = await getPasswordPolicy({
+          signal: request.signal, keepDefaultTimeout: true, localServerErrors: true, silent,
+        });
+        if (!request.signal.aborted) this.policy = policy;
       } catch (error) {
-        // Политика - подсказка, а не гейт: настоящую проверку делает сервер.
-        // Упавшая загрузка оставляет дефолтный чеклист, форму не блокирует.
-        console.error('Не удалось загрузить политику паролей:', error);
+        // Сохраняем последние известные требования. Пароль проверяет сервер.
+        if (!request.signal.aborted) console.error('Не удалось загрузить политику паролей:', error);
+      } finally {
+        if (this.policyRequest === request) this.policyRequest = null;
       }
     },
     async refreshPermissionsAfterChange() {
@@ -210,6 +247,8 @@ export default {
     },
     async submit() {
       if (!this.canSubmit) return;
+      const openingId = this.openingId;
+      clearTimeout(this.policyTimer);
       this.saving = true;
       try {
         const response = await changeOwnPassword(this.currentPassword, this.newPassword);
@@ -226,6 +265,10 @@ export default {
           bold: errorData.message || 'ошибка',
           type: 'error',
         });
+        // Тот же статус бывает при неверном текущем пароле. Сохраняем текст отказа.
+        if (response.status === 400 && this.openingId === openingId && this.show) {
+          this.loadPolicy({ silent: true });
+        }
       } catch (error) {
         console.error('Ошибка сети при смене пароля:', error);
         useDeletionsStore().notify({
@@ -234,7 +277,7 @@ export default {
           type: 'error',
         });
       } finally {
-        this.saving = false;
+        if (this.openingId === openingId) this.saving = false;
       }
     },
   },
