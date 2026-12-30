@@ -89,7 +89,10 @@ export async function exportSelection(params, revision, rows, withStats, signal)
     await response.body?.cancel();
     throw new Error(TOO_LARGE);
   }
-  const blob = await response.blob();
+  // После получения заголовков транспорт снимает обработчик отмены.
+  const blob = signal && typeof TransformStream === 'function' && typeof response.body?.pipeThrough === 'function'
+    ? await new Response(response.body.pipeThrough(new TransformStream(), { signal }), { headers: response.headers }).blob()
+    : await response.blob();
   signal?.throwIfAborted();
   checkWorkbook(blob);
   const name = parseContentDispositionFilename(response.headers.get('Content-Disposition'), 'Вложения заявок.xlsx');
