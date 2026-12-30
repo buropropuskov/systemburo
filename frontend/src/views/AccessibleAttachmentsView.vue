@@ -549,6 +549,7 @@ const previewBuffer = ref(null);
 const previewLoading = ref(false);
 const previewError = ref('');
 let previewSeq = 0;
+let previewRequest = null;
 let previewOpenedByTour = false;
 
 // Смена карточки, снятие выбора или исчезновение бланка завершают его просмотр.
@@ -825,12 +826,14 @@ function retryDetail() {
   if (detailAttemptId.value !== null) return selectAttachment(detailAttemptId.value);
 }
 
-// Кнопка и обучение открывают одно окно. При закрытии запрос может остаться
-// в пути, а следующее открытие может быть даже для того же вложения.
+// Отмена останавливает запрос. Номер просмотра защищает и от уже полученного
+// ответа, если то же вложение успели открыть повторно.
 async function openPreview() {
   const att = detail.value?.attachment;
   if (!att?.has_blank || selectedId.value !== att.attachment_id || previewOpen.value) return;
   const seq = ++previewSeq;
+  const request = new AbortController();
+  previewRequest = request;
   previewOpen.value = true;
   previewError.value = '';
   previewBuffer.value = null;
@@ -842,17 +845,24 @@ async function openPreview() {
     const perms = usePermissionsStore();
     const withDocuments = perms.hasPermission('detail.documents')
       && perms.hasPermission('detail.documents.export');
-    const buffer = await previewBlank(att.application_id, att.attachment_id, { withDocuments });
+    const buffer = await previewBlank(att.application_id, att.attachment_id, {
+      withDocuments, signal: request.signal,
+    });
     if (seq === previewSeq) previewBuffer.value = buffer;
   } catch {
     if (seq === previewSeq) previewError.value = 'Не удалось загрузить бланк для предпросмотра';
   } finally {
-    if (seq === previewSeq) previewLoading.value = false;
+    if (seq === previewSeq) {
+      previewRequest = null;
+      previewLoading.value = false;
+    }
   }
 }
 
 function closePreview() {
   previewSeq++;
+  previewRequest?.abort();
+  previewRequest = null;
   previewOpenedByTour = false;
   previewOpen.value = false;
   previewLoading.value = false;
