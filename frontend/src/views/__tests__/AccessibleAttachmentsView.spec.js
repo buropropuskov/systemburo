@@ -313,7 +313,7 @@ describe('AccessibleAttachmentsView (S4) предпросмотр бланка',
 
     // Третьим аргументом идёт режим документов: охране без пары прав
     // (detail.documents и detail.documents.export) бланк открывается с прочерками.
-    expect(previewBlank).toHaveBeenCalledWith(42, 1, { withDocuments: false });
+    expect(previewBlank).toHaveBeenCalledWith(42, 1, { withDocuments: false, signal: expect.any(AbortSignal) });
     expect(wrapper.find('[data-testid="aa-preview-viewer"]').exists()).toBe(true);
     expect(wrapper.find('[data-testid="aa-preview-loading"]').exists()).toBe(false);
   });
@@ -705,10 +705,32 @@ describe('Предпросмотр при смене вложения и пов�
   it('после закрытия не сохраняет запоздалый файл в скрытом окне', async () => {
     await open();
     await close();
+    expect(previewBlank.mock.calls[0][2].signal.aborted).toBe(true);
     pending[0].resolve(file(1));
     await flushPromises();
     expect(wrapper.vm.previewBuffer).toBeNull();
     expect(wrapper.find('.modal-stub').exists()).toBe(false);
+  });
+
+  it('при выборе другой карточки прерывает запрос без ручного закрытия окна', async () => {
+    await open();
+    await open(1);
+    const [first, second] = previewBlank.mock.calls.map((call) => call[2].signal);
+    expect(first.aborted).toBe(true);
+    expect(second.aborted).toBe(false);
+    pending[0].reject(first.reason);
+    await flushPromises();
+    expect(wrapper.find(loading).exists()).toBe(true);
+    await close();
+    expect(second.aborted).toBe(true);
+  });
+
+  it('при уходе со страницы останавливает загрузку открытого бланка', async () => {
+    await open();
+    const { signal } = previewBlank.mock.calls[0][2];
+    wrapper.unmount();
+    wrapper = null;
+    expect(signal.aborted).toBe(true);
   });
 
   it('даёт сразу выбрать другой бланк и сохраняет его при поздней ошибке первого', async () => {
@@ -727,7 +749,10 @@ describe('Предпросмотр при смене вложения и пов�
     await open();
     await close();
     await wrapper.get(button).trigger('click');
-    expect(previewBlank.mock.calls[0]).toEqual(previewBlank.mock.calls[1]);
+    const request = [41, 1, { withDocuments: false, signal: expect.any(AbortSignal) }];
+    expect(previewBlank.mock.calls).toEqual([request, request]);
+    expect(previewBlank.mock.calls[0][2].signal.aborted).toBe(true);
+    expect(previewBlank.mock.calls[1][2].signal.aborted).toBe(false);
     pending[0].resolve(file(1));
     await flushPromises();
     expect(wrapper.find(loading).exists()).toBe(true);
@@ -778,6 +803,8 @@ describe('Предпросмотр при смене вложения и пов�
     await flushPromises();
     await revealBlank();
     expect(previewBlank.mock.calls.map(([app, id]) => [app, id])).toEqual([[41, 1], [42, 2]]);
+    expect(previewBlank.mock.calls[0][2].signal.aborted).toBe(true);
+    expect(previewBlank.mock.calls[1][2].signal.aborted).toBe(false);
     const second = file(2);
     pending[1].resolve(second);
     await flushPromises();
