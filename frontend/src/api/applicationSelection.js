@@ -89,7 +89,10 @@ export async function exportSelection(params, revision, rows, withStats, signal)
     await response.body?.cancel();
     throw new Error(TOO_LARGE);
   }
-  const blob = await response.blob();
+  // После получения заголовков транспорт снимает обработчик отмены.
+  const blob = signal && typeof TransformStream === 'function' && typeof response.body?.pipeThrough === 'function'
+    ? await new Response(response.body.pipeThrough(new TransformStream(), { signal }), { headers: response.headers }).blob()
+    : await response.blob();
   signal?.throwIfAborted();
   checkWorkbook(blob);
   const name = parseContentDispositionFilename(response.headers.get('Content-Disposition'), 'Вложения заявок.xlsx');
@@ -122,10 +125,11 @@ export async function downloadSelectionBlanks(params, revision, rows, signal) {
     signal?.throwIfAborted();
     let file;
     try {
-      file = await downloadBlank(appId, id, { withDocuments: false, signal });
+      file = await downloadBlank(appId, id, { withDocuments: false, signal, handle500Locally: true });
     } catch (error) {
       signal?.throwIfAborted();
       if (error?.name === 'AbortError') throw error;
+      if (error?.status === 500) throw new Error('Не удалось загрузить бланк. Повторите выгрузку.', { cause: error });
       throw new Error('Не удалось загрузить бланк. Обновите список и повторите выгрузку.', { cause: error });
     }
     signal?.throwIfAborted();
