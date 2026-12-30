@@ -704,6 +704,7 @@ import { useDeletionsStore } from '@/stores/deletions';
 import { directoryBulkComputed, directoryBulkMethods } from '@/utils/directoryBulk';
 import { usePermissionsStore } from '@/stores/permissions';
 import { registerDirtyTracker, confirmIfAnyDirty } from '@/utils/dirtyTracker';
+import { saveOrganizationChanges } from './directories/saveOrganizationChanges';
 import RefreshButton from './RefreshButton.vue';
 import SearchComponent from './SearchComponent.vue';
 import ResponsibleUsersSection from './ResponsibleUsersSection.vue';
@@ -990,13 +991,7 @@ export default {
         if (this.responsiblesDirty) changes.push('Ответственные (несохранённые)');
         return changes;
       },
-      save: async () => {
-        if (this.isAddDirty) await this.submitAdd();
-        if (this.isDetailsDirty) await this.saveSelectedName();
-        if (this.placesDirty) await this.$refs.places?.saveUnloadPlaces();
-        if (this.tablesDirty) await this.$refs.tables?.saveOrganizationTables();
-        if (this.responsiblesDirty) await this.$refs.responsibles?.saveResponsibleUsers();
-      },
+      save: () => saveOrganizationChanges(this),
     });
   },
   beforeUnmount() {

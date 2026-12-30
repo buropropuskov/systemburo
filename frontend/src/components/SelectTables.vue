@@ -59,6 +59,7 @@
 
 <script>
 import { apiRequest } from '@/api/client'
+import { putBindingSelection } from '@/api/bindingSelection'
 import { useDeletionsStore } from '@/stores/deletions'
 export default {
   name: 'SelectTables',
@@ -185,6 +186,28 @@ export default {
       }
     },
 
+    applyTables(tables, replaceSelection = true) {
+      const rows = tables.map(table => {
+        if (table.table) {
+          return {
+            id: table.table.id,
+            display_name: table.table.display_name,
+            name: table.table.name,
+            table_type: table.table.table_type
+          };
+        }
+        return {
+          id: table.id,
+          display_name: table.display_name,
+          name: table.name,
+          table_type: table.table_type
+        };
+      });
+
+      this.originalSelectedTables = JSON.parse(JSON.stringify(rows));
+      if (replaceSelection) this.selectedTables = rows;
+    },
+
     async fetchEntityTables(entityId) {
       try {
         const endpoint = this.entityType === 'organization' 
@@ -196,24 +219,7 @@ export default {
         if (response.ok) {
           const tables = await response.json();
 
-          this.selectedTables = tables.map(table => {
-            if (table.table) {
-              return {
-                id: table.table.id,
-                display_name: table.table.display_name,
-                name: table.table.name,
-                table_type: table.table.table_type
-              };
-            }
-            return {
-              id: table.id,
-              display_name: table.display_name,
-              name: table.name,
-              table_type: table.table_type
-            };
-          });
-          
-          this.originalSelectedTables = JSON.parse(JSON.stringify(this.selectedTables));
+          this.applyTables(tables);
         } else {
           this.selectedTables = [];
           this.originalSelectedTables = [];
@@ -227,6 +233,7 @@ export default {
 
     async saveOrganizationTables() {
       if (!this.entity) return;
+      if (this.entityType === 'organization' && this.isSaving) return false;
       
       this.isSaving = true;
       try {
@@ -234,13 +241,18 @@ export default {
           ? `/organizations/${this.entity.id}/tables`
           : `/companies/${this.entity.id}/tables`;
         
-        const response = await apiRequest(endpoint, {
-          method: "PUT",
-          body: JSON.stringify({
-            table_ids: this.selectedTables.map(t => t.id),
-          }),
+        const id = this.entity.id;
+        const selection = JSON.stringify(this.selectedTables);
+        const response = await putBindingSelection({
+          endpoint,
+          organization: this.entityType === 'organization',
+          body: { table_ids: this.selectedTables.map(t => t.id) },
+          label: 'таблицы',
+          current: () => this.entity?.id === id,
+          apply: rows => this.applyTables(rows, selection === JSON.stringify(this.selectedTables)),
         });
-        
+        if (!response) return false;
+
         if (response.ok) {
           this.originalSelectedTables = JSON.parse(JSON.stringify(this.selectedTables));
           useDeletionsStore().notify({ prefix: 'Таблицы сохранены для ', bold: this.entity.name, type: 'success' });

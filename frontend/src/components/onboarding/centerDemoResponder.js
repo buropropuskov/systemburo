@@ -7,6 +7,22 @@ const refused = () => new Response(JSON.stringify({ success: false, error: DEMO_
   status: 409, headers: { 'Content-Type': 'application/json' },
 });
 
+function demoAttachmentTypes(attachments) {
+  const types = new Map();
+  for (const item of attachments) {
+    const id = item.unique_attachment_id;
+    if (!id || types.has(id)) continue;
+    types.set(id, {
+      id,
+      display_name: item.unique_attachment_display_name,
+      name: item.unique_attachment_name ?? null,
+      title: item.unique_attachment_title,
+      is_active: true,
+    });
+  }
+  return [...types.values()];
+}
+
 /** Exact fictional IDs only: unknown owned paths must never fall through to fetch. */
 export function createCenterDemoResponder(snapshot) {
   if (!snapshot?.actorId || !snapshot.application) throw new TypeError('A known center scene is required');
@@ -21,6 +37,7 @@ export function createCenterDemoResponder(snapshot) {
     if (method === 'POST' && pathname === `${application}/read`) return ok(null);
     if (method !== 'GET') return own ? refused() : null;
     if (pathname === '/applications') return ok([snapshot.application], { total: 1, page: 1, per_page: 30 });
+    if (pathname === '/applications/attachment-types') return ok(demoAttachmentTypes(snapshot.attachments));
     if (!own) return null;
     if (pathname === application || pathname === `${application}/details`) return ok(snapshot.application);
     const reads = { attachments: snapshot.attachments, 'responsible-users': snapshot.responsibleUsers,

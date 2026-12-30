@@ -175,6 +175,7 @@
 
 <script>
 import { apiRequest } from '@/api/client'
+import { putBindingSelection } from '@/api/bindingSelection'
 import { useDeletionsStore } from '@/stores/deletions'
 export default {
   name: 'ResponsibleUsersSection',
@@ -331,6 +332,41 @@ export default {
       }
     },
 
+    applyUsers(users, replaceSelection = true) {
+      const rows = users.map(entityUser => {
+        const fullUserData = this.allUsers.find(u => u.id === entityUser.id);
+
+        if (fullUserData) {
+          return {
+            ...entityUser,
+            username: fullUserData.username,
+            is_primary: entityUser.is_primary || false,
+            required_approval: entityUser.required_approval || false,
+            position: entityUser.position || fullUserData.position || '',
+            organization: fullUserData.organization || '',
+            company: fullUserData.company || '',
+            phone: entityUser.phone || fullUserData.phone || '',
+            email: entityUser.email || fullUserData.email || '',
+            last_name: entityUser.last_name || fullUserData.last_name,
+            first_name: entityUser.first_name || fullUserData.first_name,
+            middle_name: entityUser.middle_name || fullUserData.middle_name
+          };
+        } else {
+          return {
+            ...entityUser,
+            is_primary: entityUser.is_primary || false,
+            required_approval: entityUser.required_approval || false,
+            position: entityUser.position || '',
+            organization: '',
+            company: ''
+          };
+        }
+      });
+
+      this.originalSelectedUsers = JSON.parse(JSON.stringify(rows));
+      if (replaceSelection) this.selectedUsers = rows;
+    },
+
     async fetchEntityUsers(entityId) {
       if (this.isLoading) return;
 
@@ -348,37 +384,7 @@ export default {
         if (response.ok) {
           const users = await response.json();
 
-          this.selectedUsers = users.map(entityUser => {
-            const fullUserData = this.allUsers.find(u => u.id === entityUser.id);
-
-            if (fullUserData) {
-              return {
-                ...entityUser,
-                username: fullUserData.username,
-                is_primary: entityUser.is_primary || false,
-                required_approval: entityUser.required_approval || false,
-                position: entityUser.position || fullUserData.position || '',
-                organization: fullUserData.organization || '',
-                company: fullUserData.company || '',
-                phone: entityUser.phone || fullUserData.phone || '',
-                email: entityUser.email || fullUserData.email || '',
-                last_name: entityUser.last_name || fullUserData.last_name,
-                first_name: entityUser.first_name || fullUserData.first_name,
-                middle_name: entityUser.middle_name || fullUserData.middle_name
-              };
-            } else {
-              return {
-                ...entityUser,
-                is_primary: entityUser.is_primary || false,
-                required_approval: entityUser.required_approval || false,
-                position: entityUser.position || '',
-                organization: '',
-                company: ''
-              };
-            }
-          });
-
-          this.originalSelectedUsers = JSON.parse(JSON.stringify(this.selectedUsers));
+          this.applyUsers(users);
         } else {
           this.selectedUsers = [];
           this.originalSelectedUsers = [];
@@ -394,6 +400,7 @@ export default {
 
     async saveResponsibleUsers() {
       if (!this.entity) return;
+      if (this.entityType === 'organization' && this.isSavingUsers) return false;
 
       this.isSavingUsers = true;
       try {
@@ -407,12 +414,17 @@ export default {
           required_approval: user.required_approval || false
         }));
 
-        const response = await apiRequest(endpoint, {
-          method: "PUT",
-          body: JSON.stringify({
-            users: usersData
-          }),
+        const id = this.entity.id;
+        const selection = JSON.stringify(this.selectedUsers);
+        const response = await putBindingSelection({
+          endpoint,
+          organization: this.entityType === 'organization',
+          body: { users: usersData },
+          label: 'ответственных',
+          current: () => this.entity?.id === id,
+          apply: rows => this.applyUsers(rows, selection === JSON.stringify(this.selectedUsers)),
         });
+        if (!response) return false;
 
         if (response.ok) {
           this.originalSelectedUsers = JSON.parse(JSON.stringify(this.selectedUsers));
