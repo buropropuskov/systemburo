@@ -57,6 +57,7 @@
 
 <script>
 import { apiRequest } from '@/api/client'
+import { putBindingSelection } from '@/api/bindingSelection'
 import { useDeletionsStore } from '@/stores/deletions'
 export default {
   name: 'SelectUnloadPlaces',
@@ -135,6 +136,11 @@ export default {
       }
     },
 
+    applyUnloadPlaces(places, replaceSelection = true) {
+      this.originalSelectedPlaces = [...places];
+      if (replaceSelection) this.selectedUnloadPlaces = places;
+    },
+
     async fetchEntityUnloadPlaces(entityId) {
       try {
         const endpoint = this.entityType === 'organization' 
@@ -145,8 +151,7 @@ export default {
         });
         if (response.ok) {
           const places = await response.json();
-          this.selectedUnloadPlaces = places;
-          this.originalSelectedPlaces = [...places];
+          this.applyUnloadPlaces(places);
         } else {
           this.selectedUnloadPlaces = [];
           this.originalSelectedPlaces = [];
@@ -160,6 +165,7 @@ export default {
 
     async saveUnloadPlaces() {
       if (!this.entity) return;
+      if (this.entityType === 'organization' && this.isSaving) return false;
       
       this.isSaving = true;
       try {
@@ -167,13 +173,18 @@ export default {
           ? `/organizations/${this.entity.id}/unload-places`
           : `/companies/${this.entity.id}/unload-places`;
         
-        const response = await apiRequest(endpoint, {
-          method: "PUT",
-          body: JSON.stringify({
-            unload_place_ids: this.selectedUnloadPlaces.map(p => p.id),
-          }),
+        const id = this.entity.id;
+        const selection = JSON.stringify(this.selectedUnloadPlaces);
+        const response = await putBindingSelection({
+          endpoint,
+          organization: this.entityType === 'organization',
+          body: { unload_place_ids: this.selectedUnloadPlaces.map(p => p.id) },
+          label: 'места разгрузки',
+          current: () => this.entity?.id === id,
+          apply: rows => this.applyUnloadPlaces(rows, selection === JSON.stringify(this.selectedUnloadPlaces)),
         });
-        
+        if (!response) return false;
+
         if (response.ok) {
           this.originalSelectedPlaces = [...this.selectedUnloadPlaces];
           useDeletionsStore().notify({ prefix: 'Места разгрузки сохранены для ', bold: this.entity.name, type: 'success' });
