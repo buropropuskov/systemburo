@@ -105,23 +105,23 @@
 }
 
 @media (min-width: 900px) {
-    .has-selection .application-col,
-    .has-selection .header-col { min-width: 0; }
-    .has-selection .confirmation-col { flex: 1.15 1 0; }
-    .has-selection .number-col { flex: 1.1 1 0; }
-    .has-selection .date-col { flex: 1.28 1 0; }
-    .has-selection .organization-col { flex: 1.25 1 0; }
-    .has-selection .sender-col { flex: 1.1 1 0; }
-    .has-selection .sender-col > span { width: 100%; min-width: 0; }
-    .has-selection .sender-col .ellip { width: 100%; }
-    .has-selection .status-col { flex: 1.04 1 0; }
-    .has-selection .selection-col { flex: 1.3 1 0; }
-    .has-selection .tags-col { flex: .6 1 0; }
+    .applications-table.has-selection .application-col,
+    .applications-table.has-selection .header-col { min-width: 0; }
+    .applications-table.has-selection .confirmation-col { flex: 1.15 1 0; }
+    .applications-table.has-selection .number-col { flex: 1.1 1 0; }
+    .applications-table.has-selection .date-col { flex: 1.28 1 0; }
+    .applications-table.has-selection .organization-col { flex: 1.25 1 0; }
+    .applications-table.has-selection .sender-col { flex: 1.1 1 0; }
+    .applications-table.has-selection .sender-col > span { width: 100%; min-width: 0; }
+    .applications-table.has-selection .sender-col .ellip { width: 100%; }
+    .applications-table.has-selection .status-col { flex: 1.04 1 0; }
+    .applications-table.has-selection .selection-col { flex: 1.3 1 0; }
+    .applications-table.has-selection .tags-col { flex: .6 1 0; }
 }
 
 @media (min-width: 900px) and (max-width: 1199.98px) {
-    .center__filters { padding: 12px; }
-    .filters-row { gap: 6px; }
+    .center .center__filters { padding: 12px; }
+    .center .filters-row { gap: 6px; }
     .filters-row > .field { width: 152px; padding-inline: 9px; gap: 6px; }
     .filters-row .field__input { font-size: 12px; padding: 0; }
     .filters-row:not(.filters-row--secondary) > .filters-row__control { flex: 1 1 0; }
@@ -137,27 +137,27 @@
 
     .filters-row :deep(.base-dropdown__text) { font-size: 12px; }
 
-    .has-selection .rt-row,
-    .has-selection .rt-head-row { gap: 6px; }
-    .has-selection .rt-row,
-    .has-selection .table-header { padding-inline: 10px; }
-    .has-selection .header-col,
-    .has-selection .application-col { font-size: 11px; }
-    .has-selection .status-col .status-badge,
-    .has-selection .confirmation-col .confirmation-badge {
+    .applications-table.has-selection .rt-row,
+    .applications-table.has-selection .rt-head-row { gap: 6px; }
+    .applications-table.has-selection .rt-row,
+    .applications-table.has-selection .table-header { padding-inline: 10px; }
+    .applications-table.has-selection .header-col,
+    .applications-table.has-selection .application-col { font-size: 11px; }
+    .applications-table.has-selection .status-col .status-badge,
+    .applications-table.has-selection .confirmation-col .confirmation-badge {
         font-size: 10px;
         padding-inline: 5px;
         width: auto;
         min-width: 0;
     }
 
-    .has-selection .status-badge-wrap { max-width: 100%; }
-    .has-selection .header-col :deep(.sort-icon) { width: 9px; }
-    .has-selection .tags-col { flex: 0 0 42px; }
-    .has-selection .actions-col { flex: 0 0 76px; }
-    .has-selection .selection-type { font-size: 10px; padding: 3px 4px; }
-    .has-selection .selection-col { flex: 1.17 1 0; }
-    .has-selection .rt-head-row .header-col { font-size: 11px; gap: 3px; }
+    .applications-table.has-selection .status-badge-wrap { max-width: 100%; }
+    .applications-table.has-selection .header-col :deep(.sort-icon) { width: 9px; }
+    .applications-table.has-selection .tags-col { flex: 0 0 42px; }
+    .applications-table.has-selection .actions-col { flex: 0 0 76px; }
+    .applications-table.has-selection .selection-type { font-size: 10px; padding: 3px 4px; }
+    .applications-table.has-selection .selection-col { flex: 1.17 1 0; }
+    .applications-table.has-selection .rt-head-row .header-col { font-size: 11px; gap: 3px; }
 }
 
 @media (max-width: 899.98px) {
@@ -174,12 +174,12 @@
 }
 
 @media (max-width: 359.98px) {
-    .header-row2 { gap: 6px; }
+    .center .header-row2 { gap: 6px; }
     .header-row2 .center__tabs--mobile :deep(.base-dropdown__button) {
         padding-inline: 7px;
         gap: 4px;
     }
 
     .header-row2 .center__tabs--mobile :deep(.base-dropdown__text) { font-size: 13px; }
-    .header-row2 .filter-btn:not(.export-btn) { gap: 5px; padding-inline: 8px; }
+    .center .header-row2 .filter-btn:not(.export-btn) { gap: 5px; padding-inline: 8px; }
 }
