@@ -3,7 +3,8 @@ import { getWebPushStatus, subscribeWebPush } from '@/api/webPush';
 import { listDevices, deviceAction, DEVICE_CHANGED, announceDeviceChange } from '@/api/devices';
 import { useAuthStore } from '@/stores/auth';
 import { sessionStamp, sessionIdentity, sessionBlocked } from '@/utils/sessionSync';
-import { setPushDelivery } from '@/utils/pushDelivery';
+import { readPushDelivery, setPushDelivery } from '@/utils/pushDelivery';
+import { browserPushCheck } from './useBrowserDevice';
 import {
   isPushSupported, getCurrentSubscription, subscribeToPush, closePushNotifications,
 } from '@/utils/webPushSubscription';
@@ -30,6 +31,10 @@ export function useWebPush() {
   const devices = ref([]);
   const currentDevice = ref(null);
   const localSubscription = ref(false);
+  const marker = ref(null);
+  const listFailed = ref(false);
+  const statusFailed = ref(false);
+  const retrying = ref(false);
   const loading = ref(false);
   const busy = ref(false);
   const auth = useAuthStore();
@@ -37,12 +42,26 @@ export function useWebPush() {
   const owner = sessionIdentity(auth);
   let disposed = false;
   let revision = 0;
+  let queuedReload = false;
   const current = () => !disposed && auth.token && !auth.isImpersonating && !auth.userPayload?.impersonated_by
     && !sessionBlocked() && stamp === sessionStamp() && owner === sessionIdentity(auth);
 
   // У профиля браузера подписка одна. Её наличие само по себе ничего не
   // говорит о настройке вошедшего сотрудника и текущем получателе.
-  const enabledOnDevice = computed(() => Boolean(currentDevice.value?.push_enabled
+  const deliveryProblem = computed(() => {
+    if (!supported.value) return '';
+    if (listFailed.value || statusFailed.value) return 'unknown';
+    if (!serverConfigured.value) return 'disabled';
+    const device = currentDevice.value;
+    if (!device?.push_enabled || permission.value !== 'granted') return '';
+    if (localSubscription.value === null) return 'unknown';
+    // Когда подписки действительно нет, остаётся обычное ручное включение.
+    if (!localSubscription.value || !device.push_active) return '';
+    if (marker.value === null) return 'unknown';
+    return marker.value ? '' : 'paused';
+  });
+  const delivery = computed(() => retrying.value ? 'checking' : deliveryProblem.value);
+  const enabledOnDevice = computed(() => Boolean(!delivery.value && currentDevice.value?.push_enabled
     && currentDevice.value.push_active && permission.value === 'granted' && localSubscription.value));
 
   async function refresh() {
@@ -51,19 +70,27 @@ export function useWebPush() {
     loading.value = true;
     try {
       if (supported.value) permission.value = Notification.permission;
-      const [rows, status, sub] = await Promise.all([
+      const [rows, status, sub, ready] = await Promise.all([
         listDevices(),
         supported.value ? getWebPushStatus().catch(() => null) : null,
-        supported.value ? getCurrentSubscription().catch(() => null) : null,
+        supported.value ? getCurrentSubscription().catch(() => undefined) : null,
+        supported.value && navigator.serviceWorker ? readPushDelivery() : true,
       ]);
       if (!current() || seq !== revision) return;
-      currentDevice.value = rows.find(row => row.current) || null;
+      const device = rows.find(row => row.current) || null;
+      if (currentDevice.value?.push_enabled && !device?.push_enabled) browserPushCheck(auth)?.cancel();
+      currentDevice.value = device;
+      listFailed.value = false;
       vapidKey.value = status?.public_key || null;
       serverConfigured.value = Boolean(status?.enabled) && Boolean(vapidKey.value);
+      statusFailed.value = supported.value && status?.enabled !== false && !serverConfigured.value;
       devices.value = rows;
-      localSubscription.value = Boolean(sub);
+      localSubscription.value = sub === undefined ? null : Boolean(sub);
+      marker.value = ready;
     } catch {
-      if (current() && seq === revision) useDeletionsStore().notify({
+      if (!current() || seq !== revision) return;
+      listFailed.value = true;
+      if (!supported.value) useDeletionsStore().notify({
         prefix: 'Не удалось получить настройки уведомлений. Повторите попытку.', type: 'error',
       });
     } finally {
@@ -71,10 +98,32 @@ export function useWebPush() {
     }
   }
 
+  async function retryDelivery() {
+    if (!current() || busy.value || retrying.value || loading.value) return;
+    retrying.value = true;
+    try {
+      // Сначала проверим, не выключил ли владелец доставку с другого устройства.
+      await refresh();
+      if (!current() || busy.value || deliveryProblem.value !== 'paused') return;
+      const seq = revision;
+      await browserPushCheck(auth)?.check();
+      if (!current() || seq !== revision || queuedReload) return;
+      const ready = await readPushDelivery();
+      if (current() && seq === revision) marker.value = ready;
+    } finally {
+      retrying.value = false;
+      if (queuedReload) {
+        queuedReload = false;
+        if (!busy.value) await refresh();
+      }
+    }
+  }
+
   async function change(enabled) {
     if (!current() || busy.value || !currentDevice.value) return false;
     if (enabled && (!supported.value || permission.value === 'denied')) return false;
     busy.value = true;
+    browserPushCheck(auth)?.cancel();
     try {
       if (enabled) {
         permission.value = await Notification.requestPermission();
@@ -86,11 +135,19 @@ export function useWebPush() {
         const keys = sub.toJSON().keys || {};
         await subscribeWebPush({ endpoint: sub.endpoint, p256dh: keys.p256dh, auth: keys.auth });
         if (!current()) return false;
-        if (!await setPushDelivery(true, current)) throw new Error();
+        const saved = await setPushDelivery(true, current);
+        if (!current()) return false;
+        browserPushCheck(auth)?.confirm(saved);
+        if (!saved) {
+          announceDeviceChange({ listOnly: true });
+          await refresh();
+          return false;
+        }
         announceDeviceChange();
       } else {
         await deviceAction(currentDevice.value.id, 'disable-push');
         if (!current()) return false;
+        browserPushCheck(auth)?.cancel();
         await setPushDelivery(false, current);
         await closePushNotifications(current);
       }
@@ -110,7 +167,12 @@ export function useWebPush() {
     }
   }
 
-  function reload() { if (!busy.value) void refresh(); }
+  function reload() {
+    if (busy.value) return;
+    // Пока проверка ждёт браузер, настройки могли изменить в другой вкладке.
+    if (retrying.value) queuedReload = true;
+    else void refresh();
+  }
   function storage(event) { if (event.key === DEVICE_CHANGED) reload(); }
   onMounted(() => {
     window.addEventListener(DEVICE_CHANGED, reload);
@@ -127,7 +189,7 @@ export function useWebPush() {
 
   return {
     supported, iosNeedsInstall, iosNeedsSafariBrowser, permission, serverConfigured, devices,
-    loading, busy, currentDevice, enabledOnDevice, refresh,
+    loading, busy, currentDevice, enabledOnDevice, refresh, delivery, retryDelivery, listFailed,
     enable: () => change(true), disable: () => change(false),
   };
 }

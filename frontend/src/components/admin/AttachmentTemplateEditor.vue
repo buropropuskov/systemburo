@@ -1,5 +1,5 @@
 <script setup>
-import { ref, shallowRef, computed, watch, nextTick } from 'vue'
+import { ref, shallowRef, computed, watch, nextTick, onBeforeUnmount } from 'vue'
 import LoaderSpinner from '@/components/ui/LoaderSpinner.vue'
 import BaseModal from '@/components/ui/BaseModal.vue'
 import ToggleSwitch from '@/components/ui/ToggleSwitch.vue'
@@ -10,8 +10,10 @@ import {
   deactivateAllTemplates, deleteTemplateByID, saveBlobAs,
 } from '@/api/attachment-templates'
 import { saveTemplateVersion, previewTemplateVersion } from '@/api/templateVersions'
+import { isAttachmentAvailable } from '@/api/attachments'
 import TemplateBindingsPanel from './TemplateBindingsPanel.vue'
 import TemplateReviewPanel from './TemplateReviewPanel.vue'
+import TemplateVersionDialog from './TemplateVersionDialog.vue'
 import TemplateVersionsPanel from './TemplateVersionsPanel.vue'
 import TemplateCopyDialog from './TemplateCopyDialog.vue'
 import XlsxViewer from './XlsxViewer.vue'
@@ -34,6 +36,10 @@ const activeId = computed(() => versionsUnknown.value ? null : active.value?.id 
 const sheet = shallowRef(null)
 const sample = shallowRef(null)
 const file = shallowRef(null)
+// После потери исходника первый результат замены всегда отдельный черновик.
+const sourceIssue = ref('')
+const needsSource = computed(() => Boolean(sourceIssue.value) && !(sourceIssue.value === 'missing' && file.value))
+const canReplace = computed(() => !sourceIssue.value || sourceIssue.value === 'missing')
 const replacement = shallowRef(null)
 const fileInput = ref(null)
 const keep = ref(true)
@@ -68,6 +74,7 @@ function finishRange() {
   return false
 }
 let generation = 0
+onBeforeUnmount(() => { generation++ })
 
 const name = computed(() => file.value?.name || current.value?.original_file_name || 'Бланк.xlsx')
 const key = computed(() => JSON.stringify([form.value, mappings.value, separator.value]))
@@ -124,14 +131,6 @@ const labels = computed(() => {
   return mappings.value.map(m => ({ ...m, fieldLabel: dict.get(m.field_path) || 'Недоступное поле' }))
 })
 const colorMap = computed(() => new Map(mappings.value.map(m => [m.cell_ref, '#515de2'])))
-const modalNotes = {
-  disable: 'Новые бланки не будут формироваться. Все сохранённые версии останутся доступны.',
-  leave: 'Если выйти без сохранения, изменения в редакторе будут потеряны.',
-}
-const modalTitles = {
-  upload: 'Заменить файл', disable: 'Отключить генерацию?',
-  save: 'Сохранить версию', leave: 'Сохранить изменения?',
-}
 function message(e, fallback) {
   return typeof e?.message === 'string' && /[а-яё]/i.test(e.message) && !/[<>]/.test(e.message) ? e.message : fallback
 }
@@ -191,6 +190,7 @@ async function showVersion(t) {
   const data = await getTemplateFileByID(props.uniqueAttachmentId, t.id)
   if (ticket !== generation) return
   if (!data?.byteLength) throw new Error('Не удалось открыть файл бланка')
+  sourceIssue.value = ''
   resetEditor(t, data)
   opening.value = true
 }
@@ -209,6 +209,7 @@ async function reload() {
 }
 watch(() => [props.show, props.uniqueAttachmentId], () => {
   generation++
+  sourceIssue.value = ''
   versionsUnknown.value = false
   busy.value = false
   previous.value = null
@@ -220,7 +221,7 @@ watch(() => [props.show, props.uniqueAttachmentId], () => {
 }, { immediate: true })
 
 function close() {
-  if (busy.value) return
+  if (busy.value || (sourceIssue.value && opening.value)) return
   if (menu.value) {
     menu.value = false
     more.value?.querySelector('button')?.focus()
@@ -232,6 +233,7 @@ function close() {
   else emit('close')
 }
 function toggle(value) {
+  if (sourceIssue.value) return
   if (!finishRange()) return
   if (!value && activeId.value) { dialog.value = 'disable'; return }
   if (value && !templates.value.length && !ready.value) fileInput.value?.click()
@@ -241,7 +243,7 @@ function toggle(value) {
 }
 function selectFile(next) {
   menu.value = false
-  if (!next || busy.value || !finishRange()) return
+  if (!next || busy.value || !canReplace.value || (sourceIssue.value && opening.value) || !finishRange()) return
   if (!/\.xlsx$/i.test(next.name) || !next.size) return report('Выберите непустой файл .xlsx')
   replacement.value = next
   keep.value = Boolean(sheet.value)
@@ -260,6 +262,7 @@ function applyFile() {
       mappings: mappings.value, separator: separator.value, baseline: baseline.value,
     } : null
     resetEditor(null, data, next, keep.value)
+    if (sourceIssue.value) opening.value = true
     start.value = true
     replacement.value = null
   })
@@ -267,6 +270,7 @@ function applyFile() {
 function state(activate) {
   return {
     activeId: activeId.value, sourceId: current.value?.id || 0,
+    localServerErrors: !!sourceIssue.value,
     file: file.value, activate, mappings: mappings.value, form: form.value, separator: separator.value,
   }
 }
@@ -292,25 +296,75 @@ async function refreshVersions() {
     throw new Error('Не удалось сверить действующую версию. Нажмите «Версии», чтобы повторить проверку.')
   }
 }
+// 404 может относиться и к самому типу вложения. При сверке нельзя вызывать
+// reload(): он откроет действующую книгу поверх несохранённых правок.
+async function checkSource() {
+  const ticket = generation
+  const id = props.uniqueAttachmentId
+  dialog.value = ''
+  edit()
+  try {
+    const available = await isAttachmentAvailable(id)
+    if (ticket !== generation) return
+    if (!available) {
+      versionsUnknown.value = true
+      sourceIssue.value = 'unavailable'
+    } else {
+      if (!await refreshVersions() || ticket !== generation) return
+      if (current.value && templates.value.some(t => t.id === current.value.id)) {
+        sourceIssue.value = ''
+        report('Версия есть в списке. Не удалось обработать бланк. Повторите действие.')
+        return
+      }
+      sourceIssue.value = 'missing'
+    }
+  } catch {
+    if (ticket !== generation) return
+    versionsUnknown.value = true
+    sourceIssue.value = 'unknown'
+  }
+  if (needsSource.value) dialog.value = 'source'
+}
+function recover() {
+  if (busy.value || !finishRange()) return
+  if (canReplace.value) {
+    dialog.value = ''
+    fileInput.value?.click()
+  } else {
+    run('version', 'Не удалось проверить версии', checkSource)
+  }
+}
+async function handleMissingSource(e, ticket) {
+  if (ticket !== generation) return true
+  if (e?.status !== 404 || (!current.value?.id && !sourceIssue.value)) return false
+  await checkSource()
+  return true
+}
 function save(activate) {
+  if (needsSource.value || (sourceIssue.value && (activate || opening.value))) return
   if (activate && (versionsUnknown.value || dialog.value !== 'save')) return
   const ticket = generation
   const leave = dialog.value === 'leave'
   return run('save', 'Не удалось сохранить версию бланка', async () => {
-    const saved = await saveTemplateVersion(props.uniqueAttachmentId, state(activate)).catch(async e => {
+    let saved
+    try {
+      saved = await saveTemplateVersion(props.uniqueAttachmentId, state(activate))
+    } catch (e) {
+      if (await handleMissingSource(e, ticket)) return
       if (ticket === generation && e?.status === 409) await refreshVersions()
       throw e
-    })
+    }
     if (ticket !== generation) return
     if (activate) templates.value.forEach(t => { t.is_active = false })
     templates.value.unshift(saved)
+    sourceIssue.value = ''
     resetEditor(saved, sheet.value)
     notifications.notify({ bold: activate ? 'Версия бланка включена' : 'Черновик сохранён' })
     if (leave) emit('close')
   })
 }
 function review(full = false) {
-  if (!finishRange()) return
+  if (needsSource.value || !finishRange()) return
   const ticket = generation
   mobileSheet.value = false
   menu.value = false
@@ -319,8 +373,12 @@ function review(full = false) {
   sample.value = null
   previewError.value = ''
   run('preview', 'Не удалось проверить бланк', async () => {
-    const data = await previewTemplateVersion(props.uniqueAttachmentId, state(false), full)
-    if (ticket === generation) sample.value = data
+    try {
+      const data = await previewTemplateVersion(props.uniqueAttachmentId, state(false), full)
+      if (ticket === generation) sample.value = data
+    } catch (e) {
+      if (!await handleMissingSource(e, ticket)) throw e
+    }
   })
 }
 function download(data, filename) {
@@ -333,6 +391,7 @@ function downloadVersion(t) {
 }
 function history() {
   if (!finishRange()) return
+  if (!canReplace.value) return recover()
   if (versionsUnknown.value) {
     return run('version', 'Не удалось обновить версии', async () => {
       if (await refreshVersions()) history()
@@ -342,6 +401,10 @@ function history() {
   mode.value = 'history'
 }
 function changeVersion(action, t) {
+  if (sourceIssue.value) {
+    report('Сначала сохраните привязки с новым файлом или закройте редактор')
+    return
+  }
   if (versionsUnknown.value || (action === 'disable' && dialog.value !== 'disable')) return
   if (dirty.value && (action !== 'delete' || current.value?.id === t.id)) {
     report('Сначала сохраните изменения в черновике')
@@ -449,7 +512,7 @@ function viewerFailed(reason) {
       <ToggleSwitch
         :key="activeId"
         :model-value="!!activeId"
-        :disabled="busy || loading || !!loadError || versionsUnknown"
+        :disabled="busy || loading || !!loadError || versionsUnknown || !!sourceIssue"
         input-label="Генерация бланка"
         @update:model-value="toggle"
       >
@@ -494,7 +557,7 @@ function viewerFailed(reason) {
         <b :title="name">{{ ready ? name : 'Бланки' }}</b>
         <button
           class="text wide"
-          :disabled="busy"
+          :disabled="busy || !canReplace"
           @click="fileInput.click()"
         >
           {{ ready ? 'Заменить файл' : 'Выбрать файл' }}
@@ -535,7 +598,10 @@ function viewerFailed(reason) {
             <button @click="download(sheet, name); menu = false">
               Скачать оригинал
             </button>
-            <button @click="menu = false; fileInput.click()">
+            <button
+              :disabled="!canReplace"
+              @click="menu = false; fileInput.click()"
+            >
               Добавить версию
             </button>
           </div>
@@ -556,7 +622,7 @@ function viewerFailed(reason) {
         <button
           v-if="ready && mode === 'edit'"
           class="lk-button lk-button--ghost"
-          :disabled="busy || !!error"
+          :disabled="busy || !!error || needsSource"
           @click="review(false)"
         >
           <span>Проверить<span class="wide"> бланк</span></span>
@@ -709,7 +775,15 @@ function viewerFailed(reason) {
           {{ dirty ? 'Отмена' : 'Закрыть' }}
         </button>
         <button
-          v-if="ready"
+          v-if="needsSource"
+          class="lk-button lk-button--primary"
+          :disabled="busy"
+          @click="recover"
+        >
+          {{ canReplace ? 'Заменить' : 'Повторить' }}
+        </button>
+        <button
+          v-else-if="ready"
           class="lk-button lk-button--primary"
           :disabled="busy || !!error"
           @click="finishRange() && (dialog = 'save')"
@@ -739,100 +813,27 @@ function viewerFailed(reason) {
     @close="dialog = ''"
     @apply="copyApplied"
   />
-  <BaseModal
-    v-if="modalTitles[dialog]"
-    :show="true"
-    width="min(565px,92vw)"
-    :z-index="1010"
-    :title="modalTitles[dialog]"
-    :closable="!busy"
-    @close="close"
-  >
-    <div class="details">
-      <template v-if="dialog === 'upload'">
-        <p>Файл откроется в редакторе. Сохранённые версии останутся без изменений.</p>
-        <b>{{ replacement?.name }}</b>
-        <ToggleSwitch v-model="keep">
-          Взять текущие привязки и границы
-        </ToggleSwitch>
-      </template>
-      <p v-else-if="modalNotes[dialog]">
-        {{ modalNotes[dialog] }}
-      </p>
-      <template v-else>
-        <p>Файл, границы списков и привязки сохранятся вместе. Черновик можно открыть в разделе «Версии».</p>
-        <b>{{ name }}</b>
-        <p>Привязок — {{ mappings.length }}<span v-if="form.maxListRows"> · Строки {{ form.listStartRow }}–{{ form.listEndRow }}</span></p>
-        <p
-          v-if="previewError"
-          role="alert"
-        >
-          {{ previewError }}
-        </p>
-      </template>
-    </div>
-    <template #actions>
-      <div class="bar confirm">
-        <button
-          v-if="dialog === 'leave'"
-          class="text danger"
-          :disabled="busy"
-          @click="emit('close')"
-        >
-          Выйти без сохранения
-        </button>
-        <div class="space" />
-        <button
-          v-if="dialog === 'save'"
-          class="lk-button lk-button--ghost"
-          :disabled="busy"
-          @click="save(false)"
-        >
-          Оставить черновиком
-        </button>
-        <button
-          v-else
-          class="lk-button lk-button--ghost"
-          :disabled="busy"
-          @click="dialog = ''"
-        >
-          {{ dialog === 'leave' ? 'Остаться' : 'Отмена' }}
-        </button>
-        <button
-          v-if="dialog === 'upload'"
-          class="lk-button lk-button--primary"
-          :disabled="busy"
-          @click="applyFile"
-        >
-          Открыть в редакторе
-        </button>
-        <button
-          v-else-if="dialog === 'disable'"
-          class="lk-button lk-button--primary"
-          :disabled="busy"
-          @click="changeVersion('disable')"
-        >
-          Отключить
-        </button>
-        <button
-          v-else-if="dialog === 'leave'"
-          class="lk-button lk-button--primary"
-          :disabled="busy || !!error"
-          @click="save(false)"
-        >
-          В черновик
-        </button>
-        <button
-          v-else
-          class="lk-button lk-button--primary"
-          :disabled="busy || !!previewError || versionsUnknown"
-          @click="save(true)"
-        >
-          Сохранить и включить
-        </button>
-      </div>
-    </template>
-  </BaseModal>
+  <TemplateVersionDialog
+    v-if="dialog && dialog !== 'copy'"
+    v-model:keep="keep"
+    :dialog="dialog"
+    :source-issue="sourceIssue"
+    :needs-source="needsSource"
+    :filename="name"
+    :replacement-name="replacement?.name"
+    :mapping-count="mappings.length"
+    :form="form"
+    :preview-error="previewError"
+    :versions-unknown="versionsUnknown"
+    :busy="busy"
+    :cannot-save="!!error"
+    @cancel="close"
+    @discard="emit('close')"
+    @save="save"
+    @upload="applyFile"
+    @disable="changeVersion('disable')"
+    @recover="recover"
+  />
 </template>
 <style scoped>
 :global(.te-modal-rounded .base-modal__body) { padding:0; }
@@ -843,14 +844,13 @@ function viewerFailed(reason) {
 .heading h2 { font-size:20px; margin:0; white-space:nowrap; }
 .heading span { padding-left:16px; border-left:1px solid var(--border); }
 .heading span,.status,.booktop b { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
-.heading span,.status,.empty p,.details p { color:var(--text-muted); }
+.heading span,.status,.empty p { color:var(--text-muted); }
 .bar { width:100%; font-size:13px; }
 button { white-space:nowrap; cursor:pointer; font:inherit; }
 button:disabled { opacity:.5; cursor:default; }
 .lk-button { padding:9px 16px; font-size:13px; font-weight:600; min-height:36px; border-radius:999px; }
 .text,.pop button,.screen-switch button { background:none; border:0; color:var(--accent-text); font-size:14px; font-weight:550; gap:8px; padding:0; }
 .text:hover { text-decoration:underline; }
-.danger { color:var(--danger-text); }
 .booktop { padding:12px 24px; gap:18px; border-bottom:1px solid var(--border); font-size:14px; position:relative; z-index:5; }
 .booktop b { min-width:0; font-weight:550; }
 .booktop > svg,.empty svg { color:var(--success-text); flex:none; }
@@ -875,8 +875,7 @@ button:disabled { opacity:.5; cursor:default; }
 .load-frame { height:clamp(280px,calc(90dvh - 85px),832px); }
 /* Keep the workbook mounted while its first sheet is parsed. */
 .load-frame ~ :is(.booktop,.screen-switch,.pagegrid) { position:absolute; visibility:hidden; inset-inline:0; top:0; }
-.empty h3,.empty p,.details p { margin:0; line-height:1.55; max-width:42ch; }
-.details { display:grid; gap:16px; padding:22px 26px; overflow-wrap:anywhere; }
+.empty h3,.empty p { margin:0; line-height:1.55; max-width:42ch; }
 .fault { position:absolute; inset:0; background:var(--surface); padding:20px; }
 .screen-switch,.compact { display:none; }
 @media(max-width:850px) {
@@ -917,10 +916,7 @@ button:disabled { opacity:.5; cursor:default; }
   }
 }
 @media(max-width:570px) {
-  .confirm { display:grid; grid-template-columns:1fr; }
-  .confirm .space { display:none; }
-  .confirm .text { justify-content:center; padding:5px; }
-  .bar:not(.confirm) { justify-content:space-between; }
+  .bar { justify-content:space-between; }
   .status { max-width:35vw; }
 }
 </style>
