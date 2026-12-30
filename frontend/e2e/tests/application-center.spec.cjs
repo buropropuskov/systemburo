@@ -58,10 +58,13 @@ test.describe('Applications Center', () => {
     await centerPage.goto();
     await centerPage.openFilters();
 
-    // Статусы - мультивыбор в дропдауне (#1398): выбор отмечает пункт галочкой,
+    // Статусы - мультивыбор в дропдауне (#1398): выбор включает тумблер,
     // а подпись кнопки перестаёт быть плейсхолдером «Все статусы».
     await centerPage.selectFilterOption('statuses', 'В работе');
-    await expect(page.locator('.base-dropdown__check--on')).toHaveCount(1);
+    const selected = page.getByRole('option', { name: 'В работе', exact: true });
+    await expect(selected).toHaveAttribute('aria-selected', 'true');
+    await expect(selected.locator('.base-dropdown__switch')).toBeVisible();
+    await expect(page.locator('.base-dropdown__item[aria-selected="true"]')).toHaveCount(1);
     await expect(centerPage.getSelectedFilterLabel('statuses')).toHaveText('В работе');
   });
 
