@@ -112,6 +112,8 @@ var routeAccessRegistry = map[string]routeAccess{
 	"GET /api/applications/available-attachments":                    role("requireSecurityOrAdmin: охрана, админ или page.available"),
 	"GET /api/applications/available-attachments/:id":                role("requireSecurityOrAdmin и CanSecurityViewAttachment по вложению"),
 	"POST /api/applications/available-attachments/:id/mark-executed": role("requireSecurityOrAdmin и CanSecurityViewAttachment по вложению"),
+	"GET /api/applications/export/selection":                         perm("action.export.applications"),
+	"POST /api/applications/export/selection":                        perm("action.export.applications"),
 	"GET /api/applications/export":                                   perm("action.export.applications"),
 	"POST /api/applications/files":                                   self("черновик файла на себя, заявки ещё нет"),
 	"GET /api/applications/files/drafts":                             self("метаданные только своих черновиков по uploaded_by из сессии; работа от чужого имени запрещена"),
