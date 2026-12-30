@@ -121,12 +121,13 @@
                 :class="{
                   'base-dropdown__item--selected': isSelected(option),
                   'base-dropdown__item--multi': multiple,
+                  'base-dropdown__item--switch': multiple && switchOptions,
                 }"
                 @click="select(option)"
                 @focus="activeOption = index"
               >
                 <span
-                  v-if="multiple"
+                  v-if="multiple && !switchOptions"
                   class="base-dropdown__check"
                   :class="{ 'base-dropdown__check--on': isSelected(option) }"
                   aria-hidden="true"
@@ -137,6 +138,11 @@
                 >
                   <span class="base-dropdown__item-text">{{ option[labelKey] }}</span>
                 </slot>
+                <span
+                  v-if="multiple && switchOptions"
+                  class="base-dropdown__switch"
+                  aria-hidden="true"
+                />
               </button>
               <div
                 v-if="filteredOptions.length === 0"
@@ -212,10 +218,20 @@ export default {
       type: Boolean,
       default: false,
     },
+    // Весь пункт остаётся одной кнопкой с aria-selected.
+    switchOptions: {
+      type: Boolean,
+      default: false,
+    },
     // Подпись кнопки при нескольких выбранных: "<summaryLabel>: N". По умолчанию
     // берётся placeholder - отдельный проп нужен, когда placeholder длинный
     // ("Все организации" -> summaryLabel "Организация").
     summaryLabel: {
+      type: String,
+      default: '',
+    },
+    // Готовая подпись особого сочетания значений вместо обычного счётчика.
+    selectionText: {
       type: String,
       default: '',
     },
@@ -284,6 +300,7 @@ export default {
     multipleText() {
       const count = this.selectedValues.length;
       if (count === 0) return this.placeholder;
+      if (this.selectionText) return this.selectionText;
       const label = this.summaryLabel || this.placeholder;
       if (count === 1) {
         const only = this.options.find((opt) => opt[this.valueKey] === this.selectedValues[0]);
@@ -802,6 +819,48 @@ export default {
   border: solid var(--accent-contrast);
   border-width: 0 2px 2px 0;
   transform: rotate(45deg);
+}
+
+.base-dropdown__item--switch {
+  justify-content: space-between;
+  gap: 6px;
+  padding: 9px 13px;
+}
+
+.base-dropdown__switch {
+  display: flex;
+  align-items: center;
+  flex: none;
+  width: 32px;
+  height: 18px;
+  border-radius: var(--radius-pill);
+  background: var(--border);
+  transition: background-color 0.18s ease;
+}
+
+.base-dropdown__switch::before {
+  content: '';
+  margin-left: 2px;
+  width: 14px;
+  height: 14px;
+  background: var(--surface);
+  border-radius: 50%;
+  transition: transform 0.18s ease;
+}
+
+.base-dropdown__item[aria-selected="true"] .base-dropdown__switch {
+  background: var(--accent);
+}
+
+.base-dropdown__item[aria-selected="true"] .base-dropdown__switch::before {
+  transform: translateX(14px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .base-dropdown__switch,
+  .base-dropdown__switch::before {
+    transition: none;
+  }
 }
 
 .base-dropdown__clear {

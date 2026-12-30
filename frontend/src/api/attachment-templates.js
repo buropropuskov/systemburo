@@ -237,7 +237,7 @@ export async function getTemplateFile(uniqueAttachmentID) {
  * Возвращает Blob, который нужно сохранить через createObjectURL + link.click().
  * @param {number} applicationID
  * @param {number} attachmentID
- * @param {{withDocuments?: boolean}} [options] withDocuments - подставить документы
+ * @param {{withDocuments?: boolean, signal?: AbortSignal}} [options] withDocuments - подставить документы
  *   участников (паспорт, патент, иное разрешение). Решение всё равно перепроверяет
  *   сервер по правам detail.documents и detail.documents.export: без них бланк
  *   приходит с прочерками.
@@ -247,15 +247,20 @@ export async function getTemplateFile(uniqueAttachmentID) {
  * Сохранённые копии забирают из раздела «Файловый архив», у сервера параметр
  * source остался.
  */
-export async function downloadBlank(applicationID, attachmentID, { withDocuments } = {}) {
+export async function downloadBlank(applicationID, attachmentID, { withDocuments, signal } = {}) {
   const { apiRequestRaw } = await import('./client');
   let url = `/applications/${applicationID}/blank?attachment_id=${attachmentID}`;
   if (withDocuments) url += '&documents=1';
-  const res = await apiRequestRaw(url);
+  const res = signal ? await apiRequestRaw(url, { signal, keepDefaultTimeout: true }) : await apiRequestRaw(url);
+  signal?.throwIfAborted();
   if (!res.ok) {
     throw new Error(`Failed to download blank: ${res.status}`);
   }
-  const blob = await res.blob();
+  // После получения заголовков транспорт снимает обработчик отмены.
+  const blob = signal && typeof TransformStream === 'function' && typeof res.body?.pipeThrough === 'function'
+    ? await new Response(res.body.pipeThrough(new TransformStream(), { signal }), { headers: res.headers }).blob()
+    : await res.blob();
+  signal?.throwIfAborted();
   const cd = res.headers.get('Content-Disposition') || '';
   const filename = parseContentDispositionFilename(cd, `blank_${applicationID}_${attachmentID}.xlsx`);
   return { blob, filename };
