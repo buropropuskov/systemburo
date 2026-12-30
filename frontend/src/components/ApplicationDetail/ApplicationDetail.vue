@@ -1879,9 +1879,6 @@ export default {
                     attachmentDatesByAttachment,
                     customFieldsByAttachment: {},
                     consentGiven: false,
-                    vehicleIdCounter: 1,
-                    employeeIdCounter: 1,
-                    itemIdCounter: 1,
                 };
 
                 if (transfer.commit(draftState, this.$router)) this.$emit('duplicate');

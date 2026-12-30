@@ -75,6 +75,18 @@ export function clearPendingDuplicate() {
   useTransfer().clear()
 }
 
+// Счётчик общий для всех вложений одного типа. Предварительные строки
+// уже занимают номера, а после удаления счётчик может опережать список.
+export function nextDraftRowId(rowsByAttachment, saved) {
+  let next = Number.isSafeInteger(saved) && saved > 0 ? saved : 1
+  for (const rows of Object.values(rowsByAttachment)) {
+    for (const { id } of rows) {
+      if (Number.isSafeInteger(id) && id >= next) next = id + 1
+    }
+  }
+  return next
+}
+
 // Закрытая карточка больше не может передать запоздавший ответ. После
 // успешного commit её размонтирование уже не отменяет переход к форме.
 export function useDuplicateSource(props) {

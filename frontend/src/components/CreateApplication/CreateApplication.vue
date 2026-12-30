@@ -410,7 +410,7 @@ import { employeeDocumentErrors } from '@/utils/employeeDocuments';
 import { apiRequest, createExtendedTimeoutSignal } from '@/api/client'
 import { mapWithConcurrency } from '@/utils/mapWithConcurrency'
 import { useAuthStore } from '@/stores/auth'
-import { takePendingDuplicate } from './pendingDuplicate'
+import { nextDraftRowId, takePendingDuplicate } from './pendingDuplicate'
 import applicationLifetime from './applicationLifetime'
 import { prepareApplicationCommand, finishApplicationCommand } from '@/services/applicationCommand'
 import { usePermissionsStore } from '@/stores/permissions'
@@ -2925,9 +2925,9 @@ export default {
                     this.attachmentDatesByAttachment = parsedData.attachmentDatesByAttachment || {};
                     this.customFieldsByAttachment = parsedData.customFieldsByAttachment || {};
 
-                    this.vehicleIdCounter = parsedData.vehicleIdCounter || 1;
-                    this.employeeIdCounter = parsedData.employeeIdCounter || 1;
-                    this.itemIdCounter = parsedData.itemIdCounter || 1;
+                    this.vehicleIdCounter = nextDraftRowId(this.vehiclesByAttachment, parsedData.vehicleIdCounter);
+                    this.employeeIdCounter = nextDraftRowId(this.employeesByAttachment, parsedData.employeeIdCounter);
+                    this.itemIdCounter = nextDraftRowId(this.itemsByAttachment, parsedData.itemIdCounter);
 
                     const hasAttachments = this.attachments.length > 0;
 
