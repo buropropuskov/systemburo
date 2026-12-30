@@ -174,8 +174,9 @@ function wrapJsonUnwrap(response) {
 // обрабатываться локально, иначе получим infinite redirect loop.
 const SKIP_500_REDIRECT = ['/bug-report', '/refresh-token', '/login', '/logout']
 
-function shouldHandleAsServerError(path, status) {
+function shouldHandleAsServerError(path, status, localStatuses) {
   if (status < 500 || status > 599) return false
+  if (Array.isArray(localStatuses) && localStatuses.includes(status)) return false
   if (SKIP_500_REDIRECT.some((p) => path === p || path.startsWith(p + '?'))) return false
   if (router.currentRoute.value.path === '/500') return false
   return true
@@ -213,7 +214,7 @@ async function baseRequest(path, options = {}) {
   }
   // 5xx -> безопасный контекст и /500. Тело ответа может раскрыть детали ошибки:
   // используем только status и path.
-  if (shouldHandleAsServerError(path, response.status)) {
+  if (shouldHandleAsServerError(path, response.status, options.localServerErrors)) {
     saveBugContext(buildBugContext({
       route: `${options.method || 'GET'} ${path}`,
       httpStatus: response.status,
