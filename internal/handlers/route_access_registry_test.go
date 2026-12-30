@@ -65,6 +65,7 @@ var routeAccessRegistry = map[string]routeAccess{
 
 	// applications
 	"GET /api/applications":                                          scoped("сервис фильтрует по автору, ответственному, читателю; принимающий видит все"),
+	"GET /api/applications/attachment-types":                         perm("page.center"),
 	"POST /api/applications":                                         perm("page.new_application"),
 	"GET /api/applications/:id":                                      scoped("CanAccessApplication до отметки прочтения (#2608)"),
 	"POST /api/applications/:id/approve":                             scoped("голос только за себя и только в составе согласующих заявки"),

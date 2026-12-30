@@ -110,6 +110,7 @@ func forwardViewerID(user *models.User) int {
 type ApplicationService interface {
 	// GetApplications возвращает список заявок для Центра заявок с фильтрацией.
 	GetApplications(ctx context.Context, username string, filter ApplicationFilter) ([]ApplicationWithDetails, error)
+	GetCenterAttachmentTypes(ctx context.Context, username string, archive bool) ([]CenterAttachmentType, error)
 	GetApplicationSelection(ctx context.Context, username string, filter ApplicationFilter) ([]ApplicationSelectionRow, error)
 	GetAttachableApplications(ctx context.Context, username string, filter ApplicationFilter) ([]ApplicationWithDetails, error)
 
