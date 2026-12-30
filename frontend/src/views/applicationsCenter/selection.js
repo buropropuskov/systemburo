@@ -1,6 +1,5 @@
 import { defineAsyncComponent, markRaw } from 'vue';
-import { listAttachments } from '@/api/attachments';
-import { previewSelection, exportSelection, downloadSelectionBlanks } from '@/api/applicationSelection';
+import { listCenterAttachmentTypes, previewSelection, exportSelection, downloadSelectionBlanks } from '@/api/applicationSelection';
 import { useDeletionsStore } from '@/stores/deletions';
 
 const emptyOptions = () => ({ text: '', exact: false, all: false, party: false, sender: '', either: false });
@@ -27,6 +26,22 @@ function typeLabel(item) {
   return item.display_name?.trim() || item.name?.trim() || item.title?.trim() || 'Тип №' + item.id;
 }
 
+function typeOptions(types) {
+  const active = [];
+  const archived = [];
+  for (const item of types) {
+    const label = typeLabel(item);
+    if (item.is_active) active.push({ value: item.id, label });
+    else archived.push({ value: item.id, label: label + ' · архивный', original: label });
+  }
+  return active.concat(archived);
+}
+
+function availableTypes(selected, options) {
+  const available = new Set(options.map(option => option.value));
+  return selected.filter(id => available.has(id));
+}
+
 export default {
   components: {
     ApplicationSearchOptions: defineAsyncComponent(() => import('@/components/applications/ApplicationSearchOptions.vue')),
@@ -36,6 +51,7 @@ export default {
     return {
       selectedAttachmentTypes: [],
       centerTypes: [],
+      typeRequest: null,
       typeLoadFailed: false,
       searchOptions: emptyOptions(),
       searchOptionsOpen: false,
@@ -44,10 +60,28 @@ export default {
     };
   },
   computed: {
+    centerDemoActive() {
+      return this.onboardingStore?.isActive && ['accept', 'approve'].includes(this.onboardingStore.activeTourKey);
+    },
+    centerTypeOwner() {
+      // Маркер меняется сразу при переходе в другую учётную запись, до ответа /users/me.
+      if (this.authStore && !this.authStore.token) return null;
+      return this.authStore?.userId ?? this.currentUserId;
+    },
+    typeChoicePending() {
+      return Boolean(this.typeRequest?.requested.length && this.typeRequest.kept === this.selectedAttachmentTypes);
+    },
+    typeAction() {
+      if (this.typeLoadFailed) {
+        return this.typeChoicePending ? 'Выбор не проверен. Повторить' : 'Повторить загрузку типов вложений';
+      }
+      return this.typeChoicePending && !this.typeRequest.controller ? 'Тип недоступен. Сбросить выбор' : '';
+    },
     attachmentTypeFilter() {
-      const active = this.centerTypes.filter(o => this.selectedAttachmentTypes.includes(o.value));
-      const names = active.map(o => o.label);
-      const selectionText = names.length === 2 && names.includes('Ввоз') && names.includes('Вывоз') ? 'Ввоз и вывоз' : '';
+      const selected = this.centerTypes.filter(o => this.selectedAttachmentTypes.includes(o.value));
+      const names = selected.map(o => o.original || o.label);
+      const pair = names.length === 2 && names.includes('Ввоз') && names.includes('Вывоз');
+      const selectionText = pair ? 'Ввоз и вывоз' : selected.length === 1 ? selected[0].original || '' : '';
       return {
         field: 'selectedAttachmentTypes', values: this.selectedAttachmentTypes,
         options: this.centerTypes, testid: 'center-filter-attachment-types',
@@ -86,25 +120,88 @@ export default {
     this.loadCenterTypes();
   },
   beforeUnmount() {
+    this.typeRequest?.controller?.abort();
     this.closeSelection();
   },
   watch: {
-    currentUserId(_, previous) {
-      if (!previous) return;
-      this.closeSelection();
-      this.clearSelectionFilters();
+    centerDemoActive(active) {
+      this.resetCenterSelection();
+      if (!this.authStore.token) return;
+      this.loadCenterTypes();
+      // При выходе useRevealFirstApplication уже перечитывает обычный список.
+      if (active) this.applyFilters();
+    },
+    centerTypeOwner(userId, previous) {
+      if (!previous && !this.authStore?.userId) return;
+      this.resetCenterSelection();
+      this.showDownloadModal = false;
+      this.selectedApplication = null;
+      if (!userId) return;
+      if (this.archiveMode === 'archive' && !this.canViewArchive) {
+        this.archiveMode = 'active';
+        return;
+      }
+      this.loadCenterTypes();
+      this.applyFilters();
     },
   },
   methods: {
-    async loadCenterTypes() {
+    resetCenterSelection() {
+      this.typeRequest?.controller?.abort();
+      this.typeRequest = null;
+      this.clearCenterScope();
+      this.typeLoadFailed = false;
+      this.clearSelectionFilters();
+      this.centerTypes = [];
+    },
+    resolveTypeChoice() {
+      if (this.typeLoadFailed) return this.loadCenterTypes();
+      this.typeRequest = null;
+    },
+    clearCenterScope() {
+      // Прежние строки и снимок опроса не принадлежат новой вкладке или пользователю (#1158).
+      this.closeSelection();
+      this.fetchSeq++;
+      this.clearApplicationsList();
+      this._pollKnownIds = null;
+      this.pollPrimed = false;
+      this.loading = true;
+      this.isInitialLoad = true;
+    },
+    async loadCenterTypes({ onSwitch } = {}) {
+      const previous = this.typeRequest;
+      previous?.controller?.abort();
+      // При быстром возврате на вкладку сохраняем исходный выбор до ответа.
+      // Сброс или ручное изменение фильтра во время ожидания имеет приоритет.
+      const requested = previous?.kept === this.selectedAttachmentTypes ? previous.requested : this.selectedAttachmentTypes;
+      if (onSwitch) {
+        this.centerTypes = this.centerTypes.filter(option => !option.original);
+        this.selectedAttachmentTypes = availableTypes(requested, this.centerTypes);
+      }
+      const kept = this.selectedAttachmentTypes;
+      const controller = new AbortController();
+      this.typeRequest = markRaw({ controller, requested, kept });
+      this.typeLoadFailed = false;
+      if (!requested.length) onSwitch?.();
       try {
-        const types = await listAttachments();
-        if (!Array.isArray(types)) throw new Error();
-        this.centerTypes = types.map(item => ({ value: item.id, label: typeLabel(item) }));
-        this.typeLoadFailed = false;
+        const types = await listCenterAttachmentTypes(this.archiveMode === 'archive', controller.signal);
+        if (controller.signal.aborted) return;
+        this.centerTypes = typeOptions(types);
       } catch {
+        if (controller.signal.aborted) return;
         this.typeLoadFailed = true;
       }
+      const unchanged = kept === this.selectedAttachmentTypes;
+      const selected = unchanged ? requested : this.selectedAttachmentTypes;
+      const valid = availableTypes(selected, this.centerTypes);
+      const changed = valid.length !== this.selectedAttachmentTypes.length ||
+        valid.some((id, index) => id !== this.selectedAttachmentTypes[index]);
+      if (changed) this.selectedAttachmentTypes = valid;
+      // Потеря последнего типа не должна переключить выгрузку на полный реестр без подтверждения.
+      this.typeRequest = selected.length > valid.length && (this.typeLoadFailed || !valid.length)
+        ? markRaw({ requested: selected, kept: this.selectedAttachmentTypes }) : null;
+      if (onSwitch && requested.length && unchanged) onSwitch();
+      else if (changed) this.applyFilters();
     },
     selectionParams() {
       return selectionConditions(this.selectedAttachmentTypes, this.selectedTags, this.searchOptions);
@@ -130,7 +227,7 @@ export default {
       this.selectionDialog = emptyDialog();
     },
     openSelection() {
-      if (!this.can('action.export.applications')) return;
+      if (this.typeChoicePending || !this.can('action.export.applications')) return;
       this.closeSelection();
       this.selectionDialog = {
         ...emptyDialog(), show: true, title: this.selectionHeading, subtitle: this.selectionSummary,

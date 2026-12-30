@@ -316,7 +316,7 @@
               v-if="can('action.export.applications')"
               type="button"
               class="status-btn export-btn"
-              :disabled="exporting"
+              :disabled="exporting || typeChoicePending"
               :title="exportTitle"
               data-testid="center-button-export-desktop"
               @click="exportRegistry"
@@ -356,7 +356,7 @@
           v-if="can('action.export.applications')"
           type="button"
           class="filter-btn export-btn"
-          :disabled="exporting"
+          :disabled="exporting || typeChoicePending"
           :aria-label="exportTitle"
           :title="exportTitle"
           data-testid="center-button-export"
@@ -400,8 +400,8 @@
           />
         </button>
       </div>
-      <div v-if="isMobileHeader || searchOptions.text || typeLoadFailed" class="selection-summary">
-        <button v-if="typeLoadFailed" type="button" @click="loadCenterTypes">Повторить загрузку типов вложений</button>
+      <div v-if="isMobileHeader || searchOptions.text || typeAction" class="selection-summary">
+        <button v-if="typeAction" type="button" @click="resolveTypeChoice">{{ typeAction }}</button>
         <span v-if="searchOptions.text">{{ searchOptions.text }}</span>
         <span v-if="isMobileHeader && selectedAttachmentTypes.length">{{ selectionHeading }}</span>
         <button
@@ -800,6 +800,7 @@ import BaseDropdown from '@/components/ui/BaseDropdown.vue';
 import { blacklistFlagCount } from '@/utils/blacklistBadge';
 import { stripHtml } from '@/utils/sanitize';
 import { useDeletionsStore } from '@/stores/deletions';
+import { useOnboardingStore } from '@/stores/onboarding';
 import { copyText } from '@/utils/clipboard';
 import { useCenterTourReveal } from '@/composables/useCenterTourReveal';
 import AppIcon from '@/components/icons/AppIcon.vue';
@@ -861,6 +862,8 @@ export default {
             headerCounters,
             rowTransition,
             soundStore,
+            authStore: useAuthStore(),
+            onboardingStore: useOnboardingStore(),
             permissionsStore,
             applications: infiniteList.items,
             total: infiniteList.total,
@@ -874,6 +877,7 @@ export default {
             canLoadMoreApplications: infiniteList.canLoadMore,
             listLoading: infiniteList.loading,
             listError: infiniteList.error,
+            clearApplicationsList: infiniteList.clear,
             loadApplicationsList: infiniteList.load,
             loadMoreApplicationsList: infiniteList.loadMore,
             retryApplicationsList: infiniteList.retry,
@@ -956,7 +960,8 @@ export default {
                 { value: 'supplement', label: 'Дополнение' },
             ],
 
-            archiveMode: 'active',
+            archiveMode: this.$route.query.archive === 'true' && this.permissionsStore.hasPermission('center.archive')
+                ? 'archive' : 'active',
             archiveTabs: [
                 { key: 'active', label: 'Активные' },
                 { key: 'archive', label: 'Архив' },
@@ -1194,6 +1199,7 @@ export default {
             return !!this.searchQuery.trim() || this.searchOptionsActive || this.statusUpdatedOnly || this.hasModalFilters;
         },
         exportTitle() {
+            if (this.typeChoicePending) return this.typeAction ? 'Выгрузка недоступна. Уточните выбор вложений' : 'Проверяем выбранные типы вложений';
             if (this.exporting) return 'Готовим файл';
             return this.selectionActive ? 'Выбрать вложения для выгрузки' : 'Выгрузить реестр заявок в Excel';
         },
@@ -1205,7 +1211,7 @@ export default {
         // «Обновления» тоже не входят - переключатель переехал в шапку и виден там сам,
         // а «Новые» входят: это псевдо-статус дропдауна «Статус», который в модалке остался.
         hasModalFilters() {
-            return this.stateFilters.some(filter => filter.values.length) ||
+            return this.typeChoicePending || this.stateFilters.some(filter => filter.values.length) ||
                    this.directoryFilters.some(filter => filter.values.length) ||
                    !!this.selectedDate || !!(this.dateRangeStart && this.dateRangeEnd) || this.activeToday;
         },
@@ -1244,15 +1250,8 @@ export default {
     },
     watch: {
         archiveMode() {
-            // Смена «вселенной» данных: Активные и Архив - непересекающиеся пространства
-            // id. Снимок известных id (_pollKnownIds) от прошлого набора здесь стал бы
-            // стейл - инкрементальный опрос принял бы ВСЕ недогруженные страницы нового
-            // набора за «новые» (bulk-prepend + рассинхрон total + ложный звук, класс
-            // #632/#840). Инвалидируем снимок и снимаем prime, чтобы первый снимок нового
-            // набора не сыграл звук, ДО refetch (#1158).
-            this._pollKnownIds = null;
-            this.pollPrimed = false;
-            this.applyFilters();
+            this.clearCenterScope();
+            this.loadCenterTypes({ onSwitch: () => this.applyFilters() });
         },
         '$route.query.archive'(val) {
             this.archiveMode = val === 'true' && this.canViewArchive ? 'archive' : 'active';
@@ -1271,10 +1270,6 @@ export default {
     },
     mounted() {
         this.startShakeAnimation();
-
-        if (this.$route.query.archive === 'true' && this.canViewArchive) {
-            this.archiveMode = 'archive';
-        }
 
         this.fetchOrganizations();
         this.fetchCompanies();
@@ -1719,6 +1714,7 @@ export default {
          */
         async _pollApplicationsIncremental() {
             try {
+                const seq = this.fetchSeq;
                 const authStore = useAuthStore();
                 if (!authStore.token) return;
 
@@ -1728,7 +1724,7 @@ export default {
                 if (!response.ok) return;
 
                 const fresh = await response.json();
-                if (!Array.isArray(fresh)) return;
+                if (seq !== this.fetchSeq || !Array.isArray(fresh)) return;
 
                 // (1) Синк изменяемых серверных полей у уже загруженных строк - безопасно
                 // всегда (не двигает набор, не сбрасывает скролл), работает и под фильтрами.
@@ -1799,7 +1795,7 @@ export default {
             return counts;
         },
         async exportRegistry() {
-            if (this.exporting) return;
+            if (this.exporting || this.typeChoicePending) return;
             if (this.selectionActive) return this.openSelection();
             this.exporting = true;
             try {

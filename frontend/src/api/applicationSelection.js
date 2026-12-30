@@ -30,6 +30,20 @@ function validId(id) {
   return Number.isSafeInteger(id) && id > 0;
 }
 
+export async function listCenterAttachmentTypes(archive, signal) {
+  const response = await apiRequest('/applications/attachment-types?archive=' + (archive === true), {
+    signal, keepDefaultTimeout: true, localServerErrors: true,
+  });
+  const types = await response.json();
+  signal?.throwIfAborted();
+  if (!response.ok || !Array.isArray(types) ||
+      types.some(type => !validId(type?.id) || typeof type.is_active !== 'boolean') ||
+      new Set(types.map(type => type.id)).size !== types.length) {
+    throw new Error('Не удалось получить типы вложений');
+  }
+  return types;
+}
+
 export async function previewSelection(params, signal) {
   const response = await selectionRequest(params, signal);
   const data = await response.json();

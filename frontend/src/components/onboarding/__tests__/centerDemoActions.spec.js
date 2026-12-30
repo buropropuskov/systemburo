@@ -3,6 +3,7 @@ import { createPinia, setActivePinia } from 'pinia';
 import { shallowMount } from '@vue/test-utils';
 import ActionBar from '@/components/ApplicationDetail/ApplicationActionBar.vue';
 import { apiRequest } from '@/api/client';
+import { interceptRead, setReadInterceptor } from '@/api/readInterceptor';
 import { createCenterDemoResponder, DEMO_ACTION_MESSAGE } from '../centerDemoResponder';
 import { buildDemoCenterScenario } from '../demoCenterScenarios';
 vi.mock('@/api/client', () => ({ apiRequest: vi.fn() }));
@@ -40,5 +41,33 @@ describe('actual action bar with role-scoped scenes',()=>{
   it('preserves a real human error through the same parser',async()=>{
     apiRequest.mockResolvedValue(new Response('Заявка уже принята другим сотрудником',{status:409}));
     const wrapper=mount('accept-ready',{acceptor:true});await wrapper.vm.acceptApplication();expect(wrapper.emitted('action-completed').at(-1)[0].message).toContain('Заявка уже принята другим сотрудником');wrapper.unmount();
+  });
+});
+
+describe('Учебный фильтр типов вложений Центра', () => {
+  it.each(['accept-ready', 'reviewer-pending'])('возвращает только типы сценария %s до конца показа', async scene => {
+    const snapshot = build(scene);
+    const [cars, people] = snapshot.attachments;
+    snapshot.attachments.push({ ...cars, id: 999000104, attachment_name: 'another_card' });
+    const path = '/applications/attachment-types';
+    setReadInterceptor(createCenterDemoResponder(snapshot));
+    try {
+      for (const archive of ['false', 'true']) {
+        const response = interceptRead(path + '?archive=' + archive, { method: 'GET' });
+        expect(await response.json()).toEqual({
+          success: true,
+          data: [
+            { id: cars.unique_attachment_id, display_name: 'Автозаявка', name: null, title: 'АВТОЗАЯВКИ', is_active: true },
+            { id: people.unique_attachment_id, display_name: 'Заявка на работы', name: null, title: 'ЗАЯВКИ НА РАБОТЫ', is_active: true },
+          ],
+        });
+      }
+      expect(interceptRead(path, { method: 'POST' })).toBeNull();
+      expect(interceptRead(path + '/other')).toBeNull();
+      expect(interceptRead('/attachments')).toBeNull();
+    } finally {
+      setReadInterceptor(null);
+    }
+    expect(interceptRead(path + '?archive=false')).toBeNull();
   });
 });

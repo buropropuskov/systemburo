@@ -961,6 +961,7 @@ func Setup(e *echo.Echo, d Dependencies) {
 	apg := protected.Group("/applications", echomw.BodyLimit(applicationsBodyLimit))
 	requireNewApplication := mw.RequirePermissionV2(permResolver, denialLog, services.KeyPageNewApplication)
 	apg.GET("", app.GetApplications)
+	apg.GET("/attachment-types", app.GetCenterAttachmentTypes, mw.RequirePermissionV2(permResolver, denialLog, services.KeyPageCenter))
 	apg.POST("", operationBudget(app.CreateApplication), requireNewApplication)
 	apg.POST("/submit-complete-application", operationBudget(app.SubmitCompleteApplication), requireNewApplication)
 	apg.POST("/operations/status", app.ApplicationOperationStatus, mw.SmallAuthBodyBudget)
