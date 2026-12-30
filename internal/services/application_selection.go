@@ -82,7 +82,15 @@ func (s *applicationService) selectionRows(ctx context.Context, user *models.Use
 	q = q.Joins("JOIN attachments pick ON ?", f.matchesForJoin(viewerID)).
 		Joins("LEFT JOIN unique_attachments ua ON ua.id=pick.unique_attachment_id").
 		Joins(join, joinArgs...)
-	reason := "CASE WHEN (? IS NULL) THEN 'Тип организации или отправителя не указан' WHEN NOT (?) THEN 'Похожая формулировка' ELSE '' END"
+	// В списке похожие номера отделены от обычных совпадений. При выгрузке
+	// их также требуется проверить и включить вручную.
+	regular := clause.Expr{SQL: "TRUE"}
+	if filter.SearchQuery != nil {
+		if near, _ := nearPlateCondition("cp.car_number", *filter.SearchQuery); near != "FALSE" {
+			regular.SQL, regular.Vars = centerSearchCondition(*filter.SearchQuery, true, viewerID)
+		}
+	}
+	reason := "CASE WHEN NOT COALESCE((?), FALSE) THEN 'Похожий номер автомобиля' WHEN (? IS NULL) THEN 'Тип организации или отправителя не указан' WHEN NOT (?) THEN 'Похожая формулировка' ELSE '' END"
 	if f.Work != "" {
 		q = q.Where("work.name IS NOT NULL AND ?", f.workMatch(true))
 	}
@@ -96,7 +104,7 @@ func (s *applicationService) selectionRows(ctx context.Context, user *models.Use
     COALESCE(work.name,'') AS work_name,
     EXISTS (SELECT 1 FROM attachment_templates tpl WHERE tpl.unique_attachment_id=pick.unique_attachment_id AND tpl.is_active) AS has_template, ` + reason + " AS review_reason"
 	rows := make([]ApplicationSelectionRow, 0)
-	err := q.Select(fields, f.Party, models.OrgTypeTenant, models.OrgTypeTenant, f.Party, models.OrgTypeTenant, models.OrgTypeTenant, f.tenantMatch(), f.workMatch(false)).
+	err := q.Select(fields, f.Party, models.OrgTypeTenant, models.OrgTypeTenant, f.Party, models.OrgTypeTenant, models.OrgTypeTenant, regular, f.tenantMatch(), f.workMatch(false)).
 		Order("a.sending_datetime DESC, a.id DESC, pick.id ASC").Limit(maxSelectionRows + 1).Scan(&rows).Error
 	if err != nil {
 		slog.Error("Ошибка выборки вложений Центра", "error", err)

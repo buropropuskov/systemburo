@@ -139,4 +139,33 @@ func TestApplicationCenterSelection(t *testing.T) {
 			}
 		}
 	})
+	t.Run("similar_plate_requires_review", func(t *testing.T) {
+		kind := seedUniqueAttachment(t, db, "cars", "selection_cars", "Автомобили")
+		addCar := func(number, plate string) int {
+			t.Helper()
+			app := seed(number)
+			att := models.Attachment{ApplicationID: &app, AttachmentType: "cars", UniqueAttachmentID: &kind}
+			require.NoError(t, db.Create(&att).Error)
+			require.NoError(t, db.Create(&models.Car{AttachmentID: att.ID, CarNumber: &plate}).Error)
+			return att.ID
+		}
+		// В номерах заявок нет «002», совпадение даёт только номер машины.
+		exact := addCar("20261111/571", "В 002 ВВ 799")
+		near := addCar("20261111/572", "В 003 ВВ 799")
+		path := fmt.Sprintf("/applications/export/selection?search_query=002&attachment_type_ids=%d", kind)
+		rec := testutil.GET(t, e, path, testutil.AuthHeader(owner))
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		type match struct {
+			ID     int    `json:"attachment_id"`
+			Review bool   `json:"review"`
+			Reason string `json:"review_reason"`
+		}
+		result := testutil.ParseResponse[struct {
+			Rows []match `json:"rows"`
+		}](t, rec)
+		require.ElementsMatch(t, []match{
+			{ID: exact},
+			{ID: near, Review: true, Reason: "Похожий номер автомобиля"},
+		}, result.Rows)
+	})
 }
