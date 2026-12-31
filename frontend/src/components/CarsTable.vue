@@ -452,13 +452,13 @@
             </div>
           </transition-group>
         </div>
-        
-        <div
+        <PostSearchStatus
           v-else-if="!isLoading"
-          class="no-data-message"
-        >
-          {{ hasActiveFilters ? 'Нет данных по выбранным фильтрам' : 'Нет активных автомобилей' }}
-        </div>
+          :pending="postSearchPending"
+          :failure="postFailure"
+          :empty-label="hasActiveFilters ? 'Нет данных по выбранным фильтрам' : 'Нет активных автомобилей'"
+          @retry="schedulePostSearch"
+        />
       </div>
     </div>
 
@@ -535,6 +535,7 @@ import eventStream from '@/services/eventStream';
 import { useOrientation } from '@/composables/useOrientation';
 import { useRowSelection } from '@/composables/useRowSelection';
 import PassageTableHeader from './PassageTableHeader.vue';
+import PostSearchStatus from './PostSearchStatus.vue';
 import VehicleDetailsModal from './CreateApplication/VehicleDetailsModal.vue';
 import CarsTableHistoryModal from './CarsTableHistoryModal.vue';
 import TableBulkTargetModal from './TableBulkTargetModal.vue';
@@ -547,7 +548,6 @@ import AnimatedCounter from '@/components/ui/AnimatedCounter.vue';
 import { bulkMoveCarsTable, bulkAddCarsTable, bulkUnbindCarsTable } from '@/api/cars';
 import { pickOverflowFields, columnMinWidth, measureRowAvailableWidth, SERVICE_COLUMNS_WIDTH } from '@/utils/tableColumnFit';
 import { useNarrowScreen } from '@/composables/useNarrowScreen';
-
 import { formatMoscowDateTime } from '@/utils/serverTime';
 
 const ENLARGED_KEY_PREFIX = 'enlarged-mode:cars:';
@@ -609,7 +609,7 @@ export default {
     StatusBadge,
     SwitchToggle,
     AnimatedCounter,
-
+    PostSearchStatus,
   },
   setup() {
     const { isPortrait, isCompact } = useOrientation();
@@ -2151,18 +2151,6 @@ export default {
   .delete-btn:hover:not(:disabled) .delete-icon {
     opacity: 1;
   }
-}
-
-.no-data-message {
-  text-align: center;
-  color: var(--text-muted);
-  padding: 40px 20px;
-  margin: 0;
-  font-size: 14px;
-  flex-grow: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
 }
 
 .loading-message {

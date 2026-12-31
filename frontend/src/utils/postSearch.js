@@ -5,7 +5,10 @@ import { apiRequest } from '@/api/client';
 // Only the displayed rows are intersected with the scoped server response.
 export function postSearch(path, tableId) {
   return {
-    data: () => ({ postMatches: null, similarPostIds: new Set(), postSearchTimer: null, postSearchSeq: 0, postSearchController: null }),
+    data: () => ({
+      postMatches: null, similarPostIds: new Set(), postFailure: null, postSearchPending: false,
+      postSearchTimer: null, postSearchSeq: 0, postSearchController: null,
+    }),
     computed: {
       postSearchUrl() {
         const query = this.searchQuery?.trim();
@@ -23,6 +26,7 @@ export function postSearch(path, tableId) {
     methods: {
       cancelPostSearch() {
         this.postSearchSeq++;
+        this.postSearchPending = false;
         clearTimeout(this.postSearchTimer);
         this.postSearchController?.abort();
         this.postSearchController = null;
@@ -36,23 +40,43 @@ export function postSearch(path, tableId) {
       schedulePostSearch() {
         this.cancelPostSearch();
         const seq = this.postSearchSeq;
+        this.postFailure = null;
         this.postMatches = null;
         this.similarPostIds = new Set();
         const url = this.postSearchUrl;
         if (!url) return;
+        this.postSearchPending = true;
         this.postSearchTimer = setTimeout(async () => {
           const controller = new AbortController();
           this.postSearchController = controller;
           try {
-            const response = await apiRequest(url, { signal: controller.signal, keepDefaultTimeout: true });
-            const rows = response.ok ? await response.json() : [];
+            const response = await apiRequest(url, {
+              signal: controller.signal,
+              keepDefaultTimeout: true,
+              silent403: true,
+              // Оставляем соседнюю таблицу доступной. Для 503 клиент проверяет техработы.
+              localServerErrors: [500, 502, 504],
+            });
             if (seq !== this.postSearchSeq) return;
+            if (!response.ok) {
+              this.postMatches = new Set();
+              this.postFailure = response.status === 403 ? 'access' : 'retry';
+              return;
+            }
+            const rows = await response.json();
+            if (seq !== this.postSearchSeq) return;
+            if (!Array.isArray(rows)) throw new Error('Некорректный ответ поиска');
             this.postMatches = new Set(rows.map(row => row.id));
             this.similarPostIds = new Set(rows.filter(row => row.similar_plate).map(row => row.id));
           } catch {
-            if (seq === this.postSearchSeq) this.postMatches = new Set();
+            if (seq !== this.postSearchSeq) return;
+            this.postMatches = new Set();
+            this.postFailure = 'retry';
           } finally {
-            if (seq === this.postSearchSeq) this.postSearchController = null;
+            if (seq === this.postSearchSeq) {
+              this.postSearchController = null;
+              this.postSearchPending = false;
+            }
           }
         }, 220);
       },

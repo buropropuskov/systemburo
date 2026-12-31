@@ -84,9 +84,73 @@ describe.each(lists)('Поиск на посту %s', (path, id) => {
     expect(requests[1].url).toBe(requests[0].url);
     requests[1].resolve(failure());
     await flushPromises();
-    expect(router.push).toHaveBeenCalledExactlyOnceWith('/500');
-    expect(loadBugContext()).toMatchObject({ httpStatus: 500, uiRoute: '/table/demo' });
+    expect(router.push).not.toHaveBeenCalled();
+    expect(loadBugContext()).toBeNull();
+    expect(table.vm.postFailure).toBe('retry');
+    expect(table.vm.postSearchPending).toBe(false);
+    table.vm.schedulePostSearch();
+    expect(table.vm.postFailure).toBeNull();
+    expect(table.vm.postSearchPending).toBe(true);
+    await vi.advanceTimersByTimeAsync(220);
+    expect(requests[2].url).toBe(requests[1].url);
+    requests[2].resolve(success());
+    await flushPromises();
+    expect([...table.vm.postMatches]).toEqual([2]);
+    expect([...table.vm.similarPostIds]).toEqual([2]);
+    expect(table.vm.postSearchPending).toBe(false);
   });
+
+  it('отличает отказ от пустого ответа и убирает его с изменением запроса', async () => {
+    const table = openTable([path, id]);
+    await vi.advanceTimersByTimeAsync(220);
+    requests[0].resolve(new Response('{}', { status: 403 }));
+    await flushPromises();
+    expect(table.vm.postFailure).toBe('access');
+    expect(table.vm.postMatches.size).toBe(0);
+    await table.setProps({ searchQuery: '002' });
+    expect(table.vm.postFailure).toBeNull();
+    expect(table.vm.postSearchPending).toBe(true);
+    await vi.advanceTimersByTimeAsync(220);
+    requests[1].resolve(new Response(JSON.stringify({ success: true, data: [] })));
+    await flushPromises();
+    expect(table.vm.postMatches.size).toBe(0);
+    expect(table.vm.postSearchPending).toBe(false);
+    expect(table.vm.postFailure).toBeNull();
+  });
+});
+
+it('повтор после обрыва не затрагивает результат соседнего списка', async () => {
+  const cars = openTable(lists[1]);
+  const fact = openTable(lists[2]);
+  await vi.advanceTimersByTimeAsync(220);
+  requests[0].reject(new TypeError('offline'));
+  requests[1].resolve(success());
+  await flushPromises();
+  expect(cars.vm.postFailure).toBe('retry');
+  const previous = fact.vm.postMatches;
+  expect([...previous]).toEqual([2]);
+  cars.vm.schedulePostSearch();
+  await vi.advanceTimersByTimeAsync(220);
+  expect(requests).toHaveLength(3);
+  expect(requests[2].url).toBe(requests[0].url);
+  requests[2].resolve(success());
+  await flushPromises();
+  expect(fact.vm.postMatches).toBe(previous);
+  expect(fact.vm.postFailure).toBeNull();
+  expect(cars.vm.postFailure).toBeNull();
+  expect([...cars.vm.postMatches]).toEqual([2]);
+});
+
+it('не принимает ошибку в ответе HTTP 200 за пустой список', async () => {
+  const table = openTable(lists[0]);
+  await vi.advanceTimersByTimeAsync(220);
+  requests[0].resolve(new Response(JSON.stringify({ success: false, error: 'Ошибка' })));
+  await flushPromises();
+  expect(table.vm.postFailure).toBe('retry');
+  await table.setProps({ searchQuery: ' ' });
+  expect(table.vm.postFailure).toBeNull();
+  expect(table.vm.postSearchPending).toBe(false);
+  expect(table.vm.postMatches).toBeNull();
 });
 
 it('очистка и уход отменяют только поиск своего списка, включая отложенную отправку', async () => {
@@ -128,11 +192,13 @@ it('после смены поста игнорирует старое тело 
 });
 
 it('сохраняет десятисекундный таймаут транспорта', async () => {
-  openTable(lists[0]);
+  const table = openTable(lists[0]);
   await vi.advanceTimersByTimeAsync(220 + 9999);
   expect(requests[0].signal.aborted).toBe(false);
   await vi.advanceTimersByTimeAsync(1);
   expect(requests[0].signal.aborted).toBe(true);
   requests[0].reject(new DOMException('Timeout', 'AbortError'));
   await flushPromises();
+  expect(table.vm.postFailure).toBe('retry');
+  expect(table.vm.postSearchPending).toBe(false);
 });
