@@ -358,25 +358,13 @@ function retreatToSegment(targetIndex, targetRoute) {
 }
 
 function finishTour() {
+  if (!store.isActive || reachedFinal) return;
   if (!stepSet.isKnown()) return stepSet.failUnknown();
-  driverObj?.obCancel?.();
-  // Дошли до финала. Кнопка «Готово» и крестик приводят в один и тот же destroy,
-  // поэтому исход помечаем флагом ДО него - иначе handleDestroyed не отличит
-  // досмотренный тур от брошенного и «Пройден» не выставится никогда.
+  // Во время анимации последнего шага Driver может закрыться без onDestroyed.
+  // Фиксируем нажатие сразу, а затухание и очистку выполнит teardown.
   reachedFinal = true;
-  // Затухаем, затем destroy(): он синхронно зовёт onDestroyed -> handleDestroyed
-  // (pendingSegment=false) -> markCompleted (если авто) + stop. driverObj обнуляем
-  // сразу, чтобы teardown по stop не дёрнул второй destroy. Без инстанса - напрямую.
-  if (driverObj) {
-    const d = driverObj;
-    driverObj = null;
-    fadeAndDestroy(d, prefersReducedMotion());
-  } else {
-    rail.restore();
-    restoreReveal();
-    markIfAuto();
-    store.stop();
-  }
+  markIfAuto(true);
+  store.stop(true);
 }
 
 // Пропуск автотура гасит повторный показ. Только финал даёт отметку «Пройден».
@@ -408,7 +396,7 @@ function teardown() {
   watchers.stopAll();
   segmentRange = null;
   // До смены driverGen отмечаем показ, пока отложенный onDestroyed ещё не отменён.
-  if (driverObj) markIfAuto();
+  if (driverObj && !reachedFinal) markIfAuto();
   driverGen += 1;
   if (driverObj) {
     // Затухаем перед удалением DOM; driverGen уже увеличен - отложенный

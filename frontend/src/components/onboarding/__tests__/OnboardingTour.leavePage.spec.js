@@ -228,3 +228,110 @@ describe('OnboardingTour - уход со страницы во время тур
     expect(store.isActive).toBe(true);
   });
 });
+
+describe('OnboardingTour - закрытие финального шага до конца анимации', () => {
+  let stop;
+
+  beforeEach(async () => {
+    restoreScrollIntoView = installScrollIntoView();
+    mocks.afterEachHandlers = [];
+    mocks.route.path = '/news';
+    store.isActive = false;
+    store.steps = [...steps, {
+      id: 'finish', route: '/news', element: '[data-testid="ob-start-button"]',
+      title: 'Готово!', description: 'Финал', celebrate: true,
+    }];
+    store.currentIndex = 1;
+    store.pendingSegment = false;
+    store.skippedIndexes = [];
+    store.isManual = true;
+    store.markCompleted.mockClear();
+    stop = vi.spyOn(store, 'stop');
+    document.body.innerHTML = '<div data-testid="ob-b"></div><button data-testid="ob-start-button"></button>';
+    document.body.querySelectorAll('[data-testid]').forEach(node => {
+      node.getBoundingClientRect = () => ({ left: 20, top: 20, right: 100, bottom: 60, width: 80, height: 40 });
+    });
+    wrapper = mount(OnboardingTour);
+    store.isActive = true;
+    await flushPromises();
+  });
+
+  afterEach(() => {
+    wrapper?.unmount();
+    wrapper = null;
+    stop.mockRestore();
+    restoreScrollIntoView?.();
+    store.isActive = false;
+    store.steps = steps;
+    document.body.innerHTML = '';
+  });
+
+  async function jumpToFinish() {
+    // Продолжили со второго шага. Финал тоже на /news, но в другом сегменте.
+    const previous = mocks.driver.config;
+    expect(mocks.driver.activeIndex).toBe(1);
+    const popover = document.createElement('div');
+    const title = document.createElement('div');
+    const description = document.createElement('div');
+    const footer = document.createElement('div');
+    const footerButtons = document.createElement('div');
+    footer.append(footerButtons);
+    popover.append(title, description, footer);
+    document.body.append(popover);
+    previous.onPopoverRender({ wrapper: popover, title, description, footer, footerButtons });
+    const finish = [...popover.querySelectorAll('.ob-popover__steps-item')]
+      .find(button => button.textContent === 'Готово!');
+    finish.click();
+    await flushPromises();
+    const current = mocks.driver.config;
+    expect(current).not.toBe(previous);
+    expect(current.steps.map(step => step.popover.title)).toEqual(['Готово!']);
+    expect(store.currentStep.id).toBe('finish');
+    expect(store.isActive).toBe(true);
+    expect(store.markCompleted).not.toHaveBeenCalled();
+    // До фиксации подсветки driver.js может удалить поповер без onDestroyed.
+    const onDestroyed = current.onDestroyed;
+    current.onDestroyed = undefined;
+    return { current, onDestroyed };
+  }
+
+  it('быстрое «Готово» завершает ручной курс и не сохраняет позицию без onDestroyed', async () => {
+    const { current } = await jumpToFinish();
+    await current.onNextClick();
+    await flushPromises();
+    expect(store.isActive).toBe(false);
+    expect(store.markCompleted.mock.calls).toEqual([[true]]);
+    expect(stop.mock.calls).toEqual([[true]]);
+  });
+
+  it('запоздалый onDestroyed не дублирует финал и не закрывает следующий запуск', async () => {
+    const { current, onDestroyed } = await jumpToFinish();
+    await current.onNextClick();
+    await flushPromises();
+    expect(store.isActive).toBe(false);
+    expect(store.markCompleted.mock.calls).toEqual([[true]]);
+    store.currentIndex = 0;
+    store.isActive = true;
+    await flushPromises();
+    expect(mocks.driver.config).not.toBe(current);
+    onDestroyed();
+    await flushPromises();
+    expect(store.isActive).toBe(true);
+    expect(store.currentIndex).toBe(0);
+    expect(store.markCompleted.mock.calls).toEqual([[true]]);
+    expect(stop.mock.calls).toEqual([[true]]);
+  });
+
+  it.each([true, false])('Esc на финале оставляет паузу без отметки о завершении (ручной %s)', async manual => {
+    store.isManual = manual;
+    const { onDestroyed } = await jumpToFinish();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    await flushPromises();
+    expect(store.isActive).toBe(false);
+    onDestroyed();
+    await flushPromises();
+    expect(stop).toHaveBeenCalledTimes(1);
+    expect(stop).not.toHaveBeenCalledWith(true);
+    expect(store.markCompleted.mock.calls).toEqual(manual ? [] : [[false]]);
+  });
+});
