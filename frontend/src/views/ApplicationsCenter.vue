@@ -316,7 +316,7 @@
               v-if="can('action.export.applications')"
               type="button"
               class="status-btn export-btn"
-              :disabled="exporting || typeChoicePending"
+              :disabled="exporting || typeChoicePending || senderChoicePending"
               :title="exportTitle"
               data-testid="center-button-export-desktop"
               @click="exportRegistry"
@@ -356,7 +356,7 @@
           v-if="can('action.export.applications')"
           type="button"
           class="filter-btn export-btn"
-          :disabled="exporting || typeChoicePending"
+          :disabled="exporting || typeChoicePending || senderChoicePending"
           :aria-label="exportTitle"
           :title="exportTitle"
           data-testid="center-button-export"
@@ -400,8 +400,10 @@
           />
         </button>
       </div>
-      <div v-if="isMobileHeader || searchOptions.text || typeAction" class="selection-summary">
-        <button v-if="typeAction" type="button" @click="resolveTypeChoice">{{ typeAction }}</button>
+      <div v-if="isMobileHeader || searchOptions.text || selectionActions.length" class="selection-summary">
+        <button v-for="action in selectionActions" :key="action.key" type="button" @click="action.run">
+          {{ action.label }}
+        </button>
         <span v-if="searchOptions.text">{{ searchOptions.text }}</span>
         <span v-if="isMobileHeader && selectedAttachmentTypes.length">{{ selectionHeading }}</span>
         <button
@@ -742,10 +744,8 @@
     />
     <ApplicationSearchOptions
       v-if="searchOptionsOpen"
-      :show="searchOptionsOpen"
-      :value="searchOptions"
-      :can-party="can('page.admin.directories')"
-      :can-sender="can('page.admin.users')"
+      v-bind="searchDialogProps"
+      @retry-senders="loadSenderTypes"
       @close="searchOptionsOpen = false"
       @apply="applySearchOptions"
     />
@@ -1197,11 +1197,6 @@ export default {
         
         hasActiveFilters() {
             return !!this.searchQuery.trim() || this.searchOptionsActive || this.statusUpdatedOnly || this.hasModalFilters;
-        },
-        exportTitle() {
-            if (this.typeChoicePending) return this.typeAction ? 'Выгрузка недоступна. Уточните выбор вложений' : 'Проверяем выбранные типы вложений';
-            if (this.exporting) return 'Готовим файл';
-            return this.selectionActive ? 'Выбрать вложения для выгрузки' : 'Выгрузить реестр заявок в Excel';
         },
 
         // Только фильтры ВНУТРИ модалки «Фильтр» - для точки-индикатора на кнопке
@@ -1795,7 +1790,7 @@ export default {
             return counts;
         },
         async exportRegistry() {
-            if (this.exporting || this.typeChoicePending) return;
+            if (this.exporting || this.typeChoicePending || this.senderChoicePending) return;
             if (this.selectionActive) return this.openSelection();
             this.exporting = true;
             try {

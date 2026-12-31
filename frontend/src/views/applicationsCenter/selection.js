@@ -1,8 +1,9 @@
 import { defineAsyncComponent, markRaw } from 'vue';
+import actorFilters, { actorLabels, selected } from './actorFilters';
 import { listCenterAttachmentTypes, previewSelection, exportSelection, downloadSelectionBlanks } from '@/api/applicationSelection';
 import { useDeletionsStore } from '@/stores/deletions';
 
-const emptyOptions = () => ({ text: '', exact: false, all: false, party: false, sender: '', either: false });
+const emptyOptions = () => ({ text: '', exact: false, all: false, party: [], sender: [], either: false });
 const emptyDialog = () => ({
   show: false, busy: false, loading: false, rows: [], revision: '', error: '', title: '', subtitle: '', params: {},
 });
@@ -16,9 +17,12 @@ export function selectionConditions(types, tags, options) {
     params.work_mode = options.all ? 'all' : 'any';
     if (options.exact) params.work_exact = 'true';
   }
-  if (options.party) params.tenant_party = 'renter';
-  if (options.sender) params.sender_kind = options.sender;
-  if (options.party && options.sender) params.tenant_logic = options.either ? 'either' : 'both';
+  const { party, sender, either } = options;
+  if (party === true) params.tenant_party = 'renter';
+  else if (party?.length) params.party_types = party.join(',');
+  if (sender === 'renter' || sender === 'bureau') params.sender_kind = sender;
+  else if (Array.isArray(sender) && sender.length) params.sender_type_ids = sender.join(',');
+  if (selected(party) && selected(sender)) params.tenant_logic = either ? 'either' : 'both';
   return params;
 }
 
@@ -43,6 +47,7 @@ function availableTypes(selected, options) {
 }
 
 export default {
+  mixins: [actorFilters],
   components: {
     ApplicationSearchOptions: defineAsyncComponent(() => import('@/components/applications/ApplicationSearchOptions.vue')),
     ApplicationSelectionModal: defineAsyncComponent(() => import('@/components/applications/ApplicationSelectionModal.vue')),
@@ -71,6 +76,22 @@ export default {
     typeChoicePending() {
       return Boolean(this.typeRequest?.requested.length && this.typeRequest.kept === this.selectedAttachmentTypes);
     },
+    exportTitle() {
+      if (this.typeChoicePending) return this.typeAction ? 'Выгрузка недоступна. Уточните выбор вложений' : 'Проверяем выбранные типы вложений';
+      if (this.senderChoicePending) return this.senderState === 'loading' ? 'Проверяем типы отправителей' : 'Выгрузка недоступна. Уточните выбор отправителей';
+      if (this.exporting) return 'Готовим файл';
+      return this.selectionActive ? 'Выбрать вложения для выгрузки' : 'Выгрузить реестр заявок в Excel';
+    },
+    selectionActions() {
+      const actions = [];
+      if (this.typeAction) actions.push({ key: 'type', label: this.typeAction, run: this.resolveTypeChoice });
+      if (this.senderChoicePending && this.senderState === 'error') {
+        actions.push({ key: 'retry', label: 'Повторить загрузку типов отправителей', run: this.loadSenderTypes });
+      } else if (this.senderChoicePending && this.senderState === 'ready') {
+        actions.push({ key: 'sender', label: 'Тип отправителя недоступен. Уточнить выбор', run: this.openSearchOptions });
+      }
+      return actions;
+    },
     typeAction() {
       if (this.typeLoadFailed) {
         return this.typeChoicePending ? 'Выбор не проверен. Повторить' : 'Повторить загрузку типов вложений';
@@ -90,15 +111,17 @@ export default {
       };
     },
     searchOptionsActive() {
+      return this.searchOptionCount > 0;
+    },
+    searchOptionCount() {
       const { text, sender, party } = this.searchOptions;
-      return Boolean(text || sender || party);
+      return [text, sender, party].filter(selected).length;
     },
     selectionActive() {
       return Boolean(this.selectedAttachmentTypes.length || this.searchOptionsActive);
     },
     selectionFilterLabel() {
-      const { text, sender, party } = this.searchOptions;
-      const count = [text, sender, party].filter(Boolean).length;
+      const count = this.searchOptionCount;
       return count ? 'Ещё · ' + count : 'Ещё';
     },
     selectionHeading() {
@@ -107,13 +130,13 @@ export default {
       return selectionText || titles.join(', ') || (this.searchOptions.text ? 'Работы' : 'Все типы вложений');
     },
     selectionSummary() {
-      const { text, sender, party, either } = this.searchOptions;
-      const actors = [party && 'За арендаторов', sender === 'renter' && 'Подал арендатор', sender === 'bureau' && 'Подало Бюро'];
+      const { text } = this.searchOptions;
+      const actors = actorLabels(this.searchOptions, this.senderTypes);
       const { date_from: from, date_to: to } = this.buildApplicationsFilterParams();
       const date = value => value?.split('-').reverse().join('.');
       const range = from === to ? date(from) : [date(from), date(to)].filter(Boolean).join(' — ');
       const organizations = this.organizations.filter(o => this.selectedOrganizationIds.includes(o.id)).map(o => o.name);
-      return [...organizations, actors.filter(Boolean).join(either ? ' или ' : ' и '), range, text].filter(Boolean).join(' · ');
+      return [...organizations, actors, range, text].filter(Boolean).join(' · ');
     },
   },
   mounted() {
@@ -209,13 +232,22 @@ export default {
     openSearchOptions() {
       this.showFilterModal = false;
       this.searchOptionsOpen = true;
+      this.loadSenderTypes();
     },
     applySearchOptions(next) {
-      this.searchOptions = { ...next };
+      const party = this.canFilterParty ? next.party : [];
+      const sender = this.canFilterSender ? next.sender : [];
+      this.searchOptions = {
+        ...next,
+        party: Array.isArray(party) ? [...party] : party,
+        sender: Array.isArray(sender) ? [...sender] : sender,
+        either: selected(party) && selected(sender) && next.either,
+      };
       this.searchOptionsOpen = false;
       this.applyFilters();
     },
     clearSelectionFilters() {
+      this.clearSenderTypes();
       this.selectedAttachmentTypes = [];
       this.searchOptions = emptyOptions();
       this.searchOptionsOpen = false;
@@ -227,7 +259,7 @@ export default {
       this.selectionDialog = emptyDialog();
     },
     openSelection() {
-      if (this.typeChoicePending || !this.can('action.export.applications')) return;
+      if (this.typeChoicePending || this.senderChoicePending || !this.can('action.export.applications')) return;
       this.closeSelection();
       this.selectionDialog = {
         ...emptyDialog(), show: true, title: this.selectionHeading, subtitle: this.selectionSummary,

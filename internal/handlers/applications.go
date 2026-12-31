@@ -59,7 +59,7 @@ func (h *ApplicationHandler) bindApplicationListFilter(c *echo.Context) (service
 	if err != nil {
 		return filter, err
 	}
-	if filter.Center.Party || filter.Center.Sender != "" {
+	if filter.Center.HasParty() || filter.Center.HasSender() {
 		if h.resolver == nil {
 			return filter, echo.NewHTTPError(http.StatusServiceUnavailable, "Проверка доступа временно недоступна")
 		}
@@ -67,8 +67,8 @@ func (h *ApplicationHandler) bindApplicationListFilter(c *echo.Context) (service
 		if err != nil {
 			return filter, err
 		}
-		if (filter.Center.Party && !set.Has(services.KeyPageAdminDirectories)) ||
-			(filter.Center.Sender != "" && !set.Has(services.KeyPageAdminUsers)) {
+		if (filter.Center.HasParty() && !set.Has(services.KeyPageAdminDirectories)) ||
+			(filter.Center.HasSender() && !set.Has(services.KeyPageAdminUsers)) {
 			return filter, echo.NewHTTPError(http.StatusForbidden, "Нет доступа к выбранному условию поиска")
 		}
 	}
@@ -134,6 +134,8 @@ func (h *ApplicationHandler) bindApplicationListFilter(c *echo.Context) (service
 // @Param        work_query query string false "Темы работ через запятую"
 // @Param        work_mode query string false "Любая тема (any) или все (all)"
 // @Param        work_exact query bool false "Точные фразы"
+// @Param        party_types query string false "Типы организаций или компаний через запятую"
+// @Param        sender_type_ids query string false "ID типов отправителей через запятую, до 100"
 // @Param        tenant_party query string false "За кого подано (renter)"
 // @Param        sender_kind query string false "Тип отправителя (renter, bureau)"
 // @Param        tenant_logic query string false "Условия для организации и отправителя (either, both)"

@@ -1,7 +1,9 @@
 package services
 
 import (
+	"context"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -16,39 +18,73 @@ import (
 // CenterFilter задаётся только обработчиком Центра. Фильтры ЛК и ручной
 // привязки не принимают эти параметры через автоматическую привязку полей.
 type CenterFilter struct {
-	Types      []int
-	AllTypes   bool
-	Tags       []string
-	Work, Mode string
-	Exact      bool
-	Party      bool
-	Sender     string
-	Either     bool
+	Types         []int
+	AllTypes      bool
+	Tags          []string
+	Work, Mode    string
+	Exact         bool
+	PartyTypes    []string
+	SenderTypeIDs []int
+	Sender        string
+	Either        bool
+}
+
+func parseCenterIDs(raw string) ([]int, bool) {
+	var values []int
+	used := map[int]bool{}
+	ids := strings.Split(raw, ",")
+	if len(ids) > 100 {
+		return nil, false
+	}
+	for _, id := range ids {
+		n, err := strconv.ParseUint(strings.TrimSpace(id), 10, 31)
+		if err != nil || n == 0 {
+			return nil, false
+		}
+		if !used[int(n)] {
+			used[int(n)] = true
+			values = append(values, int(n))
+		}
+	}
+	return values, true
+}
+
+func (f CenterFilter) HasParty() bool { return len(f.PartyTypes) > 0 }
+
+func (f CenterFilter) HasSender() bool { return f.Sender != "" || len(f.SenderTypeIDs) > 0 }
+
+// Проверяем справочник после проверки прав. Если тип уже удалён, нельзя
+// молча продолжить с частью условий или выгрузить другой набор заявок.
+func (s *applicationService) validateCenterFilter(ctx context.Context, filter ApplicationFilter) error {
+	if err := filter.ValidateDates(); err != nil {
+		return err
+	}
+	ids := filter.Center.SenderTypeIDs
+	if len(ids) == 0 {
+		return nil
+	}
+	var count int64
+	if err := s.db.WithContext(ctx).Model(&models.UserType{}).Where("id IN ?", ids).Count(&count).Error; err != nil {
+		return echo.NewHTTPError(500, "Не удалось проверить типы отправителей")
+	}
+	if count != int64(len(ids)) {
+		return echo.NewHTTPError(400, "Проверьте выбранные типы отправителей")
+	}
+	return nil
 }
 
 func ParseCenterFilter(values url.Values) (CenterFilter, error) {
 	var f CenterFilter
 	bad := echo.NewHTTPError(400, "Проверьте условия поиска в Центре заявок")
-	for _, k := range []string{"attachment_type_ids", "attachment_match", "tags", "work_query", "work_mode", "work_exact", "tenant_party", "sender_kind", "tenant_logic"} {
+	for _, k := range []string{"attachment_type_ids", "attachment_match", "tags", "work_query", "work_mode", "work_exact", "tenant_party", "sender_kind", "party_types", "sender_type_ids", "tenant_logic"} {
 		if v, ok := values[k]; ok && (len(v) != 1 || strings.TrimSpace(v[0]) == "") {
 			return f, bad
 		}
 	}
 	if raw := values.Get("attachment_type_ids"); raw != "" {
-		used := map[int]bool{}
-		ids := strings.Split(raw, ",")
-		if len(ids) > 100 {
+		var ok bool
+		if f.Types, ok = parseCenterIDs(raw); !ok {
 			return f, bad
-		}
-		for _, id := range ids {
-			n, err := strconv.ParseUint(strings.TrimSpace(id), 10, 31)
-			if err != nil || n == 0 {
-				return f, bad
-			}
-			if !used[int(n)] {
-				used[int(n)] = true
-				f.Types = append(f.Types, int(n))
-			}
 		}
 	}
 	if mode := values.Get("attachment_match"); mode != "" {
@@ -101,10 +137,21 @@ func ParseCenterFilter(values url.Values) (CenterFilter, error) {
 		}
 	}
 	if raw := values.Get("tenant_party"); raw != "" {
-		if raw != "renter" {
+		if raw != "renter" || values.Has("party_types") {
 			return f, bad
 		}
-		f.Party = true
+		f.PartyTypes = []string{models.OrgTypeTenant}
+	}
+	if raw := values.Get("party_types"); raw != "" {
+		for _, name := range strings.Split(raw, ",") {
+			name = strings.TrimSpace(name)
+			if !models.IsValidOrgType(name) {
+				return f, bad
+			}
+			if !slices.Contains(f.PartyTypes, name) {
+				f.PartyTypes = append(f.PartyTypes, name)
+			}
+		}
 	}
 	f.Sender = values.Get("sender_kind")
 	switch f.Sender {
@@ -112,8 +159,14 @@ func ParseCenterFilter(values url.Values) (CenterFilter, error) {
 	default:
 		return f, bad
 	}
+	if raw := values.Get("sender_type_ids"); raw != "" {
+		var ok bool
+		if f.SenderTypeIDs, ok = parseCenterIDs(raw); !ok || f.Sender != "" {
+			return f, bad
+		}
+	}
 	if logic := values.Get("tenant_logic"); logic != "" {
-		if !f.Party || f.Sender == "" || logic != "either" && logic != "both" {
+		if !f.HasParty() || !f.HasSender() || logic != "either" && logic != "both" {
 			return f, bad
 		}
 		f.Either = logic == "either"
@@ -124,13 +177,13 @@ func ParseCenterFilter(values url.Values) (CenterFilter, error) {
 // Для давних заявок сведения на дату оформления неизвестны.
 // NULL среди указанных, но не распознанных сторон оставляем для ручной сверки.
 func (f CenterFilter) tenantMatch() clause.Expr {
-	party := gorm.Expr(`(CASE WHEN o.type=? OR c.type=? THEN TRUE
+	party := gorm.Expr(`(CASE WHEN o.type IN ? OR c.type IN ? THEN TRUE
     WHEN (a.organization_id IS NULL AND a.company_id IS NULL)
       OR (a.organization_id IS NOT NULL AND NULLIF(trim(o.type),'') IS NULL)
       OR (a.company_id IS NOT NULL AND NULLIF(trim(c.type),'') IS NULL) THEN NULL
-    ELSE FALSE END)`, models.OrgTypeTenant, models.OrgTypeTenant)
-	if f.Sender == "" {
-		if f.Party {
+    ELSE FALSE END)`, f.PartyTypes, f.PartyTypes)
+	if !f.HasSender() {
+		if f.HasParty() {
 			return party
 		}
 		return gorm.Expr("TRUE")
@@ -140,7 +193,10 @@ func (f CenterFilter) tenantMatch() clause.Expr {
 		code = "buropropuskov"
 	}
 	sender := gorm.Expr("((SELECT NULLIF(ut.code,'') FROM user_types ut WHERE ut.id=u.type_id)=?)", code)
-	if !f.Party {
+	if len(f.SenderTypeIDs) > 0 {
+		sender = gorm.Expr("((SELECT ut.id FROM user_types ut WHERE ut.id=u.type_id) IN ?)", f.SenderTypeIDs)
+	}
+	if !f.HasParty() {
 		return sender
 	}
 	if f.Either {
@@ -204,7 +260,7 @@ func (f CenterFilter) matches(viewerID int) clause.Expr {
 
 func applyCenterFilter(q *gorm.DB, f CenterFilter, viewerID int) *gorm.DB {
 	q = applyCenterTagFilter(q, f.Tags, viewerID)
-	if f.Party || f.Sender != "" {
+	if f.HasParty() || f.HasSender() {
 		q = q.Where("(? IS NOT FALSE)", f.tenantMatch())
 	}
 	if len(f.Types) == 0 && f.Work == "" {
