@@ -1,3 +1,4 @@
+import { hasUnloadChoice } from './entryFormReset';
 import { matchNumberToFormat } from '@/composables/useNumberFormat';
 
 // A new edit/cancel invalidates a previous edit still waiting for formats.
@@ -33,8 +34,8 @@ export async function restoreVehicleEdit(vm, vehicle) {
         vm.isMarkByFact = vehicle.mark === 'По факту';
         vm.selectedMark = vm.isMarkByFact ? '' : vehicle.mark || '';
         vm.selectedMarkId = vm.isMarkByFact ? null : vehicle.markId || vm.marks.find(mark => mark.name === vehicle.mark)?.id || null;
-        vm.selectedUnloadingPlaces = vehicle.unloadPlaces || [];
-        vm.selectedPassageTables = vehicle.passage_tables || [];
+        vm.selectedUnloadingPlaces = [...(hasUnloadChoice(vm) ? vm.applicationUnloadPlaces : vehicle.unloadPlaces || [])];
+        vm.selectedPassageTables = [...(vehicle.passage_tables || [])];
         vm.checkBlacklist();
     } finally {
         if (vm.vehicleEditEpoch === epoch) vm.vehicleEditPending = false;

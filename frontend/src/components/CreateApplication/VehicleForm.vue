@@ -475,7 +475,7 @@ import { buildScheduleReport } from '@/utils/scheduleCheck'
 import { findDuplicateVehicle, vehicleLabel } from '@/utils/applicationDuplicates'
 import { getCurrentInstance } from 'vue'
 import ExistingCarsModal from '@/components/CreateApplication/ExistingCarsModal.vue'
-import { resetVehicleFormState } from './entryFormReset'
+import { hasUnloadChoice, resetVehicleFormState } from './entryFormReset'
 import TargetTablesGrid from '@/components/CreateApplication/TargetTablesGrid.vue'
 import AppIcon from '@/components/icons/AppIcon.vue'
 import { BY_FACT_ALREADY_ADDED, BY_FACT_PERIOD_RULE, hasByFactVehicle, isOneDayPeriod } from '@/utils/byFactVehicle';
@@ -509,7 +509,8 @@ export default {
             default: () => []
         },
         // Места разгрузки на уровне заявки (#706): приоритетный источник начального
-        // выбора. Пусто - падаем на автоподстановку по организации/компании.
+        // выбора. Автовыбор действует до первой ручной правки.
+        unloadPlacesCleared: Boolean,
         applicationUnloadPlaces: {
             type: Array,
             default: () => []
@@ -648,6 +649,7 @@ export default {
             // чтобы баннер релевантных окон не залипал по времени.
             warningNow: new Date(),
             warningTimer: null,
+            formClosed: false,
             // Дебаунс эмита предупреждений наверх (#1183 polish): быстрая смена мест/
             // времени коалесцируется, панель не дёргается.
             noticesTimer: null
@@ -757,7 +759,7 @@ export default {
         userOrganizationId(newVal, oldVal) {
             if (newVal && !oldVal &&
                 this.selectedUnloadingPlaces.length === 0 &&
-                this.applicationUnloadPlaces.length === 0) {
+                !hasUnloadChoice(this)) {
                 this.autoSelectPlaces();
             }
         },
@@ -765,7 +767,7 @@ export default {
             if (newVal && !oldVal &&
                 !this.userOrganizationId &&
                 this.selectedUnloadingPlaces.length === 0 &&
-                this.applicationUnloadPlaces.length === 0) {
+                !hasUnloadChoice(this)) {
                 this.autoSelectPlaces();
             }
         },
@@ -793,10 +795,12 @@ export default {
             this.loadPassageTables()
         ]);
 
+        if (this.formClosed) return;
         document.addEventListener('click', this.handleDocumentClick);
         this.warningTimer = setInterval(() => { this.warningNow = new Date(); }, 60000);
     },
     beforeUnmount() {
+        this.formClosed = true;
         this.vehicleEditEpoch += 1;
         if (this.hintTimer) clearTimeout(this.hintTimer);
         if (this.inactiveTooltipTimer) clearTimeout(this.inactiveTooltipTimer);
@@ -862,6 +866,7 @@ export default {
             const plateNumber = this.numberParts.join(' ');
 
             // Ждем небольшую паузу, чтобы не дёргать сервер на каждый символ
+            const epoch = this.vehicleEditEpoch;
             this.checkingTimeout = setTimeout(async () => {
                 try {
                     const params = new URLSearchParams();
@@ -874,13 +879,10 @@ export default {
 
                     if (response.ok) {
                         const data = await response.json();
-                        if (data.active) {
-                            this.activeCarInfo = data;
-                        } else {
-                            this.activeCarInfo = null;
-                        }
+                        if (this.vehicleEditEpoch === epoch) this.activeCarInfo = data.active ? data : null;
                     }
                 } catch (error) {
+                    if (this.vehicleEditEpoch !== epoch) return;
                     console.error('Ошибка при проверке активности авто:', error);
                     this.activeCarInfo = null;
                 }
@@ -903,12 +905,14 @@ export default {
             const plateNumber = this.numberParts.join(' ');
             const markId = this.selectedMarkId;
 
+            const epoch = this.vehicleEditEpoch;
             this.blacklistTimeout = setTimeout(async () => {
                 try {
                     const res = await checkVehicleBlacklist({ car_number: plateNumber, mark_id: markId });
-                    this.blacklistInfo = res && res.is_blacklisted ? res : null;
+                    if (this.vehicleEditEpoch === epoch) this.blacklistInfo = res && res.is_blacklisted ? res : null;
                 } catch (error) {
                     // Тихо: фоновая проверка не блокирует ввод; серверный гард - бэкстоп.
+                    if (this.vehicleEditEpoch !== epoch) return;
                     console.error('Ошибка при проверке ЧС машины:', error);
                     this.blacklistInfo = null;
                 }
@@ -933,14 +937,17 @@ export default {
             }
         },
 
-        // Авто-выделение мест по организации / компании (без сброса allUnloadingPlaces).
-        // Вызывается из watch, когда userOrganizationId приходит позже mounted().
+        // Общий выбор или место восстановленной строки важнее поздней привязки.
         async autoSelectPlaces() {
+            const canSelect = () => !this.formClosed && !hasUnloadChoice(this) &&
+                !this.selectedUnloadingPlaces.length && !this.editingVehicle?.unloadPlaces?.length;
+            if (!canSelect()) return;
             try {
                 if (this.userOrganizationId) {
                     const orgRes = await apiRequest(`/organizations/${this.userOrganizationId}/unload-places`, { method: 'GET' });
                     if (orgRes.ok) {
                         const places = await orgRes.json();
+                        if (!canSelect()) return;
                         if (Array.isArray(places) && places.length > 0) {
                             this.attachedUnloadingPlaces = places;
                             this.selectedUnloadingPlaces = this.activeAttachedIds(places);
@@ -953,10 +960,11 @@ export default {
                     }
                 }
 
-                if (this.userCompanyId) {
+                if (this.userCompanyId && canSelect()) {
                     const compRes = await apiRequest(`/companies/${this.userCompanyId}/unload-places`, { method: 'GET' });
                     if (compRes.ok) {
                         const places = await compRes.json();
+                        if (!canSelect()) return;
                         if (Array.isArray(places) && places.length > 0) {
                             this.attachedUnloadingPlaces = places;
                             this.selectedUnloadingPlaces = this.activeAttachedIds(places);
@@ -989,7 +997,6 @@ export default {
             this.loadingUnloadingPlaces = true;
             this.allUnloadingPlaces = [];
             this.attachedUnloadingPlaces = [];
-            this.selectedUnloadingPlaces = [];
             
             try {
                 const authStore = useAuthStore();
@@ -1005,42 +1012,11 @@ export default {
                     this.allUnloadingPlaces = await allPlacesResponse.json();
                 }
 
-                if (this.applicationUnloadPlaces.length > 0) {
-                    // Приоритет - единый выбор мест заявки (#706): предзаполняем новое
-                    // cars-вложение уже сделанным выбором, минуя автоподстановку.
+                if (this.formClosed) return;
+                if (hasUnloadChoice(this)) {
                     this.selectedUnloadingPlaces = [...this.applicationUnloadPlaces];
                 } else {
-                    if (this.userOrganizationId) {
-                        const orgPlacesResponse = await apiRequest(`/organizations/${this.userOrganizationId}/unload-places`, {
-                            method: "GET"});
-
-                        if (orgPlacesResponse.ok) {
-                            this.attachedUnloadingPlaces = await orgPlacesResponse.json();
-                            this.selectedUnloadingPlaces = this.activeAttachedIds(this.attachedUnloadingPlaces);
-                            if (this.selectedUnloadingPlaces.length > 0) {
-                                useDeletionsStore().notify({ prefix: 'Место разгрузки выбрано автоматически для вашей', bold: ' организации' });
-                            }
-                        }
-                    }
-
-                    if (this.attachedUnloadingPlaces.length === 0 && this.userCompanyId) {
-                        const companyPlacesResponse = await apiRequest(`/companies/${this.userCompanyId}/unload-places`, {
-                            method: "GET"});
-
-                        if (companyPlacesResponse.ok) {
-                            this.attachedUnloadingPlaces = await companyPlacesResponse.json();
-                            this.selectedUnloadingPlaces = this.activeAttachedIds(this.attachedUnloadingPlaces);
-                            if (this.selectedUnloadingPlaces.length > 0) {
-                                useDeletionsStore().notify({ prefix: 'Место разгрузки выбрано автоматически для вашей', bold: ' компании' });
-                            }
-                        }
-                    }
-
-                    // Поднимаем автоподставленный выбор на уровень заявки, чтобы он
-                    // пережил удаление последнего cars-вложения и ушёл в items (#706).
-                    if (this.selectedUnloadingPlaces.length > 0) {
-                        this.$emit('update:unload-places', [...this.selectedUnloadingPlaces]);
-                    }
+                    await this.autoSelectPlaces();
                 }
 
                 this.validateUnloadingPlaces();

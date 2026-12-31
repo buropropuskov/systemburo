@@ -266,7 +266,7 @@
               :user-company="company"
               :user-company-id="companyId"
               :existing-vehicles="vehicles"
-              :application-unload-places="applicationUnloadPlaces"
+              v-bind="vehicleUnloadSelection"
               :entry-period="currentEntryPeriod"
               @notices-change="placeNotices = $event" @by-fact-change="byFactPending = $event"
               @vehicle-added="handleVehicleAdded"
@@ -412,6 +412,8 @@ import { mapWithConcurrency } from '@/utils/mapWithConcurrency'
 import { useAuthStore } from '@/stores/auth'
 import { nextDraftRowId, takePendingDuplicate } from './pendingDuplicate'
 import applicationLifetime from './applicationLifetime'
+import attachmentEntryState, { clearEntries, forgetEntry, unfinishedEntry } from './attachmentEntryState'
+import { unloadSelectionMethods } from './applicationUnloadSelection';
 import { prepareApplicationCommand, finishApplicationCommand } from '@/services/applicationCommand'
 import { usePermissionsStore } from '@/stores/permissions'
 import { downloadBlankTemplate as fetchBlankTemplate } from '@/api/blankImport'
@@ -481,7 +483,7 @@ const isPendingRow = (row) => !!row && row.isPending === true;
 const submittedRows = (rows) => (rows || []).filter((row) => !isPendingRow(row));
 
 export default {
-    mixins: [applicationLifetime, applicationImportUpload, applicationCommandRecovery, applicationConfirmationState('attachments', 'vehiclesByAttachment', 'employeesByAttachment', 'itemsByAttachment'), applicationDocumentRule],
+    mixins: [applicationLifetime, attachmentEntryState, applicationImportUpload, applicationCommandRecovery, applicationConfirmationState('attachments', 'vehiclesByAttachment', 'employeesByAttachment', 'itemsByAttachment'), applicationDocumentRule],
     name: 'CreateApplication',
     components: {
         ApplicationFilesUpload,
@@ -528,7 +530,7 @@ export default {
             // Места разгрузки на уровне заявки (#706): единый выбор, синхронизируется
             // во все cars-вложения и уходит в items-вложения. Для items-без-машин это
             // единственный источник; для cars - дубль дедуп-union мест всех машин.
-            applicationUnloadPlaces: [],
+            applicationUnloadPlaces: [], unloadPlacesCleared: false,
 
             organizationId: null,
             companyId: null,
@@ -1132,40 +1134,8 @@ export default {
             }
         },
 
-        // Единый обработчик изменения мест разгрузки заявки (#706): источник -
-        // форма авто или форма ТМЦ. Пишем app-level выбор и раскатываем его во все
-        // машины cars-вложений, чтобы дедуп-union на бэке совпал с выбором.
-        onApplicationUnloadPlacesChange(placeIds) {
-            this.applicationUnloadPlaces = Array.isArray(placeIds) ? [...placeIds] : [];
-            this.syncUnloadPlacesToCars();
-        },
+        ...unloadSelectionMethods,
 
-        syncUnloadPlacesToCars() {
-            const ids = this.applicationUnloadPlaces;
-            const formatted = this.formatUnloadPlacesDisplay(ids);
-            this.attachments.forEach(attachment => {
-                if (attachment.attachment_type !== 'cars') return;
-                const vehicles = this.vehiclesByAttachment[this.attachmentKey(attachment)];
-                if (!vehicles) return;
-                vehicles.forEach(vehicle => {
-                    vehicle.unloadPlaces = [...ids];
-                    vehicle.unloadingPlace = formatted;
-                });
-            });
-        },
-
-        formatUnloadPlacesDisplay(ids) {
-            if (!ids || ids.length === 0) return '';
-            const names = ids
-                .map(id => {
-                    const place = this.allUnloadingPlaces.find(p => p.id === id);
-                    return place ? place.name : '';
-                })
-                .filter(Boolean);
-            if (names.length === 0) return '';
-            return names.length > 1 ? `${names[0]} и др.` : names[0];
-        },
-        
         getDefaultDateData() {
             return {
                 isOneDay: false,
@@ -1809,6 +1779,7 @@ export default {
 
         handleAttachmentRemoved(attachment) {
             const key = this.attachmentKey(attachment);
+            forgetEntry(this, key);
             const removedSelection = key === (this.pendingAttachmentKey ?? this.attachmentKey(this.selectedAttachment));
             this.attachments = this.attachments.filter(a => this.attachmentKey(a) !== key);
 
@@ -1846,18 +1817,11 @@ export default {
 
         saveCurrentAttachmentData() {
             if (!this.selectedAttachment) return;
-
             const key = this.attachmentKey(this.selectedAttachment);
             switch (this.selectedAttachment.attachment_type) {
-                case 'cars':
-                    this.vehiclesByAttachment[key] = this.vehicles;
-                    break;
-                case 'people':
-                    this.employeesByAttachment[key] = this.employees;
-                    break;
-                case 'items':
-                    this.itemsByAttachment[key] = this.items;
-                    break;
+                case 'cars': this.vehiclesByAttachment[key] = this.vehicles; break;
+                case 'people': this.employeesByAttachment[key] = this.employees; break;
+                case 'items': this.itemsByAttachment[key] = this.items; break;
             }
         },
 
@@ -1889,6 +1853,7 @@ export default {
         },
 
         handleVehicleAdded(newVehicle) {
+            this.byFactPending = false;
             const vehicleWithId = {
                 ...newVehicle,
                 id: this.vehicleIdCounter++,
@@ -1930,6 +1895,7 @@ export default {
         },
 
         handleVehicleUpdated(updatedVehicle) {
+            this.byFactPending = false;
             if (!this.selectedAttachment) return;
             
             const vehicles = this.vehiclesByAttachment[this.attachmentKey(this.selectedAttachment)];
@@ -1943,6 +1909,7 @@ export default {
         },
 
         handleVehicleEditCancelled() {
+            this.byFactPending = false;
             this.resumeImportAfterEdit();
         },
 
@@ -2250,6 +2217,11 @@ export default {
 
             try {
                 if (await this.recoverSubmittedCommand({ allowUnknown: true })) return;
+                const unfinished = unfinishedEntry(this);
+                if (unfinished) {
+                    useDeletionsStore().notify({ bold: unfinished, type: 'error' });
+                    return;
+                }
                 this.validateAllFields();
 
                 if (!this.canSubmit) {
@@ -2571,6 +2543,7 @@ export default {
         },
 
         clearAllAttachments() {
+            clearEntries(this);
             this.resetAttachmentSelection();
             this.resetFileSelection();
             this.vehiclesByAttachment = {};
@@ -2814,6 +2787,7 @@ export default {
         },
 
         resetForm() {
+            clearEntries(this);
             this.clearSubmission();
             this.resetAttachmentSelection();
             this.resetFileSelection();
@@ -2841,6 +2815,7 @@ export default {
             this.message = '';
             this.consentGiven = false;
             this.applicationUnloadPlaces = [];
+            this.unloadPlacesCleared = false;
 
             this.errors = {
                 organization: '',
@@ -2883,6 +2858,7 @@ export default {
                 itemsByAttachment: hasAttachments ? this.itemsByAttachment : {},
 
                 applicationUnloadPlaces: hasAttachments ? this.applicationUnloadPlaces : [],
+                unloadPlacesCleared: hasAttachments && this.unloadPlacesCleared,
 
                 attachmentDatesByAttachment: hasAttachments ? this.attachmentDatesByAttachment : {},
                 customFieldsByAttachment: hasAttachments ? this.customFieldsByAttachment : {},
@@ -2921,6 +2897,7 @@ export default {
                     this.itemsByAttachment = parsedData.itemsByAttachment || {};
 
                     this.applicationUnloadPlaces = parsedData.applicationUnloadPlaces || [];
+                    this.unloadPlacesCleared = parsedData.unloadPlacesCleared === true;
 
                     this.attachmentDatesByAttachment = parsedData.attachmentDatesByAttachment || {};
                     this.customFieldsByAttachment = parsedData.customFieldsByAttachment || {};
@@ -2991,6 +2968,8 @@ export default {
                 await this.applyDraftData(this.mergeDrafts(this.currentFormData(), pending));
             } else {
                 this.resetFileSelection();
+                clearEntries(this);
+                this.selectedAttachment = null;
                 await this.applyDraftData(pending);
             }
         },

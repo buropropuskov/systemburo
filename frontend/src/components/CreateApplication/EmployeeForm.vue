@@ -421,6 +421,7 @@ import { useFormValidation } from '@/composables/useFormValidation'
 import { useNarrowScreen } from '@/composables/useNarrowScreen'
 import { useFieldConfig } from '@/composables/useFieldConfig'
 import { resetEmployeeFormState } from './entryFormReset'
+import { setEmployeeCitizenship } from './employeeEntryState'
 import DocumentAtPostCheckbox from './DocumentAtPostCheckbox.vue'
 import { collectActiveWarnings } from '@/utils/warningWindows'
 import { buildScheduleReport } from '@/utils/scheduleCheck'
@@ -441,7 +442,7 @@ export default {
         TargetTablesGrid
     },
     props: {
-        documentAtPostAllowed: { type: Boolean, default: false },
+        documentAtPostAllowed: { type: Boolean, default: null },
         userOrganization: {
             type: String,
             default: ''
@@ -515,10 +516,12 @@ export default {
             if (fieldVisible('position') && fieldRequired('position')) {
                 rules.push({ check: !!vm.position.trim(), message: 'должность' })
             }
-            if (fieldVisible('citizenship') && fieldRequired('citizenship')) {
+            if (vm.pendingCitizenshipId != null || (fieldVisible('citizenship') && fieldRequired('citizenship'))) {
                 rules.push({ check: !!vm.selectedCitizenship, message: 'гражданство' })
             }
-            if (fieldVisible('passport') && fieldRequired('passport') && !vm.documentAtPost) {
+            if (vm.pendingDocumentAtPost) {
+                rules.push({ check: false, message: 'результата проверки настройки «Документ на посту»' })
+            } else if (fieldVisible('passport') && fieldRequired('passport') && !vm.documentAtPost) {
                 rules.push({ check: !!vm.passportSeriesNumber.trim(), message: 'паспортные данные' })
             }
             if (fieldVisible('patent')) {
@@ -554,6 +557,8 @@ export default {
             position: '',
             passportSeriesNumber: '',
             documentAtPost: false,
+            pendingDocumentAtPost: false,
+            pendingCitizenshipId: null,
             patentNumber: '',
             
             availableCitizenships: [],
@@ -606,6 +611,8 @@ export default {
             // Проверка ЧС (#443): null или { is_blacklisted, reason }
             blacklistInfo: null,
             blacklistTimeout: null,
+            blacklistSequence: 0,
+            disposed: false,
             // Опорный момент для предупреждений окон (#1183 S4): тикает раз в минуту,
             // чтобы баннер релевантных окон не залипал по времени.
             warningNow: new Date(),
@@ -706,7 +713,10 @@ export default {
         },
         documentAtPostAllowed(allowed) {
             if (!allowed) this.documentAtPost = false;
+            else if (this.pendingDocumentAtPost && !this.passportSeriesNumber) this.documentAtPost = true;
+            this.pendingDocumentAtPost = false;
         },
+        passportSeriesNumber(value) { if (value) this.pendingDocumentAtPost = false; },
         // Пересчитываем направление списка и в закрытом состоянии, чтобы стрелка показывала сторону раскрытия.
         isCitizenshipDropdownOpen(open) {
             this.citizenshipMenuStyle = open ? this.buildCitizenshipMenuStyle() : null;
@@ -766,25 +776,21 @@ export default {
             this.loadCitizenships(),
             this.loadPassageTables()
         ]);
-
+        if (this.disposed) return;
         document.addEventListener('click', this.handleDocumentClick);
         this.warningTimer = setInterval(() => { this.warningNow = new Date(); }, 60000);
 
         this.updateDropDirections();
     },
     beforeUnmount() {
+        this.disposed = true;
+        this.blacklistSequence++;
         if (this.hintTimer) clearTimeout(this.hintTimer);
         this.stopDropDirectionWatch();
         document.removeEventListener('click', this.handleDocumentClick);
-        if (this.blacklistTimeout) {
-            clearTimeout(this.blacklistTimeout);
-        }
-        if (this.warningTimer) {
-            clearInterval(this.warningTimer);
-        }
-        if (this.noticesTimer) {
-            clearTimeout(this.noticesTimer);
-        }
+        clearTimeout(this.blacklistTimeout);
+        clearInterval(this.warningTimer);
+        clearTimeout(this.noticesTimer);
         this.$emit('notices-change', []);
     },
     methods: {
@@ -823,8 +829,7 @@ export default {
 
                 if (response.ok) {
                     this.availableCitizenships = await response.json();
-                    const defaultCitizenship = this.availableCitizenships.find(c => c.is_default);
-                    this.selectedCitizenship = defaultCitizenship || this.availableCitizenships[0];
+                    setEmployeeCitizenship(this, this.pendingCitizenshipId ?? this.selectedCitizenship?.id);
                 } else {
                     console.error("Ошибка при загрузке гражданств");
                 }
@@ -975,10 +980,8 @@ export default {
         // Проверка человека в чёрном списке (#443): строгое совпадение ФИО,
         // как и серверный гард. Отчество опционально.
         checkBlacklist() {
-            if (this.blacklistTimeout) {
-                clearTimeout(this.blacklistTimeout);
-            }
-
+            const sequence = ++this.blacklistSequence;
+            clearTimeout(this.blacklistTimeout);
             const last = this.lastName.trim();
             const first = this.firstName.trim();
             if (!last || !first) {
@@ -990,8 +993,10 @@ export default {
             this.blacklistTimeout = setTimeout(async () => {
                 try {
                     const res = await checkPersonBlacklist({ last_name: last, first_name: first, middle_name: middle });
+                    if (sequence !== this.blacklistSequence) return;
                     this.blacklistInfo = res && res.is_blacklisted ? res : null;
                 } catch (error) {
+                    if (sequence !== this.blacklistSequence) return;
                     // Тихо: фоновая проверка не блокирует ввод; серверный гард - бэкстоп.
                     console.error('Ошибка при проверке ЧС человека:', error);
                     this.blacklistInfo = null;
@@ -1046,7 +1051,7 @@ export default {
                 passageTables: this.formatPassageTables(),
                 targetTables: [...this.selectedPassageTables],
                 pdConsent: this.pdConsent,
-                documentAtPost: this.documentAtPostAllowed && this.documentAtPost,
+                documentAtPost: this.documentAtPostAllowed === true && this.documentAtPost,
                 isExisting: this.editingEmployee?.isExisting === true,
                 ...(this.editingEmployee?.existingEmployeeId != null ? { existingEmployeeId: this.editingEmployee.existingEmployeeId } : {}),
             };
@@ -1076,6 +1081,7 @@ export default {
         },
 
         clearEmployeeFormPartial() {
+            this.pendingDocumentAtPost = false;
             this.documentAtPost = false;
             this.pdConsent = false;
             this.lastName = '';
@@ -1088,15 +1094,8 @@ export default {
         },
         
         clearEmployeeForm() {
-            this.documentAtPost = false;
-            this.pdConsent = false;
-            this.lastName = '';
-            this.firstName = '';
-            this.middleName = '';
-            this.position = '';
-            this.passportSeriesNumber = '';
-            this.patentNumber = '';
-            this.selectedPermission = '';
+            this.clearEmployeeFormPartial();
+            this.pendingCitizenshipId = null;
             this.selectedPassageTables = [];
             this.errors.passageTables = '';
             this.selectedExistingEmployees = [];
@@ -1189,18 +1188,14 @@ export default {
             this.firstName = employee.firstName;
             this.middleName = employee.middleName;
             this.position = employee.position;
-            this.documentAtPost = this.documentAtPostAllowed && employee.documentAtPost === true;
+            this.pendingDocumentAtPost = false;
+            this.documentAtPost = this.documentAtPostAllowed === true && employee.documentAtPost === true;
             this.passportSeriesNumber = this.documentAtPost ? '' : (employee.passportSeriesNumber || '');
             this.patentNumber = employee.patentNumber || '';
             this.selectedPermission = employee.otherPermission || '';
             this.selectedPassageTables = employee.targetTables || [];
                 
-            if (employee.citizenshipId) {
-                const citizenship = this.availableCitizenships.find(c => c.id === employee.citizenshipId);
-                if (citizenship) {
-                    this.selectedCitizenship = citizenship;
-                }
-            }
+            setEmployeeCitizenship(this, employee.citizenshipId);
         },
 
         cancelEdit() {
@@ -1242,6 +1237,7 @@ export default {
             };
         },
         selectCitizenship(citizenship) {
+            this.pendingCitizenshipId = null;
             this.selectedCitizenship = citizenship;
             this.isCitizenshipDropdownOpen = false;
             if (!this.effectivePatentRequired) this.patentNumber = '';

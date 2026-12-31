@@ -9,6 +9,11 @@
  * страницу по высоте, поэтому состояние восстанавливаем по уже загруженным данным.
  */
 
+// После ручного снятия всех мест автоподстановка не должна возвращать их.
+export function hasUnloadChoice(vm) {
+    return vm.unloadPlacesCleared || vm.applicationUnloadPlaces?.length > 0;
+}
+
 /**
  * Машина: дефолтный формат номера, места разгрузки заявки (либо автовыбор по
  * организации), закрытые дропдауны, снятые отложенные проверки.
@@ -20,7 +25,7 @@ export function resetVehicleFormState(vm) {
     vm.selectedFormat = defaultFormat || vm.availableFormats[0] || null;
     vm.initializeNumberParts();
 
-    vm.selectedUnloadingPlaces = vm.applicationUnloadPlaces.length > 0
+    vm.selectedUnloadingPlaces = hasUnloadChoice(vm)
         ? [...vm.applicationUnloadPlaces]
         : vm.activeAttachedIds(vm.attachedUnloadingPlaces);
 

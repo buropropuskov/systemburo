@@ -64,7 +64,7 @@ export default {
         attachmentDatesByAttachment: {}, customFieldsByAttachment: {}, initialHeader: null,
         organization: '', organizationId: null, company: '', companyId: null, message: '',
         phoneNumber: '', responsiblePerson: '', currentApplicationData: {}, defaultApprovers: [],
-        newVehiclesToBind: [], newEmployeesToBind: [], readers: [], applicationUnloadPlaces: [],
+        newVehiclesToBind: [], newEmployeesToBind: [], readers: [], applicationUnloadPlaces: [], unloadPlacesCleared: false,
         importResult: null, importMode: false, showDuplicateConflict: false, showSuccessModal: false,
         createdApplicationNumber: '', showBindingModal: false, pendingDuplicate: null, consentGiven: false, createdAttachmentsData: [],
       })
