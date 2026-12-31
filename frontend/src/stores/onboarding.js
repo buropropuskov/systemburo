@@ -33,7 +33,7 @@ export const useOnboardingStore = defineStore('onboarding', () => {
   // Ключ активного тура: он же уходит в markCompleted и определяет набор шагов.
   const activeTourKey = ref(null);
   const demo = createTourDemoData({ getTourKey: () => activeTourKey.value, getActorId: () => Number(useAuthStore().userId) });
-  // Авто-запуск ставит флаг завершения даже при пропуске, ручной — нет.
+  // Закрытие первого показа гасит автозапуск, но не означает прохождение.
   const isManual = ref(false);
   const partialRun = ref(false);
   // Тур переходит между страницами: на границе сегмента driver уничтожается,
@@ -63,21 +63,21 @@ export const useOnboardingStore = defineStore('onboarding', () => {
   // Пройденные версии по турам: { [tourKey]: number|null }. Загружается одним
   // GET /onboarding; null/отсутствие ключа = тур не проходили.
   const {
-    completedByTour, finishedTours, loaded: statusLoaded, load: loadStatus, record, reset: resetStatus,
+    completedByTour, finishedTours, loaded: statusLoaded, load: loadStatus, generationOf, record, reset: resetStatus,
   } = createTourStatus(() => useAuthStore().userId);
-  // In-flight промис загрузки статуса - чтобы конкурентные maybeAutostart
-  // (onMounted + watch route) не слали два GET (урок про гонки авто-fetch).
+  // Запоздалый вызов от закрывающегося тура относится к его запуску, а не к новому статусу.
+  let runGeneration = 0;
+  const currentRun = () => activeTourKey.value && generationOf(activeTourKey.value) === runGeneration;
 
-  // Роль в согласовании заявок (принимающий/согласующий) - гейт туров accept и
-  // approve. Правами не определяется: роль задаётся записью в справочнике.
-
-  // Route фактовой таблицы для шага отметки въезда/выезда в туре охраны.
   // С какого шага подняли тур в этот раз: 0 - с начала, больше - продолжили с
   // сохранённой позиции. Хост показывает это в первом поповере.
   const resumedFrom = ref(0);
 
   /** Прогресс хранится по пользователю: за одним компьютером работают посменно. */
-  const progress = createProgressTracker(() => useAuthStore().userId, () => !isManual.value);
+  const progress = createProgressTracker(() => useAuthStore().userId, () => !isManual.value, generationOf);
+  function savePosition(onScreen, list = steps.value) {
+    if (currentRun() && !partialRun.value) progress.save(activeTourKey.value, currentIndex.value, onScreen, list, runGeneration);
+  }
 
   // Роль в согласовании, маршрут фактовой таблицы и наличие своей заявки живут в
   // gatingData.js: от них зависит СОСТАВ тура, поэтому они резолвятся до старта.
@@ -109,7 +109,7 @@ export const useOnboardingStore = defineStore('onboarding', () => {
 
   const { steps, revision: stepsRevision, capture: captureStepSet, reset: resetStepSet } = createActiveStepSet({
     activeTour, tourContext, accessReady, isActive, currentIndex, currentStepId, skippedIndexes,
-    saveProgress: next => { if (!partialRun.value) progress.save(activeTourKey.value, currentIndex.value, true, next); },
+    saveProgress: next => savePosition(true, next),
   });
   const totalSteps = computed(() => steps.value.length);
   const currentStep = computed(() => steps.value[currentIndex.value] || null);
@@ -124,10 +124,6 @@ export const useOnboardingStore = defineStore('onboarding', () => {
     const auth = useAuthStore();
     return auth.isAuthenticated && !usePDConsentStore().required;
   });
-
-
-
-
   /** Compatibility entry point; preparation now waits only for its operation. */
   async function ensureGatingContext() {
     const result = activeTourKey.value ? await prepareTour(activeTourKey.value) : await ensureSelectionContext();
@@ -178,6 +174,7 @@ export const useOnboardingStore = defineStore('onboarding', () => {
     if (!demo.canStart(tour)) return false;
     const requested = fromStepId === undefined ? null : applicableTourSteps(entry, tourContext.value).findIndex(step => step.id === fromStepId);
     if (requested !== null && (!manual || requested < 0)) return false;
+    runGeneration = generationOf(entry.key);
     activeTourKey.value = entry.key;
     isManual.value = manual;
     partialRun.value = requested !== null;
@@ -197,11 +194,6 @@ export const useOnboardingStore = defineStore('onboarding', () => {
     return true;
   }
 
-  /**
-   * Тур для автозапуска: самый приоритетный из доступных и непройденных.
-   *
-   * @returns {object|null} запись реестра или null
-   */
   /**
    * Тур для автозапуска - и только при ПЕРВОМ входе, пока человеку не показали
    * ни одного тура. Иначе получается «сыпет турами подряд»: завершил один, вернулся
@@ -228,7 +220,7 @@ export const useOnboardingStore = defineStore('onboarding', () => {
 
   function stop(finished = false) {
     // Закрыли осознанно - храним; после финала нет: stop идёт последним и вернул бы запись (#2600).
-    if (activeTourKey.value && !finished && !partialRun.value) progress.save(activeTourKey.value, currentIndex.value, false, steps.value);
+    if (!finished) savePosition(false);
     isActive.value = false;
     demo.stop();
   }
@@ -236,7 +228,7 @@ export const useOnboardingStore = defineStore('onboarding', () => {
   function setIndex(i) {
     currentIndex.value = i;
     currentStepId.value = steps.value[i]?.id || null;
-    if (activeTourKey.value && !partialRun.value) progress.save(activeTourKey.value, i, true, steps.value);
+    savePosition(true);
   }
 
   /**
@@ -285,19 +277,19 @@ export const useOnboardingStore = defineStore('onboarding', () => {
    */
   function markCompleted(finished = false) {
     const tour = activeTour.value;
-    if (!tour || partialRun.value) return;
+    if (!tour || partialRun.value || !currentRun()) return;
     // Идемпотентно по паре (версия, признак финала): повторный вызов при том же
     // исходе не шлёт второй POST, а вот «закрыл на середине» -> «досмотрел»
     // пройти обязан, иначе отметка о полном прохождении не запишется никогда.
     // Чистим ДО раннего выхода: у второго прохода он срабатывал раньше (#2590).
-    if (finished) progress.clear(tour.key);
+    if (finished) progress.clear(tour.key, runGeneration);
     if (hasCompleted(tour.key) && (!finished || hasFinished(tour.key))) return;
     completedByTour.value = { ...completedByTour.value, [tour.key]: tour.version };
     if (finished && !finishedTours.value.includes(tour.key)) {
       finishedTours.value = [...finishedTours.value, tour.key];
     }
     statusLoaded.value = true;
-    record(tour, finished);
+    record(tour, finished, runGeneration);
   }
 
   /**
@@ -310,7 +302,7 @@ export const useOnboardingStore = defineStore('onboarding', () => {
     return finishedTours.value.includes(tourKey);
   }
 
-  function reset() {
+  function discardRun() {
     demo.stop();
     // Clear the owner before Driver teardown can attempt a completion write.
     activeTourKey.value = null;
@@ -323,6 +315,14 @@ export const useOnboardingStore = defineStore('onboarding', () => {
     pendingSegment.value = false;
     demo.api.setDemoAttachment(null);
     revealOpen.value = null;
+  }
+
+  watch(() => activeTourKey.value && generationOf(activeTourKey.value), () => {
+    if (isActive.value && !currentRun()) discardRun();
+  }, { flush: 'sync' });
+
+  function reset() {
+    discardRun();
     // Сброс статуса при logout - следующий юзер на этом устройстве подтянет свой.
     resetStatus();
     // Роль в согласовании, route фактовой таблицы и наличие своей заявки - per-user.
@@ -355,6 +355,8 @@ export const useOnboardingStore = defineStore('onboarding', () => {
     tourContext,
     canShowTour,
     isManual,
+    // После сброса человек может сам открыть назначенный курс раньше автозапуска.
+    dismissesResetAutostart: computed(() => generationOf(activeTourKey.value) > 0 && pickAutostartTour()?.key === activeTourKey.value),
     partialRun,
     stepsForTour: key => contextReady.status(key).status === 'ready' ? applicableTourSteps(getTour(key), tourContext.value) : [],
     pendingSegment,

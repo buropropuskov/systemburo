@@ -12,6 +12,7 @@ import { getMyPermissions } from '@/api/permissions';
 vi.mock('@/api/permissions', () => ({ getMyPermissions: vi.fn() }));
 import { syncDemoBackend } from '@/components/onboarding/demoBackend';
 import { createAutostart } from '@/components/onboarding/tourAutostart';
+import { saveProgress } from '@/components/onboarding/tourProgress';
 vi.mock('@/api/onboarding', () => ({ getOnboardingStatus: vi.fn(), markOnboardingComplete: vi.fn(), getSecurityPostContext: vi.fn() }));
 vi.mock('@/api/approvers', () => ({ getMyApprovalRole: vi.fn() }));
 vi.mock('@/api/applications', () => ({ getAccessibleAttachments: vi.fn(async () => ({ items: [{ id: 1 }], meta: { total: 1 } })),  getUserApplicationsPaginated: vi.fn() }));
@@ -32,6 +33,38 @@ beforeEach(() => {
   markOnboardingComplete.mockResolvedValue({ message: 'ok' });
   store = useOnboardingStore();
 });
+describe('course reset in an open tab', () => {
+  it('discards an old run only when its own course changes', async () => {
+    await store.prepareTour('user');
+    await store.loadStatus();
+    expect(store.start({ tour: 'user', manual: true })).toBe(true);
+    store.setIndex(1);
+    getOnboardingStatus.mockResolvedValueOnce({ completed: {}, reset_generations: { guard: 1 } });
+    await store.loadStatus();
+    expect(store.isActive).toBe(true);
+    expect(store.currentIndex).toBe(1);
+    getOnboardingStatus.mockResolvedValueOnce({ completed: {}, reset_generations: { guard: 1, user: 1 } });
+    await store.loadStatus();
+    expect(store.isActive).toBe(false);
+    store.markCompleted(true);
+    expect(markOnboardingComplete).not.toHaveBeenCalled();
+    expect(store.start({ tour: 'user', manual: true })).toBe(true);
+    expect(store.currentIndex).toBe(0);
+    expect(store.dismissesResetAutostart).toBe(true);
+  });
+
+  it('refreshes an already loaded status before resuming on the overview', async () => {
+    await store.loadStatus();
+    saveProgress(101, 'user', 1, true);
+    expect(store.hasProgress('user')).toBe(true);
+    getOnboardingStatus.mockResolvedValueOnce({ completed: {}, reset_generations: { user: 1 } });
+    await createAutostart(store, () => '/news')();
+    expect(store.activeTourKey).toBe('user');
+    expect(store.currentIndex).toBe(0);
+    expect(store.hasProgress('user')).toBe(false);
+  });
+});
+
 describe('real launch resource boundaries', () => {
   it('excludes known empty attachment actions and hidden table links before the first guard step, keeping Fact', async () => {
     allow('page.available');

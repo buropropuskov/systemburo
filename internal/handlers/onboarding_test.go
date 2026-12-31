@@ -32,14 +32,20 @@ func completeTour(t *testing.T, e *echo.Echo, token, tour string, version int) *
 	return testutil.POST(t, e, "/onboarding/complete", body, testutil.AuthHeader(token))
 }
 
-// tourProgress отдаёт строки прогресса пользователя как tour_key -> версия.
-func tourProgress(t *testing.T, db *gorm.DB, username string) map[string]int {
+func tourRows(t *testing.T, db *gorm.DB, username string) []models.UserOnboardingProgress {
 	t.Helper()
 	var rows []models.UserOnboardingProgress
 	require.NoError(t, db.Model(&models.UserOnboardingProgress{}).
 		Joins("JOIN users u ON u.id = user_onboarding_progress.user_id").
 		Where("u.username = ?", username).
 		Find(&rows).Error)
+	return rows
+}
+
+// tourProgress отдаёт строки прогресса пользователя как tour_key -> версия.
+func tourProgress(t *testing.T, db *gorm.DB, username string) map[string]int {
+	t.Helper()
+	rows := tourRows(t, db, username)
 	out := make(map[string]int, len(rows))
 	for _, row := range rows {
 		out[row.TourKey] = row.CompletedVersion
@@ -185,16 +191,22 @@ func TestOnboarding_AdminReset_SingleTourLeavesOthers(t *testing.T) {
 	adminToken := testutil.RegisterAdmin(t, e, td.OrgID, td.CompanyID)
 	userToken := testutil.RegisterAndLogin(t, e, "tour_user", "Password123!", 1, td.OrgID, td.CompanyID)
 
-	require.Equal(t, http.StatusOK, completeTour(t, e, userToken, models.TourUser, 1).Code)
-	require.Equal(t, http.StatusOK, completeTour(t, e, userToken, models.TourAccept, 2).Code)
+	markTour(t, e, userToken, models.TourUser, 1, true, 0, http.StatusOK)
+	markTour(t, e, userToken, models.TourAccept, 2, true, 0, http.StatusOK)
+	checkTourState(t, e, db, userToken, "tour_user", map[string]tourRecord{
+		models.TourUser:   {version: 1, finished: true},
+		models.TourAccept: {version: 2, finished: true},
+	})
 
 	rec := testutil.POST(t, e, "/users/tour_user/onboarding/reset",
 		fmt.Sprintf(`{"tour":%q}`, models.TourUser), testutil.AuthHeader(adminToken))
 	require.Equal(t, http.StatusOK, rec.Code, "body: %s", rec.Body.String())
 	assert.Equal(t, "Onboarding reset for user", testutil.ParseMessage(t, rec))
 
-	assert.Equal(t, map[string]int{models.TourAccept: 2}, tourProgress(t, db, "tour_user"),
-		"сброс одного тура не трогает остальные")
+	checkTourState(t, e, db, userToken, "tour_user", map[string]tourRecord{
+		models.TourUser:   {generation: 1},
+		models.TourAccept: {version: 2, finished: true},
+	})
 }
 
 func TestOnboarding_AdminReset_WithoutTourClearsAll(t *testing.T) {
@@ -213,13 +225,18 @@ func TestOnboarding_AdminReset_WithoutTourClearsAll(t *testing.T) {
 	// Пустое тело - тот же смысл, что отсутствующий ключ: сбросить всё.
 	rec := testutil.POST(t, e, "/users/tour_user/onboarding/reset", ``, testutil.AuthHeader(adminToken))
 	require.Equal(t, http.StatusOK, rec.Code, "body: %s", rec.Body.String())
-	assert.Empty(t, tourProgress(t, db, "tour_user"))
+	checkTourState(t, e, db, userToken, "tour_user", allToursReset(1))
+	require.Equal(t, http.StatusConflict, completeTour(t, e, userToken, models.TourUser, 1).Code)
+	markTour(t, e, userToken, models.TourGuard, 2, true, 0, http.StatusConflict)
 
 	// Прогресс администратора при этом на месте - сброс адресный.
 	require.Equal(t, http.StatusOK, completeTour(t, e, adminToken, models.TourAdmin, 1).Code)
 	rec = testutil.POST(t, e, "/users/tour_user/onboarding/reset", `{}`, testutil.AuthHeader(adminToken))
 	require.Equal(t, http.StatusOK, rec.Code, "body: %s", rec.Body.String())
-	assert.Equal(t, map[string]int{models.TourAdmin: 1}, tourProgress(t, db, "testadmin"))
+	checkTourState(t, e, db, userToken, "tour_user", allToursReset(2))
+	checkTourState(t, e, db, adminToken, "testadmin", map[string]tourRecord{
+		models.TourAdmin: {version: 1},
+	})
 }
 
 func TestOnboarding_AdminReset_RejectsUnknownTour(t *testing.T) {
@@ -299,7 +316,7 @@ func TestOnboarding_LegacyMigration_MarkerSurvivesAdminReset(t *testing.T) {
 	td := testutil.SeedTestData(t, db)
 
 	adminToken := testutil.RegisterAdmin(t, e, td.OrgID, td.CompanyID)
-	testutil.RegisterUser(t, e, "legacy_user", "Password123!", 1, td.OrgID, td.CompanyID)
+	userToken := testutil.RegisterAndLogin(t, e, "legacy_user", "Password123!", 1, td.OrgID, td.CompanyID)
 	setLegacyTourVersion(t, db, "legacy_user", 3)
 
 	clearMigrationMarker(t, db)
@@ -308,10 +325,9 @@ func TestOnboarding_LegacyMigration_MarkerSurvivesAdminReset(t *testing.T) {
 
 	rec := testutil.POST(t, e, "/users/legacy_user/onboarding/reset", ``, testutil.AuthHeader(adminToken))
 	require.Equal(t, http.StatusOK, rec.Code, "body: %s", rec.Body.String())
-	require.Empty(t, tourProgress(t, db, "legacy_user"))
+	checkTourState(t, e, db, userToken, "legacy_user", allToursReset(1))
 
 	// Рестарт сервера: AutoMigrate снова зовёт перенос.
 	require.NoError(t, database.MigrateOnboardingProgress(db))
-	assert.Empty(t, tourProgress(t, db, "legacy_user"),
-		"перенос выполняется один раз - сброшенный тур не должен возвращаться при рестарте")
+	checkTourState(t, e, db, userToken, "legacy_user", allToursReset(1))
 }

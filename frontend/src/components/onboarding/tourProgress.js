@@ -23,6 +23,17 @@ const TTL_MS = 14 * 24 * 60 * 60 * 1000;
 
 const keyOf = (userId, tour) => `${PREFIX}:${userId || 'anon'}:${tour}`;
 
+// Запись из другой вкладки может быть новее текущего статуса. Не стираем
+// и не подменяем её, пока старая вкладка не узнает о сбросе с сервера.
+function storedGeneration(key) {
+  const raw = localStorage.getItem(key);
+  try {
+    return raw ? JSON.parse(raw)?.resetGeneration ?? 0 : 0;
+  } catch {
+    return 0;
+  }
+}
+
 /** @param {string} tour @returns {number|null} версия набора шагов тура */
 const versionOf = (tour) => TOURS.find((t) => t.key === tour)?.version ?? null;
 
@@ -53,22 +64,27 @@ export function resolveStepIndex(stepId, previousIds, steps, legacyIndex = 0) {
  * @param {string} tour ключ тура
  * @param {Array} [steps] доступные шаги
  * @param {boolean} [legacyAutomatic] считать старую запись первым показом
+ * @param {number} [generation] подтверждённый сервером номер сброса
  * @returns {{ index: number, interrupted: boolean, automatic?: boolean }} шаг, с которого продолжать
  *   (0 - сначала), и был ли тур на экране в момент ухода со страницы
  */
-export function readProgress(userId, tour, steps, legacyAutomatic = false) {
+export function readProgress(userId, tour, steps, legacyAutomatic = false, generation) {
   const empty = { index: 0, interrupted: false };
   try {
     const raw = localStorage.getItem(keyOf(userId, tour));
     if (!raw) return empty;
-    const { index, at, onScreen, version, stepId, stepIds, automatic } = JSON.parse(raw);
+    const { index, at, onScreen, version, stepId, stepIds, automatic, resetGeneration = 0 } = JSON.parse(raw);
+    if (generation !== undefined && resetGeneration !== generation) {
+      if (resetGeneration < generation) clearProgress(userId, tour, generation - 1);
+      return empty;
+    }
     if (!Number.isInteger(index) || index <= 0) return empty;
     if (version !== versionOf(tour)) {
-      localStorage.removeItem(keyOf(userId, tour));
+      clearProgress(userId, tour, resetGeneration);
       return empty;
     }
     if (!at || Date.now() - at > TTL_MS) {
-      localStorage.removeItem(keyOf(userId, tour));
+      clearProgress(userId, tour, resetGeneration);
       return empty;
     }
     const auto = automatic === true || (automatic === undefined && onScreen && legacyAutomatic);
@@ -88,18 +104,20 @@ export function readProgress(userId, tour, steps, legacyAutomatic = false) {
  *   позже» - ждёт, пока человек сам вернётся через меню.
  * @param {Array} [steps] доступные шаги
  * @param {boolean} [automatic] тур запущен системой
+ * @param {number} [resetGeneration] номер сброса на момент запуска тура
  */
-export function saveProgress(userId, tour, index, onScreen = false, steps, automatic = false) {
+export function saveProgress(userId, tour, index, onScreen = false, steps, automatic = false, resetGeneration = 0) {
   try {
     if (!Number.isInteger(index) || index <= 0) {
-      clearProgress(userId, tour);
+      clearProgress(userId, tour, resetGeneration);
       return;
     }
+    if (storedGeneration(keyOf(userId, tour)) > resetGeneration) return;
     const identity = Array.isArray(steps) && typeof steps[index]?.id === 'string'
       ? { stepId: steps[index].id, stepIds: steps.map(step => step.id) } : {};
     localStorage.setItem(
       keyOf(userId, tour),
-      JSON.stringify({ index, at: Date.now(), onScreen, automatic, version: versionOf(tour), ...identity }),
+      JSON.stringify({ index, at: Date.now(), onScreen, automatic, resetGeneration, version: versionOf(tour), ...identity }),
     );
   } catch {
     // приватный режим браузера или переполненное хранилище - тур просто начнётся
@@ -110,10 +128,12 @@ export function saveProgress(userId, tour, index, onScreen = false, steps, autom
 /**
  * @param {string|number|null} userId
  * @param {string} tour
+ * @param {number} [generation] очищать только до этого номера включительно
  */
-export function clearProgress(userId, tour) {
+export function clearProgress(userId, tour, generation = 0) {
   try {
-    localStorage.removeItem(keyOf(userId, tour));
+    const key = keyOf(userId, tour);
+    if (storedGeneration(key) <= generation) localStorage.removeItem(key);
   } catch {
     // см. saveProgress
   }
@@ -125,23 +145,29 @@ export function clearProgress(userId, tour) {
  *
  * @param {() => string|number|null} getUserId
  * @param {() => boolean} isAutomatic
+ * @param {(tour: string) => number} [generationOf]
  */
-export function createProgressTracker(getUserId, isAutomatic = () => false) {
+export function createProgressTracker(getUserId, isAutomatic = () => false, generationOf = () => 0) {
+  const read = (key, steps, legacy) => readProgress(getUserId(), key, steps, legacy, generationOf(key));
   return {
     /** @returns {number} шаг, с которого продолжать */
-    resumeIndex: (tour, steps) => readProgress(getUserId(), tour, steps).index,
+    resumeIndex: (tour, steps) => read(tour, steps).index,
     /** @returns {boolean} есть ли что продолжать - по этому меню зовёт «Продолжить» */
-    has: (tour) => readProgress(getUserId(), tour).index > 0,
+    has: (tour) => read(tour).index > 0,
     // Считываем место и способ запуска из одной записи. Для старых записей
     // без признака учитываем, ожидается ли первый показ.
     interrupted(tours, legacyAutomatic) {
       for (const { key } of tours) {
-        const saved = readProgress(getUserId(), key, undefined, legacyAutomatic);
+        const saved = read(key, undefined, legacyAutomatic);
         if (saved.interrupted) return { key, manual: !saved.automatic };
       }
       return null;
     },
-    save: (tour, index, onScreen, steps) => saveProgress(getUserId(), tour, index, onScreen, steps, isAutomatic()),
-    clear: (tour) => clearProgress(getUserId(), tour),
+    save(tour, index, onScreen, steps, generation = 0) {
+      if (generation === generationOf(tour)) saveProgress(getUserId(), tour, index, onScreen, steps, isAutomatic(), generation);
+    },
+    clear(tour, generation = 0) {
+      if (generation === generationOf(tour)) clearProgress(getUserId(), tour, generation);
+    },
   };
 }

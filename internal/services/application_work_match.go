@@ -21,7 +21,8 @@ var workFamilies = []struct {
 	{regexp.MustCompile(`^(крыш|кровл)(а|я|и|е|у|ю|ей|ам|ям|ами|ями|ах|ях)?$`), "крыша|кровля"},
 	{regexp.MustCompile(`^о?чистк(а|и|е|у|ой|ам|ами|ах)$`), "чистка|очистка"},
 	{regexp.MustCompile(`^замен(а|ы|е|у|ой|ам|ами|ах)$`), "замена"},
-	{regexp.MustCompile(`^(вентиляци(я|и|ю|ей|й)|вытяжк(а|и|е|у|ой)|(вентканал|воздуховод)(а|у|ом|е|ы|ов|ам|ами|ах)?)$`), "вентиляция|вентканал|вытяжка|воздуховод"},
+	// В словаре PostgreSQL «вентканал» и «вентканалы» дают разные основы.
+	{regexp.MustCompile(`^(вентиляци(я|и|ю|ей|й)|вытяжк(а|и|е|у|ой)|(вентканал|воздуховод)(а|у|ом|е|ы|ов|ам|ами|ах)?)$`), "вентиляция|вентканал|вентканалы|вытяжка|воздуховод"},
 	{regexp.MustCompile(`^жироуловител(ь|я|ю|ем|е|и|ей|ям|ями|ях)$`), "жироуловитель"},
 }
 
@@ -94,11 +95,24 @@ func centerWorkMatch(raw string, mode string, expr string, similar bool) clause.
 	if mode == "all" {
 		join = " AND "
 	}
-	// OFFSET 0 оставляет нормализацию и разбор названия один раз на строку
-	// даже при нескольких темах и большом числе слов.
+	source := "SELECT " + title + " AS title OFFSET 0"
+	if !similar {
+		// В автоматическую выборку берём тему целиком в одном предложении.
+		// Разные темы могут быть в разных предложениях одного вложения.
+		// «Не» оставляет предложение на проверку, «без» сохраняет работу
+		// перед оговоркой («чистка вентканала без замены фильтра»).
+		// Для похожих совпадений по-прежнему проверяем полное название.
+		source = `SELECT regexp_replace(fragment, '\mбез\M.*', '') AS title
+			FROM unnest(regexp_split_to_array(` + title + `, '[.!;\x3f…]+')) AS parts(fragment)
+			WHERE fragment !~ '\mне\M' OFFSET 0`
+		for i, condition := range groups {
+			groups[i] = "COALESCE(bool_or(" + condition + "), FALSE)"
+		}
+	}
+	// OFFSET 0 оставляет разбор каждого фрагмента один раз для всех тем.
 	sql := "(SELECT " + strings.Join(groups, join) + `
 		FROM (SELECT s.title, to_tsvector('pg_catalog.russian', s.title) AS words
-			FROM (SELECT ` + title + ` AS title OFFSET 0) s OFFSET 0) wm)`
+			FROM (` + source + `) s OFFSET 0) wm)`
 	if mode == "exclude" {
 		sql = "NOT " + sql
 	}
