@@ -400,13 +400,9 @@
           />
         </button>
       </div>
-      <div v-if="isMobileHeader || searchOptions.text || typeAction || senderChoicePending" class="selection-summary">
-        <button v-if="typeAction" type="button" @click="resolveTypeChoice">{{ typeAction }}</button>
-        <button v-if="senderChoicePending && senderState === 'error'" type="button" @click="loadSenderTypes">
-          Повторить загрузку типов отправителей
-        </button>
-        <button v-else-if="senderChoicePending && senderState === 'ready'" type="button" @click="openSearchOptions">
-          Тип отправителя недоступен. Уточнить выбор
+      <div v-if="isMobileHeader || searchOptions.text || selectionActions.length" class="selection-summary">
+        <button v-for="action in selectionActions" :key="action.key" type="button" @click="action.run">
+          {{ action.label }}
         </button>
         <span v-if="searchOptions.text">{{ searchOptions.text }}</span>
         <span v-if="isMobileHeader && selectedAttachmentTypes.length">{{ selectionHeading }}</span>
@@ -748,12 +744,7 @@
     />
     <ApplicationSearchOptions
       v-if="searchOptionsOpen"
-      :show="searchOptionsOpen"
-      :value="searchOptions"
-      :can-party="canFilterParty"
-      :can-sender="canFilterSender"
-      :sender-types="senderTypes"
-      :sender-state="senderState"
+      v-bind="searchDialogProps"
       @retry-senders="loadSenderTypes"
       @close="searchOptionsOpen = false"
       @apply="applySearchOptions"
@@ -1206,12 +1197,6 @@ export default {
         
         hasActiveFilters() {
             return !!this.searchQuery.trim() || this.searchOptionsActive || this.statusUpdatedOnly || this.hasModalFilters;
-        },
-        exportTitle() {
-            if (this.typeChoicePending) return this.typeAction ? 'Выгрузка недоступна. Уточните выбор вложений' : 'Проверяем выбранные типы вложений';
-            if (this.senderChoicePending) return this.senderState === 'loading' ? 'Проверяем типы отправителей' : 'Выгрузка недоступна. Уточните выбор отправителей';
-            if (this.exporting) return 'Готовим файл';
-            return this.selectionActive ? 'Выбрать вложения для выгрузки' : 'Выгрузить реестр заявок в Excel';
         },
 
         // Только фильтры ВНУТРИ модалки «Фильтр» - для точки-индикатора на кнопке
