@@ -231,11 +231,8 @@
           data-testid="ob-app-formdata"
           :data-attachment-type="selectedAttachment && selectedAttachment.attachment_type"
         >
-          <!-- Режим импорта (blank-import-ux, U4): панель встаёт НА МЕСТО формы ручного
-               ввода, список рядом остаётся - вход и выход из режима живут в его шапке.
-               На время правки строки панель прячется, а НЕ размонтируется: разбор файла,
-               выбор мест и правки проблемных строк живут в ней, а повторное монтирование
-               заново отправило бы принятые строки в список. -->
+          <!-- Во время импорта сохраняем заполненную форму. На время ручной правки
+               скрываем панель, чтобы не потерять разбор и не добавить строки повторно. -->
           <BlankImportPanel
             v-if="importMode"
             v-show="!importPausedForEdit"
@@ -257,7 +254,8 @@
 
           <template v-if="selectedAttachment && selectedAttachment.attachment_type === 'cars'">
             <VehicleForm
-              v-if="!importMode || importPausedForEdit"
+              v-if="manualEntryVisible || keepManualEntry"
+              v-show="manualEntryVisible"
               :key="vehicleFormKey"
               ref="vehicleForm"
               :field-config="currentFieldConfig"
@@ -294,7 +292,8 @@
 
           <template v-else-if="selectedAttachment && selectedAttachment.attachment_type === 'people'">
             <EmployeeForm
-              v-if="!importMode || importPausedForEdit"
+              v-if="manualEntryVisible || keepManualEntry"
+              v-show="manualEntryVisible"
               :key="employeeFormKey"
               ref="employeeForm"
               :field-config="currentFieldConfig"
@@ -1390,18 +1389,6 @@ export default {
             }
         },
 
-        // Вход и выход из режима импорта (U4). Разобранный файл режим не переживает:
-        // вернуться к ручному вводу и снова открыть импорт - это новая загрузка, а не
-        // продолжение старой сводки.
-        toggleImportMode() {
-            if (this.pendingAttachmentKey != null) return;
-            if (this.importMode) {
-                this.closeImportMode();
-                return;
-            }
-            this.importMode = true;
-        },
-
         /**
          * Выход из режима импорта. Предварительные строки живут ровно столько, сколько
          * открыт разбор: закрыли панель, не нажав «Добавить», - их уносит вместе с
@@ -1413,6 +1400,7 @@ export default {
          */
         closeImportMode() {
             const dropped = this.dropPendingRows();
+            this.cancelRemovedImportEdit();
             this.resetImportPanel();
 
             if (dropped > 0) {
@@ -1445,31 +1433,6 @@ export default {
             }
 
             return dropped;
-        },
-
-        /**
-         * Список рядом с панелью импорта остаётся кликабельным, а правка строки живёт в
-         * форме ручного ввода, которую занимает панель. Панель уступает ей место, но
-         * остаётся смонтированной: разбор файла, выбранные места и правки проблемных
-         * строк живут в ней, и выход из режима стоил бы человеку всей загрузки.
-         *
-         * @param {Function} openEditor открывает нужную форму на правке строки
-         */
-        pauseImportForEdit(openEditor) {
-            // Режим выключен или форма уже показана - открывать нечего, зовём сразу.
-            if (!this.importMode || this.importPausedForEdit) {
-                openEditor();
-                return;
-            }
-            this.importPausedForEdit = true;
-            this.$nextTick(openEditor);
-        },
-
-        /**
-         * Правка завершена (сохранена или отменена) - сводка возвращается на место формы.
-         */
-        resumeImportAfterEdit() {
-            if (this.importPausedForEdit) this.importPausedForEdit = false;
         },
 
         /**
@@ -1922,6 +1885,7 @@ export default {
             const index = vehicles.findIndex(vehicle => vehicle.id === vehicleId);
             if (index !== -1) {
                 vehicles.splice(index, 1);
+                this.cancelRemovedImportEdit();
             }
         },
 
@@ -2004,6 +1968,7 @@ export default {
             const index = employees.findIndex(employee => employee.id === employeeId);
             if (index !== -1) {
                 employees.splice(index, 1);
+                this.cancelRemovedImportEdit();
             }
         },
 
@@ -2027,6 +1992,7 @@ export default {
 
             // Сохраняем ссылку на массив, используемую открытой формой.
             rows.splice(0);
+            this.cancelRemovedImportEdit();
 
             useDeletionsStore().notify({
                 bold: `Убрано строк: ${removed}`,
@@ -2217,6 +2183,7 @@ export default {
 
             try {
                 if (await this.recoverSubmittedCommand({ allowUnknown: true })) return;
+                if (this.returnToManualEntry()) return;
                 const unfinished = unfinishedEntry(this);
                 if (unfinished) {
                     useDeletionsStore().notify({ bold: unfinished, type: 'error' });
