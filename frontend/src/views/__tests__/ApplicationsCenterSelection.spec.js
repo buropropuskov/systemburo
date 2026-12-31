@@ -4,6 +4,7 @@ import { createPinia, setActivePinia } from 'pinia';
 import ApplicationsCenter from '../ApplicationsCenter.vue';
 import { useAuthStore } from '@/stores/auth';
 import { usePermissionsStore } from '@/stores/permissions';
+import { apiRequest } from '@/api/client';
 import { downloadApplicationsRegistry, getApplicationsPaginated } from '@/api/applications';
 import { downloadSelectionBlanks, exportSelection, listCenterAttachmentTypes, previewSelection } from '@/api/applicationSelection';
 
@@ -33,7 +34,8 @@ const stubs = {
 // заменяют их до первого рендера, поэтому проверка событий не зависит от кеша импорта.
 const dialogs = {
   ApplicationSearchOptions: {
-    name: 'SearchStub', props: ['show', 'value', 'canParty', 'canSender'], emits: ['apply', 'close'],
+    name: 'SearchStub', props: ['show', 'value', 'canParty', 'canSender', 'senderTypes', 'senderState'],
+    emits: ['apply', 'close', 'retry-senders'],
     template: '<section />',
   },
   ApplicationSelectionModal: {
@@ -46,6 +48,17 @@ const first = { attachment_id: 31, application_id: 11, type_name: 'Работы'
 const second = { ...first, attachment_id: 32, review: true, work_name: 'Осмотр', review_reason: 'Тип организации не указан' };
 const types = [{ id: 8, display_name: 'Ввоз', is_active: true }, { id: 9, display_name: 'Вывоз', is_active: true }];
 const archived = { id: 29, name: 'Вывоз', is_active: false };
+const senderTypes = [
+  { id: 3, name: 'Подрядчик', code: 'contractor' },
+  { id: 12, name: 'Диспетчер', code: 'dispatcher' },
+];
+const actors = { party: ['Арендатор', 'Подрядчик'], sender: [3, 12], either: true };
+const actorRights = ['page.admin.directories', 'page.admin.users', 'action.export.applications'];
+const senderResponse = (types = senderTypes) => ({ ok: true, json: async () => types });
+const failed = async () => ({ ok: false, json: async () => ({}), text: async () => '' });
+function mockSenders(load) {
+  apiRequest.mockImplementation((path, options) => path === '/user-types' ? load(options) : failed());
+}
 let wrapper;
 
 async function openCenter(rights = ['action.export.applications'], query = {}) {
@@ -68,6 +81,7 @@ async function openCenter(rights = ['action.export.applications'], query = {}) {
 describe('Центр заявок — дополнительные условия и выбор вложений', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    apiRequest.mockImplementation(failed);
     setActivePinia(createPinia());
     useAuthStore().token = 'test-token';
     listCenterAttachmentTypes.mockReset().mockResolvedValue(types);
@@ -124,6 +138,7 @@ describe('Центр заявок — дополнительные услови�
     await wrapper.get('[data-testid="center-button-more"]').trigger('click');
     const options = wrapper.getComponent({ name: 'SearchStub' });
     expect(options.props()).toMatchObject({ show: true, value: vm.searchOptions, canParty, canSender });
+    expect(apiRequest.mock.calls.filter(([url]) => url === '/user-types')).toHaveLength(canSender ? 1 : 0);
     options.vm.$emit('apply', { ...vm.searchOptions, text: 'Ремонт' });
     await flushPromises();
     expect(vm.searchOptionsOpen).toBe(false);
@@ -131,6 +146,144 @@ describe('Центр заявок — дополнительные услови�
     expect(wrapper.find('[data-testid="center-button-export-desktop"]').exists()).toBe(right === 'action.export.applications');
     await wrapper.get('[data-testid="center-button-reset-filters"]').trigger('click');
     expect(vm.buildApplicationsFilterParams()).not.toHaveProperty('work_query');
+  });
+
+  it('выбирает несколько типов в обеих группах и возвращает обычный реестр после сброса', async () => {
+    const load = vi.fn().mockResolvedValue(senderResponse());
+    mockSenders(load);
+    const vm = await openCenter(actorRights);
+    expect(load).not.toHaveBeenCalled();
+    expect(vm.selectionFilterLabel).toBe('Ещё');
+    await wrapper.get('[data-testid="center-button-more"]').trigger('click');
+    await flushPromises();
+    const modal = wrapper.getComponent({ name: 'SearchStub' });
+    expect(modal.props()).toMatchObject({ senderState: 'ready', senderTypes });
+    const draft = { ...vm.searchOptions, ...actors, party: [...actors.party], sender: [...actors.sender] };
+    modal.vm.$emit('apply', draft);
+    draft.party.pop();
+    draft.sender.pop();
+    await flushPromises();
+    const params = { party_types: 'Арендатор,Подрядчик', sender_type_ids: '3,12', tenant_logic: 'either', archive: 'false' };
+    expect(load).toHaveBeenCalledTimes(1);
+    expect(vm.selectionFilterLabel).toBe('Ещё · 2');
+    expect(vm.hasActiveFilters).toBe(true);
+    expect(getApplicationsPaginated).toHaveBeenLastCalledWith(expect.objectContaining(params));
+    await vm.exportRegistry();
+    expect(previewSelection).toHaveBeenCalledWith(params, expect.any(AbortSignal));
+    expect(vm.selectionDialog.subtitle).toContain('Арендатор, Подрядчик или Кто подал — Подрядчик, Диспетчер');
+    vm.closeSelection();
+    await wrapper.get('[data-testid="center-button-reset-filters"]').trigger('click');
+    await flushPromises();
+    expect(vm.hasActiveFilters).toBe(false);
+    expect(vm.selectionActive).toBe(false);
+    expect(vm.selectionFilterLabel).toBe('Ещё');
+    expect(vm.selectionParams()).toEqual({});
+    await vm.exportRegistry();
+    expect(downloadApplicationsRegistry).toHaveBeenCalledExactlyOnceWith({ archive: 'false' });
+  });
+
+  it('различает совпадающие названия в списке и сводке, оставляет доступными типы без подписи', async () => {
+    mockSenders(async () => senderResponse([
+      ...senderTypes, { id: 33, name: ' диспетчер ', code: 'dispatch' }, { id: 41, name: ' ', code: 'other' },
+    ]));
+    const vm = await openCenter(actorRights);
+    vm.openSearchOptions();
+    await flushPromises();
+    expect(vm.senderTypes.map(t => t.name)).toEqual(['Подрядчик', 'Диспетчер · №12', 'диспетчер · №33', 'Тип №41']);
+    vm.applySearchOptions({ ...actors, sender: [12, 41] });
+    expect(vm.selectionSummary).toContain('Диспетчер · №12, Тип №41');
+    expect(vm.selectionParams().sender_type_ids).toBe('12,41');
+  });
+
+  it('сохраняет ID при ошибке и исчезновении одного типа, разрешает выгрузку после сверки', async () => {
+    const load = vi.fn().mockRejectedValueOnce(new Error('Ошибка загрузки'))
+      .mockResolvedValueOnce(senderResponse(senderTypes.slice(0, 1))).mockResolvedValueOnce(senderResponse());
+    mockSenders(load);
+    const vm = await openCenter(actorRights);
+    vm.searchOptions = { ...vm.searchOptions, ...actors };
+    await flushPromises();
+    expect(vm.senderState).toBe('error');
+    expect(vm.selectionParams().sender_type_ids).toBe('3,12');
+    expect(wrapper.get('[data-testid="center-button-export-desktop"]').element.disabled).toBe(true);
+    await vm.exportRegistry();
+    await wrapper.get('.selection-summary button').trigger('click');
+    await flushPromises();
+    expect(vm.senderState).toBe('ready');
+    expect(vm.senderChoicePending).toBe(true);
+    expect(vm.selectionParams().sender_type_ids).toBe('3,12');
+    await vm.openSelection();
+    expect(previewSelection).not.toHaveBeenCalled();
+    expect(downloadApplicationsRegistry).not.toHaveBeenCalled();
+    await wrapper.get('.selection-summary button').trigger('click');
+    await flushPromises();
+    wrapper.getComponent({ name: 'SearchStub' }).vm.$emit('close');
+    await flushPromises();
+    await vm.exportRegistry();
+    expect(previewSelection).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ sender_type_ids: '3,12' }), expect.any(AbortSignal),
+    );
+  });
+
+  it('отменяет загрузку при закрытии без выбора и игнорирует запоздалый ответ', async () => {
+    const old = Promise.withResolvers();
+    const load = vi.fn().mockReturnValueOnce(old.promise).mockResolvedValueOnce(senderResponse([]))
+      .mockResolvedValueOnce(senderResponse());
+    mockSenders(load);
+    const vm = await openCenter(actorRights);
+    vm.openSearchOptions();
+    await vm.$nextTick();
+    const modal = wrapper.getComponent({ name: 'SearchStub' });
+    expect(modal.props('senderState')).toBe('loading');
+    modal.vm.$emit('close');
+    await vm.$nextTick();
+    expect(load.mock.calls[0][0].signal.aborted).toBe(true);
+    vm.openSearchOptions();
+    await flushPromises();
+    const current = wrapper.getComponent({ name: 'SearchStub' });
+    expect(current.props('senderState')).toBe('error');
+    current.vm.$emit('retry-senders');
+    await flushPromises();
+    old.resolve(senderResponse(senderTypes.slice(0, 1)));
+    await flushPromises();
+    expect(current.props()).toMatchObject({ senderTypes, senderState: 'ready' });
+  });
+
+  it('при смене пользователя отменяет запрос и очищает справочник отправителей', async () => {
+    const old = Promise.withResolvers();
+    const load = vi.fn().mockReturnValue(old.promise);
+    mockSenders(load);
+    const vm = await openCenter(actorRights);
+    vm.currentUserId = 7;
+    await flushPromises();
+    vm.openSearchOptions();
+    await vm.$nextTick();
+    vm.currentUserId = 8;
+    await flushPromises();
+    expect(load.mock.calls[0][0].signal.aborted).toBe(true);
+    old.resolve(senderResponse());
+    await flushPromises();
+    expect(vm.senderTypes).toEqual([]);
+    expect(vm.senderState).toBe('idle');
+    expect(vm.searchOptionsOpen).toBe(false);
+  });
+
+  it('при отзыве права закрывает предпросмотр и убирает только недоступную группу', async () => {
+    mockSenders(async () => senderResponse());
+    const vm = await openCenter(actorRights);
+    vm.applySearchOptions({ ...vm.searchOptions, ...actors });
+    await flushPromises();
+    await vm.openSelection();
+    expect(vm.selectionDialog.show).toBe(true);
+    const rights = usePermissionsStore().effective;
+    delete rights['page.admin.users'];
+    await flushPromises();
+    expect(vm.selectionDialog.show).toBe(false);
+    expect(vm.senderTypes).toEqual([]);
+    expect(vm.selectionParams()).toEqual({ party_types: 'Арендатор,Подрядчик' });
+    rights['page.admin.users'] = { value: 'allow', source: 'role' };
+    await flushPromises();
+    expect(vm.searchOptions.sender).toEqual([]);
+    expect(vm.searchOptions.either).toBe(false);
   });
 
   it('использует общий итог сервера, сохраняет пометку для проверки и не отбрасывает строки повторно', async () => {

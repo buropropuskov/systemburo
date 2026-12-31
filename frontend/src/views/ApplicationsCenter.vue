@@ -316,7 +316,7 @@
               v-if="can('action.export.applications')"
               type="button"
               class="status-btn export-btn"
-              :disabled="exporting || typeChoicePending"
+              :disabled="exporting || typeChoicePending || senderChoicePending"
               :title="exportTitle"
               data-testid="center-button-export-desktop"
               @click="exportRegistry"
@@ -356,7 +356,7 @@
           v-if="can('action.export.applications')"
           type="button"
           class="filter-btn export-btn"
-          :disabled="exporting || typeChoicePending"
+          :disabled="exporting || typeChoicePending || senderChoicePending"
           :aria-label="exportTitle"
           :title="exportTitle"
           data-testid="center-button-export"
@@ -400,8 +400,14 @@
           />
         </button>
       </div>
-      <div v-if="isMobileHeader || searchOptions.text || typeAction" class="selection-summary">
+      <div v-if="isMobileHeader || searchOptions.text || typeAction || senderChoicePending" class="selection-summary">
         <button v-if="typeAction" type="button" @click="resolveTypeChoice">{{ typeAction }}</button>
+        <button v-if="senderChoicePending && senderState === 'error'" type="button" @click="loadSenderTypes">
+          Повторить загрузку типов отправителей
+        </button>
+        <button v-else-if="senderChoicePending && senderState === 'ready'" type="button" @click="openSearchOptions">
+          Тип отправителя недоступен. Уточнить выбор
+        </button>
         <span v-if="searchOptions.text">{{ searchOptions.text }}</span>
         <span v-if="isMobileHeader && selectedAttachmentTypes.length">{{ selectionHeading }}</span>
         <button
@@ -744,8 +750,11 @@
       v-if="searchOptionsOpen"
       :show="searchOptionsOpen"
       :value="searchOptions"
-      :can-party="can('page.admin.directories')"
-      :can-sender="can('page.admin.users')"
+      :can-party="canFilterParty"
+      :can-sender="canFilterSender"
+      :sender-types="senderTypes"
+      :sender-state="senderState"
+      @retry-senders="loadSenderTypes"
       @close="searchOptionsOpen = false"
       @apply="applySearchOptions"
     />
@@ -1200,6 +1209,7 @@ export default {
         },
         exportTitle() {
             if (this.typeChoicePending) return this.typeAction ? 'Выгрузка недоступна. Уточните выбор вложений' : 'Проверяем выбранные типы вложений';
+            if (this.senderChoicePending) return this.senderState === 'loading' ? 'Проверяем типы отправителей' : 'Выгрузка недоступна. Уточните выбор отправителей';
             if (this.exporting) return 'Готовим файл';
             return this.selectionActive ? 'Выбрать вложения для выгрузки' : 'Выгрузить реестр заявок в Excel';
         },
@@ -1795,7 +1805,7 @@ export default {
             return counts;
         },
         async exportRegistry() {
-            if (this.exporting || this.typeChoicePending) return;
+            if (this.exporting || this.typeChoicePending || this.senderChoicePending) return;
             if (this.selectionActive) return this.openSelection();
             this.exporting = true;
             try {

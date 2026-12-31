@@ -49,11 +49,31 @@
         >
           <span>За кого подана</span>
           <BaseDropdown
+            ref="partyMenu"
             v-model="draft.party"
             :options="parties"
-            placeholder="За кого подана"
+            :selection-text="caption(draft.party, parties)"
+            placeholder="Любая организация"
+            summary-label="Выбрано"
+            multiple
+            switch-options
             teleport
           />
+          <div
+            v-if="missingParty"
+            class="search-error"
+            role="alert"
+          >
+            Выбран недоступный тип организации.
+            <button
+              type="button"
+              class="reset-choice"
+              data-testid="search-remove-parties"
+              @click="draft.party = knownParties"
+            >
+              Убрать недоступные
+            </button>
+          </div>
         </div>
         <div
           v-if="canSender"
@@ -63,11 +83,71 @@
         >
           <span>Кто подал</span>
           <BaseDropdown
-            v-model="draft.sender"
-            :options="senders"
-            placeholder="Кто подал"
+            :key="senderState"
+            ref="senderMenu"
+            v-model="senderSelection"
+            :options="senderTypes"
+            :selection-text="caption(senderSelection, senderTypes)"
+            :placeholder="senderPlaceholder"
+            :disabled="!sendersReady"
+            summary-label="Выбрано"
+            multiple
+            switch-options
+            :searchable="senderTypes.length > 8"
             teleport
           />
+          <div
+            v-if="senderState === 'error'"
+            class="search-error"
+            role="alert"
+          >
+            Не удалось загрузить типы отправителей.
+            <button
+              type="button"
+              class="reset-choice"
+              data-testid="search-retry-senders"
+              @click="emit('retry-senders')"
+            >
+              Повторить
+            </button>
+          </div>
+          <div
+            v-if="tooManySenders"
+            class="search-error"
+            role="alert"
+          >
+            Выберите не более 100 типов отправителей.
+          </div>
+          <div
+            v-if="missingSender && sendersReady"
+            class="search-error"
+            role="alert"
+          >
+            Выбран недоступный тип отправителя.
+            <button
+              type="button"
+              class="reset-choice"
+              data-testid="search-remove-senders"
+              @click="draft.sender = knownSenders"
+            >
+              Убрать недоступные
+            </button>
+          </div>
+          <div
+            v-else-if="draft.sender.length && !sendersReady"
+            class="search-loading"
+            role="status"
+          >
+            {{ senderState === 'error' ? 'Выбор сохранён.' : 'Проверяем выбранные типы…' }}
+            <button
+              type="button"
+              class="reset-choice"
+              data-testid="search-clear-senders"
+              @click="draft.sender = []"
+            >
+              Сбросить выбор
+            </button>
+          </div>
         </div>
         <FilterTabs
           v-if="hasPair"
@@ -107,7 +187,7 @@
         type="button"
         class="lk-button lk-button--primary"
         data-testid="search-apply"
-        :disabled="Boolean(problem)"
+        :disabled="!canApply"
         @click="apply"
       >
         Применить
@@ -118,6 +198,7 @@
 
 <script setup>
 import { computed, ref, watch } from 'vue';
+import { ORG_TYPES } from '@/constants/orgTypes';
 import BaseDropdown from '@/components/ui/BaseDropdown.vue';
 import BaseModal from '@/components/ui/BaseModal.vue';
 import FilterTabs from '@/components/ui/FilterTabs.vue';
@@ -127,8 +208,10 @@ const props = defineProps({
   value: { type: Object, default: () => ({}) },
   canParty: Boolean,
   canSender: Boolean,
+  senderTypes: { type: Array, default: () => [] },
+  senderState: { type: String, default: 'idle' },
 });
-const emit = defineEmits(['close', 'apply']);
+const emit = defineEmits(['close', 'apply', 'retry-senders']);
 
 const textFields = [
   {
@@ -140,29 +223,61 @@ const textFields = [
     options: [{ id: false, name: 'Любая тема' }, { id: true, name: 'Все темы' }],
   },
 ];
-const parties = [{ id: false, name: 'Любая организация' }, { id: true, name: 'Арендатор' }];
-const senders = [
-  { id: '', name: 'Все отправители' },
-  { id: 'renter', name: 'Арендатор' },
-  { id: 'bureau', name: 'Бюро' },
-];
+const parties = ORG_TYPES.map(name => ({ id: name, name }));
 const logic = [{ key: 'both', label: 'Оба условия' }, { key: 'either', label: 'Любое условие' }];
 
+function selection(value) {
+  if (Array.isArray(value)) return [...new Set(value)];
+  return value == null || value === false || value === '' ? [] : [value];
+}
+
 function allowed(value) {
-  const party = props.canParty && value?.party === true;
-  const sender = props.canSender && senders.some(item => item.id === value?.sender) ? value.sender : '';
+  const party = props.canParty ? selection(value?.party === true ? 'Арендатор' : value?.party) : [];
+  const sender = props.canSender ? selection(value?.sender) : [];
   return {
     text: typeof value?.text === 'string' ? value.text : '',
     exact: value?.exact === true,
     all: value?.all === true,
     party,
     sender,
-    either: party && sender !== '' && value.either === true,
+    either: party.length > 0 && sender.length > 0 && value?.either === true,
   };
 }
 
+function caption(ids, options) {
+  if (!ids.length) return '';
+  const names = options.filter(option => ids.includes(option.id)).map(option => option.name);
+  const title = names.join(', ');
+  return ids.length <= 2 && names.length === ids.length && title.length <= 25
+    ? title : 'Выбрано: ' + ids.length;
+}
+
 const draft = ref(allowed(props.value));
-const hasPair = computed(() => draft.value.party && draft.value.sender !== '');
+const hasPair = computed(() => draft.value.party.length > 0 && draft.value.sender.length > 0);
+const sendersReady = computed(() => props.senderState === 'ready');
+const senderPlaceholder = computed(() => {
+  if (props.senderState === 'error') return 'Список недоступен';
+  return sendersReady.value ? 'Все отправители' : 'Загрузка типов…';
+});
+
+// Старый выбор хранил код, а не идентификатор. Не теряем его до загрузки справочника.
+const senderSelection = computed({
+  get() {
+    return draft.value.sender.map(id => {
+      if (id !== 'renter' && id !== 'bureau') return id;
+      const code = id === 'bureau' ? 'buropropuskov' : id;
+      return props.senderTypes.find(item => item.code === code)?.id ?? id;
+    });
+  },
+  set(ids) { draft.value.sender = ids; },
+});
+const knownParties = computed(() => draft.value.party.filter(type => ORG_TYPES.includes(type)));
+const knownSenders = computed(() => senderSelection.value.filter(id => props.senderTypes.some(type => type.id === id)));
+const tooManySenders = computed(() => draft.value.sender.length > 100);
+const missingParty = computed(() => knownParties.value.length !== draft.value.party.length);
+const missingSender = computed(() => draft.value.sender.length > 0
+  && (!sendersReady.value || knownSenders.value.length !== draft.value.sender.length));
+
 watch(() => props.show, open => {
   if (open) draft.value = allowed(props.value);
 });
@@ -174,14 +289,13 @@ watch(hasPair, active => {
 });
 
 const note = computed(() => {
-  if (draft.value.party && !draft.value.sender) {
+  if (draft.value.party.length === 1 && draft.value.party[0] === 'Арендатор' && !draft.value.sender.length) {
     return 'Включены заявки, которые Бюро оформило за арендаторов. Тип организации берётся из текущего справочника.';
   }
   if (!props.canSender) return 'Тип организации берётся из текущего справочника.';
   if (!props.canParty) return 'Тип отправителя берётся из текущего справочника.';
-  return 'Тип организации и тип отправителя можно выбрать независимо. Данные берутся из текущих справочников.';
+  return 'В каждом списке можно выбрать несколько типов. Поиск учитывает текущие данные справочников.';
 });
-
 const topics = computed(() => draft.value.text
   .split(draft.value.exact ? ',' : /[,;]/)
   .map(topic => topic.trim().replace(/\s+/g, ' '))
@@ -197,8 +311,19 @@ const problem = computed(() => {
   return '';
 });
 
+// Содержимое слота обновляет BaseModal. Измеряем меню в body после изменения высоты окна.
+const partyMenu = ref(null);
+const senderMenu = ref(null);
+watch([hasPair, note, problem, tooManySenders, missingParty, missingSender, () => props.senderState], () => {
+  for (const menu of [partyMenu.value, senderMenu.value]) {
+    if (menu?.isOpen) menu.updateMenuPosition();
+  }
+}, { flush: 'post' });
+
+const canApply = computed(() => !problem.value && !tooManySenders.value && !missingParty.value && !missingSender.value);
 function apply() {
-  if (!problem.value) emit('apply', { ...allowed(draft.value), text: query.value });
+  if (!canApply.value) return;
+  emit('apply', { ...allowed(draft.value), sender: [...senderSelection.value], text: query.value });
 }
 </script>
 
@@ -230,6 +355,19 @@ function apply() {
   margin-top: 6px;
   color: var(--danger-text);
 }
+
+.search-loading { margin-top: 6px; }
+
+.reset-choice {
+  border: 0;
+  padding: 3px 0;
+  color: var(--accent-text);
+  background: none;
+  cursor: pointer;
+  font: inherit;
+}
+
+.reset-choice:hover { text-decoration: underline; }
 
 .search-options :deep(.base-dropdown),
 .search-options :deep(.base-dropdown__button) {

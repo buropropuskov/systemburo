@@ -1,8 +1,36 @@
 import { defineAsyncComponent, markRaw } from 'vue';
+import { apiRequest } from '@/api/client';
 import { listCenterAttachmentTypes, previewSelection, exportSelection, downloadSelectionBlanks } from '@/api/applicationSelection';
 import { useDeletionsStore } from '@/stores/deletions';
 
-const emptyOptions = () => ({ text: '', exact: false, all: false, party: false, sender: '', either: false });
+const emptyOptions = () => ({ text: '', exact: false, all: false, party: [], sender: [], either: false });
+const legacySenders = { renter: 'Арендатор', bureau: 'Бюро' };
+const selected = value => Array.isArray(value) ? value.length > 0 : Boolean(value);
+
+function senderOptions(types) {
+  const counts = new Map();
+  for (const { name } of types) {
+    const key = name.trim().toLowerCase();
+    counts.set(key, (counts.get(key) || 0) + 1);
+  }
+  return types.map(({ id, name, code }) => {
+    const title = name.trim();
+    const duplicate = counts.get(title.toLowerCase()) > 1;
+    return { id, code, name: !title ? 'Тип №' + id : duplicate ? title + ' · №' + id : title };
+  });
+}
+
+function actorLabels({ party, sender, either }, types) {
+  const parties = Array.isArray(party) ? party : party === true ? ['Арендатор'] : [];
+  const senders = Array.isArray(sender)
+    ? sender.map(id => types.find(type => type.id === id)?.name)
+    : [legacySenders[sender]];
+  const groups = [
+    parties.length && 'За кого подана — ' + parties.join(', '),
+    selected(sender) && 'Кто подал — ' + senders.filter(Boolean).join(', '),
+  ];
+  return groups.filter(Boolean).join(either ? ' или ' : ' и ');
+}
 const emptyDialog = () => ({
   show: false, busy: false, loading: false, rows: [], revision: '', error: '', title: '', subtitle: '', params: {},
 });
@@ -16,9 +44,12 @@ export function selectionConditions(types, tags, options) {
     params.work_mode = options.all ? 'all' : 'any';
     if (options.exact) params.work_exact = 'true';
   }
-  if (options.party) params.tenant_party = 'renter';
-  if (options.sender) params.sender_kind = options.sender;
-  if (options.party && options.sender) params.tenant_logic = options.either ? 'either' : 'both';
+  const { party, sender, either } = options;
+  if (party === true) params.tenant_party = 'renter';
+  else if (party?.length) params.party_types = party.join(',');
+  if (sender === 'renter' || sender === 'bureau') params.sender_kind = sender;
+  else if (Array.isArray(sender) && sender.length) params.sender_type_ids = sender.join(',');
+  if (selected(party) && selected(sender)) params.tenant_logic = either ? 'either' : 'both';
   return params;
 }
 
@@ -55,11 +86,29 @@ export default {
       typeLoadFailed: false,
       searchOptions: emptyOptions(),
       searchOptionsOpen: false,
+      senderTypes: [],
+      senderState: 'idle',
+      senderRequest: null,
       selectionDialog: emptyDialog(),
       selectionRequest: null,
     };
   },
   computed: {
+    canFilterParty() {
+      return this.can('page.admin.directories');
+    },
+    canFilterSender() {
+      return this.can('page.admin.users');
+    },
+    needsSenderTypes() {
+      const { sender } = this.searchOptions;
+      return this.canFilterSender && (this.searchOptionsOpen || (Array.isArray(sender) && sender.length > 0));
+    },
+    senderChoicePending() {
+      const { sender } = this.searchOptions;
+      return Array.isArray(sender) && sender.length > 0 &&
+        (this.senderState !== 'ready' || sender.some(id => !this.senderTypes.some(type => type.id === id)));
+    },
     centerDemoActive() {
       return this.onboardingStore?.isActive && ['accept', 'approve'].includes(this.onboardingStore.activeTourKey);
     },
@@ -90,15 +139,17 @@ export default {
       };
     },
     searchOptionsActive() {
+      return this.searchOptionCount > 0;
+    },
+    searchOptionCount() {
       const { text, sender, party } = this.searchOptions;
-      return Boolean(text || sender || party);
+      return [text, sender, party].filter(selected).length;
     },
     selectionActive() {
       return Boolean(this.selectedAttachmentTypes.length || this.searchOptionsActive);
     },
     selectionFilterLabel() {
-      const { text, sender, party } = this.searchOptions;
-      const count = [text, sender, party].filter(Boolean).length;
+      const count = this.searchOptionCount;
       return count ? 'Ещё · ' + count : 'Ещё';
     },
     selectionHeading() {
@@ -107,13 +158,13 @@ export default {
       return selectionText || titles.join(', ') || (this.searchOptions.text ? 'Работы' : 'Все типы вложений');
     },
     selectionSummary() {
-      const { text, sender, party, either } = this.searchOptions;
-      const actors = [party && 'За арендаторов', sender === 'renter' && 'Подал арендатор', sender === 'bureau' && 'Подало Бюро'];
+      const { text } = this.searchOptions;
+      const actors = actorLabels(this.searchOptions, this.senderTypes);
       const { date_from: from, date_to: to } = this.buildApplicationsFilterParams();
       const date = value => value?.split('-').reverse().join('.');
       const range = from === to ? date(from) : [date(from), date(to)].filter(Boolean).join(' — ');
       const organizations = this.organizations.filter(o => this.selectedOrganizationIds.includes(o.id)).map(o => o.name);
-      return [...organizations, actors.filter(Boolean).join(either ? ' или ' : ' и '), range, text].filter(Boolean).join(' · ');
+      return [...organizations, actors, range, text].filter(Boolean).join(' · ');
     },
   },
   mounted() {
@@ -121,9 +172,20 @@ export default {
   },
   beforeUnmount() {
     this.typeRequest?.controller?.abort();
+    this.senderRequest?.abort();
     this.closeSelection();
   },
   watch: {
+    needsSenderTypes(needed) {
+      if (!needed) this.clearSenderTypes();
+      else if (this.senderState === 'idle') this.loadSenderTypes();
+    },
+    canFilterSender(allowed) {
+      if (!allowed) this.removeActorFilter('sender');
+    },
+    canFilterParty(allowed) {
+      if (!allowed) this.removeActorFilter('party');
+    },
     centerDemoActive(active) {
       this.resetCenterSelection();
       if (!this.authStore.token) return;
@@ -146,6 +208,43 @@ export default {
     },
   },
   methods: {
+    removeActorFilter(key) {
+      if (!selected(this.searchOptions[key])) return;
+      this.searchOptions = { ...this.searchOptions, [key]: [], either: false };
+      this.closeSelection();
+      this.applyFilters();
+    },
+    clearSenderTypes() {
+      this.senderRequest?.abort();
+      this.senderRequest = null;
+      this.senderTypes = [];
+      this.senderState = 'idle';
+    },
+    async loadSenderTypes() {
+      if (!this.needsSenderTypes || this.senderRequest) return;
+      const controller = markRaw(new AbortController());
+      this.senderRequest = controller;
+      this.senderState = 'loading';
+      try {
+        const response = await apiRequest('/user-types', {
+          signal: controller.signal, keepDefaultTimeout: true, localServerErrors: true,
+        });
+        const types = response.ok && await response.json();
+        if (controller.signal.aborted || !this.needsSenderTypes) return;
+        if (!Array.isArray(types) || !types.length || new Set(types.map(t => t.id)).size !== types.length ||
+            types.some(t => !Number.isSafeInteger(t.id) || t.id < 1 || typeof t.name !== 'string' ||
+              typeof t.code !== 'string')) {
+          throw new Error('Не удалось получить типы отправителей');
+        }
+        this.senderTypes = senderOptions(types);
+        this.senderState = 'ready';
+      } catch {
+        // Справочник не определяет сам фильтр: при ошибке сохраняем выбранные ID.
+        if (!controller.signal.aborted) this.senderState = 'error';
+      } finally {
+        if (this.senderRequest === controller) this.senderRequest = null;
+      }
+    },
     resetCenterSelection() {
       this.typeRequest?.controller?.abort();
       this.typeRequest = null;
@@ -209,13 +308,22 @@ export default {
     openSearchOptions() {
       this.showFilterModal = false;
       this.searchOptionsOpen = true;
+      this.loadSenderTypes();
     },
     applySearchOptions(next) {
-      this.searchOptions = { ...next };
+      const party = this.canFilterParty ? next.party : [];
+      const sender = this.canFilterSender ? next.sender : [];
+      this.searchOptions = {
+        ...next,
+        party: Array.isArray(party) ? [...party] : party,
+        sender: Array.isArray(sender) ? [...sender] : sender,
+        either: selected(party) && selected(sender) && next.either,
+      };
       this.searchOptionsOpen = false;
       this.applyFilters();
     },
     clearSelectionFilters() {
+      this.clearSenderTypes();
       this.selectedAttachmentTypes = [];
       this.searchOptions = emptyOptions();
       this.searchOptionsOpen = false;
@@ -227,7 +335,7 @@ export default {
       this.selectionDialog = emptyDialog();
     },
     openSelection() {
-      if (this.typeChoicePending || !this.can('action.export.applications')) return;
+      if (this.typeChoicePending || this.senderChoicePending || !this.can('action.export.applications')) return;
       this.closeSelection();
       this.selectionDialog = {
         ...emptyDialog(), show: true, title: this.selectionHeading, subtitle: this.selectionSummary,
