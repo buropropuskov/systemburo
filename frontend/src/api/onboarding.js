@@ -13,17 +13,17 @@ import { resolveSecurityPostContext } from '@/components/onboarding/securityFact
 
 async function unwrap(res, fallback) {
   const body = await res.json();
-  if (!res.ok) throw new Error(body?.message || fallback);
+  if (!res.ok) throw Object.assign(new Error(body?.message || fallback), { status: res.status });
   return body;
 }
 
 /**
  * Пройденные версии по всем турам. Ключ отсутствует или null = тур не проходили.
  *
- * @returns {Promise<{ completed: Record<string, number|null>, finished: string[] }>}
+ * @returns {Promise<{ completed: Record<string, number|null>, finished: string[], reset_generations: Record<string, number> }>}
  */
 export async function getOnboardingStatus() {
-  const res = await apiRequest('/onboarding');
+  const res = await apiRequest('/onboarding', { localServerErrors: [500, 502, 504] });
   return unwrap(res, 'Не удалось загрузить статус обучения');
 }
 
@@ -31,13 +31,14 @@ export async function getOnboardingStatus() {
  * @param {string} tour ключ тура из реестра (tours.js)
  * @param {number} version версия пройденного тура (>= 1)
  * @param {boolean} [finished] тур доведён до финала (а не закрыт на середине)
+ * @param {number} [resetGeneration] номер сброса на момент запуска этого показа
  * @returns {Promise<{ message: string }>}
  */
-export async function markOnboardingComplete(tour, version, finished = false) {
+export async function markOnboardingComplete(tour, version, finished = false, resetGeneration = 0) {
   const res = await apiRequest('/onboarding/complete', {
     localServerErrors: true,
     method: 'POST',
-    body: JSON.stringify({ tour, version, finished }),
+    body: JSON.stringify({ tour, version, finished, reset_generation: resetGeneration }),
   });
   return unwrap(res, 'Не удалось сохранить статус обучения');
 }
