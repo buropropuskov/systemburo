@@ -365,12 +365,13 @@
             </div>
           </transition-group>
         </div>
-        <p
+        <PostSearchStatus
           v-else
-          class="no-data-message"
-        >
-          {{ hasActiveFilters ? 'Нет данных по выбранным фильтрам' : `Заявок ${tableType === 'cars' ? 'на машины' : 'на людей'} по факту нет` }}
-        </p>
+          :pending="postSearchPending"
+          :failure="postFailure"
+          :empty-label="hasActiveFilters ? 'Нет данных по выбранным фильтрам' : `Заявок ${tableType === 'cars' ? 'на машины' : 'на людей'} по факту нет`"
+          @retry="schedulePostSearch"
+        />
       </div>
     </div>
 
@@ -400,10 +401,10 @@ import passageTableIntegration from './passageTableIntegration';
 import { apiRequest } from '@/api/client'
 import { readCarStatus } from '@/api/initialCarStatus'
 import { fetchJson } from '@/api/fetchJson';
-
 import { removeFactPostRecord } from '@/utils/removeFactPostRecord';
 import eventStream from '@/services/eventStream';
 import PassageTableHeader from './PassageTableHeader.vue';
+import PostSearchStatus from './PostSearchStatus.vue';
 import { LoaderSpinner, RegistrySortButton } from '@/components/ui';
 import StatusBadge from '@/components/ui/StatusBadge.vue';
 import VehicleDetailsModal from './CreateApplication/VehicleDetailsModal.vue';
@@ -428,7 +429,7 @@ import { usePermissionsStore } from '@/stores/permissions';
 export default {
   name: 'FactTable',
   mixins: [passageTableIntegration, factTableDetails, postSearch('/cars/fact-for-table/', 'tableId')],
-  components: { PostPlateLabel, RegistrySortButton,
+  components: { PostPlateLabel, PostSearchStatus, RegistrySortButton,
     AppIcon,
     PassageTableHeader,
     LoaderSpinner,
@@ -1388,18 +1389,6 @@ export default {
   .delete-btn:hover:not(:disabled) .delete-icon {
     opacity: 1;
   }
-}
-
-.no-data-message {
-  text-align: center;
-  color: var(--text-muted);
-  padding: 40px 20px;
-  margin: 0;
-  font-size: 14px;
-  flex-grow: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
 }
 
 .fact-body::-webkit-scrollbar {

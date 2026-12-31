@@ -329,18 +329,21 @@ export default {
         },
         
         removeRow(index) {
-            // Устанавливаем анимацию удаления для этой строки
-            const row = document.querySelector(`.table-row:nth-child(${index + 1})`);
-            if (row) {
-                row.classList.add('removing');
-                
-                // Ждем окончания анимации перед удалением
-                setTimeout(() => {
-                    this.tempItems.splice(index, 1);
-                }, 300);
-            } else {
-                this.tempItems.splice(index, 1);
+            const rows = this.tempItems;
+            const item = rows[index];
+            if (!item || item.removing || !rows.some(other => other !== item && !other.removing)) return;
+            const element = this.$el.querySelector(`.items-table .table-row:nth-child(${index + 1})`);
+            if (!element) {
+                rows.splice(index, 1);
+                return;
             }
+            item.removing = true;
+            element.classList.add('removing');
+            // За время анимации могло открыться другое вложение или сместиться соседняя строка.
+            setTimeout(() => {
+                const position = rows.indexOf(item);
+                if (position !== -1) rows.splice(position, 1);
+            }, 300);
         },
         
         updateItem(index, value, field) {
@@ -362,6 +365,7 @@ export default {
             const nameRequired = this.fieldRequired('item_name');
             const quantityRequired = this.fieldRequired('quantity');
             const validItems = this.tempItems.filter(item => {
+                if (item.removing) return false;
                 const nameOk = !nameVisible || !nameRequired || (item.itemName && item.itemName.trim());
                 const quantityOk = !quantityVisible || !quantityRequired || (item.quantity && item.quantity >= 1);
                 return nameOk && quantityOk;
@@ -412,7 +416,7 @@ export default {
         
         editItem(item) {
             // Сохраняем ТЕКУЩИЕ временные данные
-            this.tempItemsBackup = JSON.parse(JSON.stringify(this.tempItems));
+            this.tempItemsBackup = JSON.parse(JSON.stringify(this.tempItems.filter(item => !item.removing)));
             
             // Устанавливаем редактируемый элемент
             this.editingItem = item;

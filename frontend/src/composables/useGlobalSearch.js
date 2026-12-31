@@ -29,7 +29,7 @@ export function useGlobalSearch() {
   const groups = shallowRef([]);
   const degraded = ref([]);
   const loading = ref(false);
-  const failed = ref(false);
+  const failure = ref(null);
   const lastQuery = ref('');
 
   const cache = new Map();
@@ -58,6 +58,9 @@ export function useGlobalSearch() {
   }
 
   function cancel() {
+    // Уже во время паузы перед новым запросом старый ответ недействителен.
+    ++seq;
+    loading.value = false;
     if (timer) {
       clearTimeout(timer);
       timer = null;
@@ -69,7 +72,7 @@ export function useGlobalSearch() {
   }
 
   async function run(query) {
-    const mySeq = ++seq;
+    const mySeq = seq;
     const key = query.toLowerCase();
 
     const cached = readCache(key);
@@ -77,27 +80,26 @@ export function useGlobalSearch() {
       groups.value = cached.groups ?? [];
       degraded.value = cached.degraded ?? [];
       loading.value = false;
-      failed.value = false;
       return;
     }
 
     controller = new AbortController();
-    loading.value = true;
-    failed.value = false;
 
     try {
       const data = await globalSearch(query, { signal: controller.signal, limit: SECTION_LIMIT });
       if (mySeq !== seq) return; // приехал ответ на устаревший запрос
       groups.value = data.groups ?? [];
       degraded.value = data.degraded ?? [];
-      writeCache(key, data);
+      if (!degraded.value.length) writeCache(key, data);
     } catch (e) {
-      if (mySeq !== seq || e?.name === 'AbortError') return; // отменили сами -- не ошибка
-      groups.value = [];
-      degraded.value = [];
-      failed.value = true;
+      if (mySeq !== seq) return; // cancel() уже отменил запрос, в том числе при закрытии
+      if (e?.status === 403) cache.clear();
+      failure.value = e?.status === 403 ? 'access' : 'error';
     } finally {
-      if (mySeq === seq) loading.value = false;
+      if (mySeq === seq) {
+        controller = null;
+        loading.value = false;
+      }
     }
   }
 
@@ -109,15 +111,13 @@ export function useGlobalSearch() {
     const query = (raw ?? '').trim();
     lastQuery.value = query;
     cancel();
+    failure.value = null;
+    groups.value = [];
+    degraded.value = [];
 
-    if (query.length < MIN_QUERY_LENGTH) {
-      groups.value = [];
-      degraded.value = [];
-      loading.value = false;
-      failed.value = false;
-      return;
-    }
+    if (query.length < MIN_QUERY_LENGTH) return;
 
+    loading.value = true;
     timer = setTimeout(() => {
       timer = null;
       run(query);
@@ -126,7 +126,6 @@ export function useGlobalSearch() {
 
   onBeforeUnmount(cancel);
 
-  // Отдельной очистки кеша нет намеренно: он живёт в замыкании панели, а панель
-  // размонтируется при разлогине (v-if по признаку авторизации), унося кеш с собой.
-  return { groups, degraded, loading, failed, lastQuery, search, cancel };
+  // Кеш живёт только в панели. При выходе из аккаунта она размонтируется.
+  return { groups, degraded, loading, failure, lastQuery, search, cancel };
 }

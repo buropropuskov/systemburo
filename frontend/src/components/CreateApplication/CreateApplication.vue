@@ -231,11 +231,8 @@
           data-testid="ob-app-formdata"
           :data-attachment-type="selectedAttachment && selectedAttachment.attachment_type"
         >
-          <!-- Режим импорта (blank-import-ux, U4): панель встаёт НА МЕСТО формы ручного
-               ввода, список рядом остаётся - вход и выход из режима живут в его шапке.
-               На время правки строки панель прячется, а НЕ размонтируется: разбор файла,
-               выбор мест и правки проблемных строк живут в ней, а повторное монтирование
-               заново отправило бы принятые строки в список. -->
+          <!-- Во время импорта сохраняем заполненную форму. На время ручной правки
+               скрываем панель, чтобы не потерять разбор и не добавить строки повторно. -->
           <BlankImportPanel
             v-if="importMode"
             v-show="!importPausedForEdit"
@@ -257,7 +254,8 @@
 
           <template v-if="selectedAttachment && selectedAttachment.attachment_type === 'cars'">
             <VehicleForm
-              v-if="!importMode || importPausedForEdit"
+              v-if="manualEntryVisible || keepManualEntry"
+              v-show="manualEntryVisible"
               :key="vehicleFormKey"
               ref="vehicleForm"
               :field-config="currentFieldConfig"
@@ -266,7 +264,7 @@
               :user-company="company"
               :user-company-id="companyId"
               :existing-vehicles="vehicles"
-              :application-unload-places="applicationUnloadPlaces"
+              v-bind="vehicleUnloadSelection"
               :entry-period="currentEntryPeriod"
               @notices-change="placeNotices = $event" @by-fact-change="byFactPending = $event"
               @vehicle-added="handleVehicleAdded"
@@ -294,7 +292,8 @@
 
           <template v-else-if="selectedAttachment && selectedAttachment.attachment_type === 'people'">
             <EmployeeForm
-              v-if="!importMode || importPausedForEdit"
+              v-if="manualEntryVisible || keepManualEntry"
+              v-show="manualEntryVisible"
               :key="employeeFormKey"
               ref="employeeForm"
               :field-config="currentFieldConfig"
@@ -412,6 +411,8 @@ import { mapWithConcurrency } from '@/utils/mapWithConcurrency'
 import { useAuthStore } from '@/stores/auth'
 import { nextDraftRowId, takePendingDuplicate } from './pendingDuplicate'
 import applicationLifetime from './applicationLifetime'
+import attachmentEntryState, { clearEntries, forgetEntry, unfinishedEntry } from './attachmentEntryState'
+import { unloadSelectionMethods } from './applicationUnloadSelection';
 import { prepareApplicationCommand, finishApplicationCommand } from '@/services/applicationCommand'
 import { usePermissionsStore } from '@/stores/permissions'
 import { downloadBlankTemplate as fetchBlankTemplate } from '@/api/blankImport'
@@ -481,7 +482,7 @@ const isPendingRow = (row) => !!row && row.isPending === true;
 const submittedRows = (rows) => (rows || []).filter((row) => !isPendingRow(row));
 
 export default {
-    mixins: [applicationLifetime, applicationImportUpload, applicationCommandRecovery, applicationConfirmationState('attachments', 'vehiclesByAttachment', 'employeesByAttachment', 'itemsByAttachment'), applicationDocumentRule],
+    mixins: [applicationLifetime, attachmentEntryState, applicationImportUpload, applicationCommandRecovery, applicationConfirmationState('attachments', 'vehiclesByAttachment', 'employeesByAttachment', 'itemsByAttachment'), applicationDocumentRule],
     name: 'CreateApplication',
     components: {
         ApplicationFilesUpload,
@@ -528,7 +529,7 @@ export default {
             // Места разгрузки на уровне заявки (#706): единый выбор, синхронизируется
             // во все cars-вложения и уходит в items-вложения. Для items-без-машин это
             // единственный источник; для cars - дубль дедуп-union мест всех машин.
-            applicationUnloadPlaces: [],
+            applicationUnloadPlaces: [], unloadPlacesCleared: false,
 
             organizationId: null,
             companyId: null,
@@ -1132,40 +1133,8 @@ export default {
             }
         },
 
-        // Единый обработчик изменения мест разгрузки заявки (#706): источник -
-        // форма авто или форма ТМЦ. Пишем app-level выбор и раскатываем его во все
-        // машины cars-вложений, чтобы дедуп-union на бэке совпал с выбором.
-        onApplicationUnloadPlacesChange(placeIds) {
-            this.applicationUnloadPlaces = Array.isArray(placeIds) ? [...placeIds] : [];
-            this.syncUnloadPlacesToCars();
-        },
+        ...unloadSelectionMethods,
 
-        syncUnloadPlacesToCars() {
-            const ids = this.applicationUnloadPlaces;
-            const formatted = this.formatUnloadPlacesDisplay(ids);
-            this.attachments.forEach(attachment => {
-                if (attachment.attachment_type !== 'cars') return;
-                const vehicles = this.vehiclesByAttachment[this.attachmentKey(attachment)];
-                if (!vehicles) return;
-                vehicles.forEach(vehicle => {
-                    vehicle.unloadPlaces = [...ids];
-                    vehicle.unloadingPlace = formatted;
-                });
-            });
-        },
-
-        formatUnloadPlacesDisplay(ids) {
-            if (!ids || ids.length === 0) return '';
-            const names = ids
-                .map(id => {
-                    const place = this.allUnloadingPlaces.find(p => p.id === id);
-                    return place ? place.name : '';
-                })
-                .filter(Boolean);
-            if (names.length === 0) return '';
-            return names.length > 1 ? `${names[0]} и др.` : names[0];
-        },
-        
         getDefaultDateData() {
             return {
                 isOneDay: false,
@@ -1420,18 +1389,6 @@ export default {
             }
         },
 
-        // Вход и выход из режима импорта (U4). Разобранный файл режим не переживает:
-        // вернуться к ручному вводу и снова открыть импорт - это новая загрузка, а не
-        // продолжение старой сводки.
-        toggleImportMode() {
-            if (this.pendingAttachmentKey != null) return;
-            if (this.importMode) {
-                this.closeImportMode();
-                return;
-            }
-            this.importMode = true;
-        },
-
         /**
          * Выход из режима импорта. Предварительные строки живут ровно столько, сколько
          * открыт разбор: закрыли панель, не нажав «Добавить», - их уносит вместе с
@@ -1443,6 +1400,7 @@ export default {
          */
         closeImportMode() {
             const dropped = this.dropPendingRows();
+            this.cancelRemovedImportEdit();
             this.resetImportPanel();
 
             if (dropped > 0) {
@@ -1475,31 +1433,6 @@ export default {
             }
 
             return dropped;
-        },
-
-        /**
-         * Список рядом с панелью импорта остаётся кликабельным, а правка строки живёт в
-         * форме ручного ввода, которую занимает панель. Панель уступает ей место, но
-         * остаётся смонтированной: разбор файла, выбранные места и правки проблемных
-         * строк живут в ней, и выход из режима стоил бы человеку всей загрузки.
-         *
-         * @param {Function} openEditor открывает нужную форму на правке строки
-         */
-        pauseImportForEdit(openEditor) {
-            // Режим выключен или форма уже показана - открывать нечего, зовём сразу.
-            if (!this.importMode || this.importPausedForEdit) {
-                openEditor();
-                return;
-            }
-            this.importPausedForEdit = true;
-            this.$nextTick(openEditor);
-        },
-
-        /**
-         * Правка завершена (сохранена или отменена) - сводка возвращается на место формы.
-         */
-        resumeImportAfterEdit() {
-            if (this.importPausedForEdit) this.importPausedForEdit = false;
         },
 
         /**
@@ -1809,6 +1742,7 @@ export default {
 
         handleAttachmentRemoved(attachment) {
             const key = this.attachmentKey(attachment);
+            forgetEntry(this, key);
             const removedSelection = key === (this.pendingAttachmentKey ?? this.attachmentKey(this.selectedAttachment));
             this.attachments = this.attachments.filter(a => this.attachmentKey(a) !== key);
 
@@ -1846,18 +1780,11 @@ export default {
 
         saveCurrentAttachmentData() {
             if (!this.selectedAttachment) return;
-
             const key = this.attachmentKey(this.selectedAttachment);
             switch (this.selectedAttachment.attachment_type) {
-                case 'cars':
-                    this.vehiclesByAttachment[key] = this.vehicles;
-                    break;
-                case 'people':
-                    this.employeesByAttachment[key] = this.employees;
-                    break;
-                case 'items':
-                    this.itemsByAttachment[key] = this.items;
-                    break;
+                case 'cars': this.vehiclesByAttachment[key] = this.vehicles; break;
+                case 'people': this.employeesByAttachment[key] = this.employees; break;
+                case 'items': this.itemsByAttachment[key] = this.items; break;
             }
         },
 
@@ -1889,6 +1816,7 @@ export default {
         },
 
         handleVehicleAdded(newVehicle) {
+            this.byFactPending = false;
             const vehicleWithId = {
                 ...newVehicle,
                 id: this.vehicleIdCounter++,
@@ -1930,6 +1858,7 @@ export default {
         },
 
         handleVehicleUpdated(updatedVehicle) {
+            this.byFactPending = false;
             if (!this.selectedAttachment) return;
             
             const vehicles = this.vehiclesByAttachment[this.attachmentKey(this.selectedAttachment)];
@@ -1943,6 +1872,7 @@ export default {
         },
 
         handleVehicleEditCancelled() {
+            this.byFactPending = false;
             this.resumeImportAfterEdit();
         },
 
@@ -1955,6 +1885,7 @@ export default {
             const index = vehicles.findIndex(vehicle => vehicle.id === vehicleId);
             if (index !== -1) {
                 vehicles.splice(index, 1);
+                this.cancelRemovedImportEdit();
             }
         },
 
@@ -2037,6 +1968,7 @@ export default {
             const index = employees.findIndex(employee => employee.id === employeeId);
             if (index !== -1) {
                 employees.splice(index, 1);
+                this.cancelRemovedImportEdit();
             }
         },
 
@@ -2060,6 +1992,7 @@ export default {
 
             // Сохраняем ссылку на массив, используемую открытой формой.
             rows.splice(0);
+            this.cancelRemovedImportEdit();
 
             useDeletionsStore().notify({
                 bold: `Убрано строк: ${removed}`,
@@ -2250,6 +2183,12 @@ export default {
 
             try {
                 if (await this.recoverSubmittedCommand({ allowUnknown: true })) return;
+                if (this.returnToManualEntry()) return;
+                const unfinished = unfinishedEntry(this);
+                if (unfinished) {
+                    useDeletionsStore().notify({ bold: unfinished, type: 'error' });
+                    return;
+                }
                 this.validateAllFields();
 
                 if (!this.canSubmit) {
@@ -2571,6 +2510,7 @@ export default {
         },
 
         clearAllAttachments() {
+            clearEntries(this);
             this.resetAttachmentSelection();
             this.resetFileSelection();
             this.vehiclesByAttachment = {};
@@ -2814,6 +2754,7 @@ export default {
         },
 
         resetForm() {
+            clearEntries(this);
             this.clearSubmission();
             this.resetAttachmentSelection();
             this.resetFileSelection();
@@ -2841,6 +2782,7 @@ export default {
             this.message = '';
             this.consentGiven = false;
             this.applicationUnloadPlaces = [];
+            this.unloadPlacesCleared = false;
 
             this.errors = {
                 organization: '',
@@ -2883,6 +2825,7 @@ export default {
                 itemsByAttachment: hasAttachments ? this.itemsByAttachment : {},
 
                 applicationUnloadPlaces: hasAttachments ? this.applicationUnloadPlaces : [],
+                unloadPlacesCleared: hasAttachments && this.unloadPlacesCleared,
 
                 attachmentDatesByAttachment: hasAttachments ? this.attachmentDatesByAttachment : {},
                 customFieldsByAttachment: hasAttachments ? this.customFieldsByAttachment : {},
@@ -2921,6 +2864,7 @@ export default {
                     this.itemsByAttachment = parsedData.itemsByAttachment || {};
 
                     this.applicationUnloadPlaces = parsedData.applicationUnloadPlaces || [];
+                    this.unloadPlacesCleared = parsedData.unloadPlacesCleared === true;
 
                     this.attachmentDatesByAttachment = parsedData.attachmentDatesByAttachment || {};
                     this.customFieldsByAttachment = parsedData.customFieldsByAttachment || {};
@@ -2991,6 +2935,8 @@ export default {
                 await this.applyDraftData(this.mergeDrafts(this.currentFormData(), pending));
             } else {
                 this.resetFileSelection();
+                clearEntries(this);
+                this.selectedAttachment = null;
                 await this.applyDraftData(pending);
             }
         },

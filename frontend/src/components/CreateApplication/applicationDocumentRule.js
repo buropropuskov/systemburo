@@ -23,15 +23,18 @@ export default {
     methods: {
         async loadDocumentRule() {
             const sequence = ++this.documentRuleSequence;
-            this.documentAtPostAllowed = false;
+            // null — идёт проверка. Только true разрешает предъявление на посту.
+            this.documentAtPostAllowed = this.documentRuleKey ? null : false;
             if (!this.documentRuleKey) return;
             const templateId = this.documentRuleKey;
             try {
                 const response = await apiRequest(`/attachments/${templateId}/document-at-post`, { silent403: true });
-                const result = await response.json();
-                if (sequence === this.documentRuleSequence) this.documentAtPostAllowed = result.allowed === true;
+                const result = response.ok ? await response.json() : null;
+                if (sequence === this.documentRuleSequence) this.documentAtPostAllowed = result?.allowed === true;
             } catch (error) {
-                if (sequence === this.documentRuleSequence) console.error('Не удалось проверить настройку предъявления документа:', error);
+                if (sequence !== this.documentRuleSequence) return;
+                this.documentAtPostAllowed = false;
+                console.error('Не удалось проверить настройку предъявления документа:', error);
             }
         },
     },
