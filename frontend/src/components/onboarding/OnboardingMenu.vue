@@ -64,9 +64,10 @@ async function beginTour({ fromStepId, resume = false } = {}) {
   const generation = dialogGeneration;
   const identity = store.contextIdentity();
   try {
-    const result = await store.prepareTour(key);
+    // Пока открыт диалог «Продолжить», администратор мог сбросить курс.
+    const [result, current] = await Promise.all([store.prepareTour(key), store.loadStatus()]);
     if (!mounted || generation !== dialogGeneration || selectedTour.value !== key || identity !== store.contextIdentity() || !store.canShowTour || result.status === 'stale') return;
-    if (result.status !== 'ready') throw new Error('Learning context not ready');
+    if (!current || result.status !== 'ready') throw new Error('Learning context not ready');
     selectedTour.value = null;
     await nextTick();
     if (!mounted || generation !== dialogGeneration || identity !== store.contextIdentity() || !store.canShowTour) return;
@@ -84,14 +85,15 @@ async function beginTour({ fromStepId, resume = false } = {}) {
  *
  * @param {() => void} toggle тоггл меню от BaseDropdown
  */
-async function onTriggerClick(toggle) {
+async function onTriggerClick(toggle, isOpen) {
   if (preparing.value) return;
+  if (isOpen) return toggle();
   const identity = store.contextIdentity();
   preparing.value = true;
-  const selection = await store.ensureSelectionContext();
+  const [selection, current] = await Promise.all([store.ensureSelectionContext(), store.loadStatus()]);
   preparing.value = false;
   if (!mounted || identity !== store.contextIdentity() || selection.status === 'stale') return;
-  if (selection.status !== 'ready') {
+  if (!current || selection.status !== 'ready') {
     notifications.notify({ type: 'error', prefix: 'Не удалось подготовить обучение. Попробуй ещё раз.' });
     return;
   }
@@ -152,7 +154,7 @@ onMounted(() => {
         :aria-busy="preparing ? 'true' : undefined"
         :aria-haspopup="isSingle ? undefined : 'listbox'"
         :aria-expanded="isSingle ? undefined : String(isOpen)"
-        @click="onTriggerClick(toggle)"
+        @click="onTriggerClick(toggle, isOpen)"
       >
         <svg
           width="16"

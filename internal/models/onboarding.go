@@ -37,14 +37,15 @@ type UserOnboardingProgress struct {
 	UserID  int    `gorm:"not null;uniqueIndex:idx_user_onboarding_tour,priority:1" json:"user_id"`
 	User    User   `gorm:"foreignKey:UserID;constraint:OnDelete:CASCADE" json:"-"`
 	TourKey string `gorm:"size:32;not null;uniqueIndex:idx_user_onboarding_tour,priority:2" json:"tour_key"`
-	// CompletedVersion - версия тура, на которой он был пройден. Только растёт:
-	// повторная отметка меньшей версией (устаревшая вкладка) прогресс не понижает.
+	// ResetGeneration растёт при каждом сбросе, даже если тур ещё не открывали.
+	// Отметки из предыдущего прохождения после сброса не принимаются.
+	ResetGeneration int64 `gorm:"type:bigint;not null;default:0" json:"reset_generation"`
+	// CompletedVersion растёт в пределах одного поколения. После сброса равна нулю.
 	CompletedVersion int `gorm:"not null" json:"completed_version"`
-	// Finished различает «дошёл до конца» и «закрыл на середине». Строка появляется
-	// в обоих случаях - она гасит автозапуск, - но бейдж «Пройден» в меню обучения
-	// показывается только дошедшим: иначе пропуск врал бы, что человек всё посмотрел.
-	Finished    bool      `gorm:"not null;default:false" json:"finished"`
-	CompletedAt time.Time `json:"completed_at"`
+	// Положительная версия гасит автозапуск. Finished даёт бейдж «Пройден»
+	// только тем, кто дошёл до конца.
+	Finished    bool       `gorm:"not null;default:false" json:"finished"`
+	CompletedAt *time.Time `json:"completed_at"`
 }
 
 func (UserOnboardingProgress) TableName() string { return "user_onboarding_progress" }

@@ -17,9 +17,8 @@ export function createAutostart(store, getPath) {
     // Права, тип пользователя и роль в согласовании гейтят туры и приезжают
     // своими запросами - без ожидания выбор шёл бы по неполному списку.
     const identity = store.contextIdentity();
-    const pending = [store.ensureSelectionContext()];
-    if (!store.statusLoaded) pending.push(store.loadStatus());
-    const [selection] = await Promise.all(pending);
+    // Пока вкладка была на другой странице, курс могли сбросить с другого устройства.
+    const [selection] = await Promise.all([store.ensureSelectionContext(), store.loadStatus()]);
     // Перепроверяем после ожидания: статус мог не загрузиться, человек - уйти со
     // страницы или запустить тур сам, а гейт согласия - доехать ответом (#1567).
     if (selection.status !== 'ready' || identity !== store.contextIdentity()) return;

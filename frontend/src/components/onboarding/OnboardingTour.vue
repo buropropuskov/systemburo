@@ -382,7 +382,7 @@ function finishTour() {
 // Пропуск автотура гасит повторный показ. Только финал даёт отметку «Пройден».
 function markIfAuto(finished = reachedFinal) {
   if (technicalStop || recovery.hasFailure()) return;
-  if (!store.isManual || finished) store.markCompleted(finished);
+  if (!store.isManual || finished || store.dismissesResetAutostart) store.markCompleted(finished);
 }
 
 function handleDestroyed(gen) {
@@ -469,25 +469,23 @@ const removeAfterEach = router.afterEach((to, from, failure) => {
   }
 });
 
-/**
- * Автозапуск один раз для любого первого входа: на «Обзоре», если юзер авторизован
- * и профильный тур ещё не пройден. Запускается РОВНО ОДИН тур - самый приоритетный
- * из доступных и непройденных (pickAutostartTour); остальные доступные человек
- * берёт вручную из меню «Обучение», иначе первый вход превратился бы в очередь из
- * пяти туров подряд.
- *
- * Статус per-user/per-tour тянется с бэкенда (loadStatus) - на ошибке сети не
- * автозапускаем (statusLoaded остаётся false). Повторно не сработает: версия тура
- * ставится при любом завершении авто-тура (см. markIfAuto), а на бэкенде статус
- * per-user, сброс только админом.
- */
 const maybeAutostart = createAutostart(store, () => route.path);
 
 watch(() => route.path, maybeAutostart);
 
-onMounted(maybeAutostart);
+function refreshActiveTour() {
+  if (store.isActive && store.canShowTour && !document.hidden) void store.loadStatus();
+}
+
+onMounted(() => {
+  document.addEventListener('visibilitychange', refreshActiveTour);
+  window.addEventListener('online', refreshActiveTour);
+  return maybeAutostart();
+});
 
 onBeforeUnmount(() => {
+  document.removeEventListener('visibilitychange', refreshActiveTour);
+  window.removeEventListener('online', refreshActiveTour);
   stepSet.dispose();
   removeAfterEach();
   teardown();

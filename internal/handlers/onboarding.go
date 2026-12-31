@@ -24,7 +24,8 @@ type markCompleteRequest struct {
 	Version int    `json:"version" validate:"gte=1"`
 	// Finished - тур доведён до финального шага. false = закрыли на середине:
 	// автозапуск гасим, но «Пройден» в меню обучения не показываем.
-	Finished bool `json:"finished"`
+	Finished        bool  `json:"finished"`
+	ResetGeneration int64 `json:"reset_generation" validate:"gte=0"`
 }
 
 // resetRequest — тело POST /users/:username/onboarding/reset. Ключ опционален:
@@ -39,21 +40,25 @@ type resetRequest struct {
 // @Tags         onboarding
 // @Produce      json
 // @Security     BearerAuth
-// @Success      200 {object} map[string]interface{} "completed: {tour: int|null}, finished: [tour]"
+// @Success      200 {object} map[string]interface{} "completed: {tour: int|null}, finished: [tour], reset_generations: {tour: int}"
 // @Failure      401 {object} models.HTTPError
 // @Failure      500 {object} models.HTTPError
 // @Router       /onboarding [get]
 func (h *OnboardingHandler) GetStatus(c *echo.Context) error {
-	completed, finished, err := h.service.GetCompleted(c.Request().Context(), GetUserID(c))
+	completed, finished, generations, err := h.service.GetCompleted(c.Request().Context(), GetUserID(c))
 	if err != nil {
 		return err
 	}
-	return RespondSuccess(c, map[string]any{"completed": completed, "finished": finished})
+	return RespondSuccess(c, map[string]any{
+		"completed":         completed,
+		"finished":          finished,
+		"reset_generations": generations,
+	})
 }
 
 // MarkComplete godoc
 // @Summary      Отметить прохождение онбординг-тура
-// @Description  Сохраняет версию тура, которую прошёл текущий пользователь. Версия только растёт.
+// @Description  Сохраняет отметку, если с начала прохождения тур не сбрасывали. Без reset_generation принимается только до первого сброса.
 // @Tags         onboarding
 // @Accept       json
 // @Produce      json
@@ -62,6 +67,7 @@ func (h *OnboardingHandler) GetStatus(c *echo.Context) error {
 // @Success      200 {object} map[string]interface{} "success + message"
 // @Failure      400 {object} models.HTTPError
 // @Failure      401 {object} models.HTTPError
+// @Failure      409 {object} models.HTTPError "Тур был сброшен, обновите статус обучения"
 // @Failure      500 {object} models.HTTPError
 // @Router       /onboarding/complete [post]
 func (h *OnboardingHandler) MarkComplete(c *echo.Context) error {
@@ -69,7 +75,7 @@ func (h *OnboardingHandler) MarkComplete(c *echo.Context) error {
 	if err := BindAndValidate(c, &req); err != nil {
 		return err
 	}
-	if err := h.service.SetCompleted(c.Request().Context(), GetUserID(c), req.Tour, req.Version, req.Finished); err != nil {
+	if err := h.service.SetCompleted(c.Request().Context(), GetUserID(c), req.Tour, req.Version, req.Finished, req.ResetGeneration); err != nil {
 		return err
 	}
 	return RespondMessage(c, "Onboarding marked as completed")
