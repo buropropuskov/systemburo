@@ -474,13 +474,13 @@
             </div>
           </transition-group>
         </div>
-
-        <div
+        <PostSearchStatus
           v-else-if="!isLoading"
-          class="no-data-message"
-        >
-          {{ hasActiveFilters ? 'Нет данных по выбранным фильтрам' : 'Нет активных сотрудников' }}
-        </div>
+          :pending="postSearchPending"
+          :failure="postFailure"
+          :empty-label="hasActiveFilters ? 'Нет данных по выбранным фильтрам' : 'Нет активных сотрудников'"
+          @retry="schedulePostSearch"
+        />
       </div>
     </div>
 
@@ -549,6 +549,7 @@ import { useOrientation } from '@/composables/useOrientation';
 import { useRowSelection } from '@/composables/useRowSelection';
 import eventStream from '@/services/eventStream';
 import PassageTableHeader from './PassageTableHeader.vue';
+import PostSearchStatus from './PostSearchStatus.vue';
 import EmployeeDetailsModal from './CreateApplication/EmployeeDetailsModal.vue';
 import EmployeesTableHistoryModal from './CreateApplication/EmployeesTableHistoryModal.vue';
 import TableBulkTargetModal from './TableBulkTargetModal.vue';
@@ -561,7 +562,6 @@ import AnimatedCounter from './ui/AnimatedCounter.vue';
 import { bulkMoveEmployeesTable, bulkAddEmployeesTable, bulkUnbindEmployeesTable } from '@/api/employees';
 import { pickOverflowFields, columnMinWidth, measureRowAvailableWidth, SERVICE_COLUMNS_WIDTH } from '@/utils/tableColumnFit';
 import { useNarrowScreen } from '@/composables/useNarrowScreen';
-
 import PeopleTableDocumentCheck from './PeopleTableDocumentCheck.vue';
 import { formatMoscowDateTime } from '@/utils/serverTime';
 
@@ -600,7 +600,7 @@ export default {
     SwitchToggle,
     LoaderSpinner,
     AnimatedCounter,
-
+    PostSearchStatus,
     PeopleTableDocumentCheck,
   },
   setup() {
@@ -2105,18 +2105,6 @@ export default {
   .delete-btn:hover:not(:disabled) .delete-icon {
     opacity: 1;
   }
-}
-
-.no-data-message {
-  text-align: center;
-  color: var(--text-muted);
-  padding: 40px 20px;
-  margin: 0;
-  font-size: 14px;
-  flex-grow: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
 }
 
 .loading-message {
