@@ -2,6 +2,7 @@ package services
 
 import (
 	"regexp"
+	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -60,6 +61,9 @@ func centerWorkMatch(raw string, mode string, expr string, similar bool) clause.
 
 	var groups []string
 	var args []any
+	var sharedColumns []string
+	var sharedArgs []any
+	shared := make(map[string]string)
 	budget := searchMaxWords
 	if !similar || mode == "exclude" {
 		budget = 0
@@ -80,12 +84,27 @@ func centerWorkMatch(raw string, mode string, expr string, similar bool) clause.
 		for _, term := range terms {
 			part := "wm.words @@ to_tsquery('pg_catalog.russian', ?)"
 			args = append(args, term.query)
-			if budget > 0 && utf8.RuneCountInString(term.word) >= 5 && !strings.ContainsFunc(term.word, unicode.IsDigit) {
-				// Короткие слова и номера не исправляем. Сравнение целого слова
-				// с явным порогом не зависит от настроек соединения pg_trgm.
-				part = "(" + part + " OR strict_word_similarity(?, left(wm.title, 512)) >= 0.50)"
-				args = append(args, term.word)
+			for _, word := range term.words {
+				if column, ok := shared[word]; ok {
+					part = "(" + part + " OR wm." + column + ")"
+					continue
+				}
+				if budget == 0 || utf8.RuneCountInString(word) < 5 || strings.ContainsFunc(word, unicode.IsDigit) {
+					continue
+				}
 				budget--
+				// В разных темах может повторяться одно действие. Вычисляем
+				// сходство один раз, сохраняя лимит и для следующих объектов.
+				if strings.Count(text, word) > 1 {
+					column := "similar" + strconv.Itoa(len(shared))
+					shared[word] = column
+					sharedColumns = append(sharedColumns, "strict_word_similarity(?, left(s.title, 512)) >= 0.50 AS "+column)
+					sharedArgs = append(sharedArgs, word)
+					part = "(" + part + " OR wm." + column + ")"
+				} else {
+					part = "(" + part + " OR strict_word_similarity(?, left(wm.title, 512)) >= 0.50)"
+					args = append(args, word)
+				}
 			}
 			conditions = append(conditions, part)
 		}
@@ -99,19 +118,24 @@ func centerWorkMatch(raw string, mode string, expr string, similar bool) clause.
 	if !similar {
 		// В автоматическую выборку берём тему целиком в одном предложении.
 		// Разные темы могут быть в разных предложениях одного вложения.
-		// «Не» оставляет предложение на проверку, «без» сохраняет работу
+		// Отмена и «не» оставляют предложение на проверку, «без» сохраняет работу
 		// перед оговоркой («чистка вентканала без замены фильтра»).
 		// Для похожих совпадений по-прежнему проверяем полное название.
 		source = `SELECT regexp_replace(fragment, '\mбез\M.*', '') AS title
 			FROM unnest(regexp_split_to_array(` + title + `, '[.!;\x3f…]+')) AS parts(fragment)
-			WHERE fragment !~ '\mне\M' OFFSET 0`
+			WHERE fragment !~ '\m(не|отмена|отменен[аоы]{0,1}|отмененн(ый|ая|ое|ые)|отменил[аои]{0,1}|отменя(ет|ют)ся)\M' OFFSET 0`
 		for i, condition := range groups {
 			groups[i] = "COALESCE(bool_or(" + condition + "), FALSE)"
 		}
 	}
 	// OFFSET 0 оставляет разбор каждого фрагмента один раз для всех тем.
+	fields := "s.title, to_tsvector('pg_catalog.russian', s.title) AS words"
+	if len(sharedColumns) > 0 {
+		fields += ", " + strings.Join(sharedColumns, ", ")
+		args = append(args, sharedArgs...)
+	}
 	sql := "(SELECT " + strings.Join(groups, join) + `
-		FROM (SELECT s.title, to_tsvector('pg_catalog.russian', s.title) AS words
+		FROM (SELECT ` + fields + `
 			FROM (` + source + `) s OFFSET 0) wm)`
 	if mode == "exclude" {
 		sql = "NOT " + sql
@@ -120,12 +144,17 @@ func centerWorkMatch(raw string, mode string, expr string, similar bool) clause.
 }
 
 type workTerm struct {
-	word  string
+	words []string
 	query string
 }
 
-// В запросе «чистка или замена жироуловителя» альтернативны только два
-// соседних действия. Объект остаётся обязательным для каждого варианта.
+func alternativeActions(left, right string) bool {
+	return left == "чистка|очистка" && right == "замена" ||
+		left == "замена" && right == "чистка|очистка"
+}
+
+// В запросах «чистка или замена жироуловителя» и «чистка жироуловителя
+// или замена» объект остаётся обязательным для каждого варианта.
 func workTerms(group string, similar bool) []workTerm {
 	if strings.ContainsAny(group, "%_\\") {
 		return nil
@@ -133,7 +162,7 @@ func workTerms(group string, similar bool) []workTerm {
 	tokens := strings.FieldsFunc(group, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
 	var terms []workTerm
 	var alternative, roof, grease bool
-	for _, word := range tokens {
+	for i, word := range tokens {
 		switch word {
 		case "и", "на", "в", "для", "с", "к", "по", "из", "над", "под", "при", "от":
 			continue
@@ -153,10 +182,15 @@ func workTerms(group string, similar bool) []workTerm {
 			}
 		}
 		if alternative {
-			terms[len(terms)-1].query += "|" + query
+			target := len(terms) - 1
+			if i == len(tokens)-1 && alternativeActions(terms[0].query, query) {
+				target = 0
+			}
+			terms[target].query += "|" + query
+			terms[target].words = append(terms[target].words, word)
 			alternative = false
 		} else {
-			terms = append(terms, workTerm{word, query})
+			terms = append(terms, workTerm{words: []string{word}, query: query})
 		}
 	}
 	if similar {
