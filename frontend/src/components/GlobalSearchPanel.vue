@@ -174,12 +174,21 @@
             />
           </div>
 
-          <p
-            v-else-if="failed"
-            class="gsp__hint"
+          <div
+            v-else-if="failure"
+            class="gsp__hint gsp__failure"
+            role="status"
           >
-            Поиск сейчас недоступен. Попробуйте ещё раз.
-          </p>
+            <span>{{ failure === 'access' ? 'Нет доступа к поиску' : 'Не удалось выполнить поиск' }}</span>
+            <button
+              v-if="failure !== 'access'"
+              type="button"
+              class="lk-button lk-button--secondary"
+              @click="search(query)"
+            >
+              Повторить
+            </button>
+          </div>
           <p
             v-else-if="!query.trim()"
             class="gsp__hint"
@@ -366,7 +375,7 @@ export default {
       return len > 0 && len < MIN_QUERY_LENGTH && this.sectionItems.length === 0;
     },
     nothingFound() {
-      return this.query.trim().length >= MIN_QUERY_LENGTH && this.flatItems.length === 0;
+      return this.query.trim().length >= MIN_QUERY_LENGTH && this.flatItems.length === 0 && !this.degradedLabels.length;
     },
     /** Разделы, которые не ответили: молчать нельзя -- пусто и «нет данных» читаются одинаково. */
     degradedLabels() {
@@ -379,6 +388,7 @@ export default {
         this.collapsed = false;
         this.$nextTick(() => this.$refs.input?.focus());
       }
+      this.search(val ? this.query : '');
     },
     collapsed(val) {
       if (!val) this.$nextTick(() => this.$refs.input?.focus());
@@ -391,7 +401,7 @@ export default {
         this.expanded = {};
         // Новый запрос разворачивает столбик: искать со свёрнутой панелью бессмысленно.
         if (val.trim()) this.collapsed = false;
-        this.search(val);
+        this.search(this.show ? val : '');
       },
     },
   },
@@ -709,6 +719,13 @@ export default {
   text-overflow: ellipsis;
 }
 
+.gsp__failure {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
 .gsp__hint,
 .gsp__degraded {
   padding: 18px 8px;
@@ -741,6 +758,10 @@ export default {
 }
 
 @media (max-width: 767.98px) {
+  .gsp__failure .lk-button {
+    min-height: 44px;
+  }
+
   .gsp {
     width: 100vw;
     top: 0;

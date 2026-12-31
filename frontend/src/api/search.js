@@ -19,7 +19,15 @@ export async function globalSearch(query, options = {}) {
 
   // silent403 не нужен: путь добавлен в SILENT_403_PREFIXES клиента -- иначе снятое
   // посреди сессии право сыпало бы тостом на каждый введённый символ.
-  const res = await apiRequest(`/search?${params.toString()}`, { signal: options.signal });
+  const res = await apiRequest(`/search?${params.toString()}`, {
+    signal: options.signal,
+    keepDefaultTimeout: true,
+    // Повтор выполняет панель. Для 503 клиент по-прежнему проверяет техработы.
+    localServerErrors: [500, 502, 504],
+  });
+  if (!res.ok) throw Object.assign(new Error('Ошибка поиска'), { status: res.status });
   const body = await res.json();
-  return body.data ?? body;
+  const data = body?.data ?? body;
+  if (!Array.isArray(data?.groups)) throw new Error('Некорректный ответ поиска');
+  return data;
 }
