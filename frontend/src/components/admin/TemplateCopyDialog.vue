@@ -103,13 +103,16 @@
           </div>
           <div>
             <dt>Границы и разделитель</dt>
-            <dd>{{ preview.params ? 'Перенести' : 'Оставить' }}</dd>
+            <dd>{{ preview.action }}</dd>
           </div>
         </dl>
-        <p v-if="copyParams && !preview.params">
-          В источнике неверно заданы строки списка. Границы и разделитель останутся прежними.
+        <p v-if="preview.warnings.length">
+          {{ preview.warnings.join(' ') }}
         </p>
-        <p v-if="!canApply">
+        <p v-if="preview.conflict">
+          {{ preview.conflict }}
+        </p>
+        <p v-else-if="!canApply">
           {{ replace ? 'Нет подходящих привязок для замены.' : 'Нет изменений для переноса.' }}
         </p>
       </template>
@@ -155,6 +158,7 @@ import BaseDropdown from '@/components/ui/BaseDropdown.vue';
 import BaseModal from '@/components/ui/BaseModal.vue';
 import ToggleSwitch from '@/components/ui/ToggleSwitch.vue';
 import { pluralRu } from '@/utils/entityCount';
+import { address, col, isItem, itemStart, row, validRow } from './templateBindingRows';
 
 const props = defineProps({
   uniqueAttachmentId: { type: Number, required: true },
@@ -174,7 +178,7 @@ const copyParams = ref(true);
 const loading = ref(false);
 const error = ref('');
 const preview = ref(null);
-const canApply = computed(() => preview.value && (preview.value.added > 0
+const canApply = computed(() => preview.value && !preview.value.conflict && (preview.value.added > 0
   || (!replace.value && preview.value.paramsChanged)));
 const applyLabel = computed(() => {
   if (replace.value) return 'Заменить все';
@@ -232,6 +236,83 @@ function normalize(label) {
   return label.trim().replace(/\s+/g, ' ').toLowerCase();
 }
 
+function sourceRanges(source, secondary) {
+  const {
+    list_start_row: start = 0, list_end_row: end = 0, max_list_rows: max = 0,
+    items_list_start_row: first = 0, items_list_end_row: last = 0, items_max_list_rows: limit = 0,
+  } = source;
+  // Нулевой основной список допустим. Неполные границы источника не заменяют настройки черновика.
+  const hasMain = start !== 0 || end !== 0 || max !== 0;
+  const main = validRow(start) && validRow(end) && end >= start
+    && (max === 0 || (validRow(max) && max <= end - start + 1));
+  const hasItems = secondary && source.mappings.some(isItem);
+  const legacy = validRow(first) && validRow(last) && last >= first ? last - first + 1 : 0;
+  const size = limit === 0 ? legacy : limit;
+  const warnings = [];
+  const form = { ...props.form };
+  const invalidMain = hasMain && !main;
+  const copy = copyParams.value && !invalidMain;
+  if (copyParams.value && invalidMain) {
+    warnings.push('В источнике неверно заданы строки основного списка. Границы и разделитель останутся прежними.');
+  }
+  if (copy && main) {
+    form.listStartRow = start;
+    form.listEndRow = end;
+    form.maxListRows = max || end - start + 1;
+  }
+  const copyItems = copy && hasItems && validRow(size);
+  if (copyItems) {
+    form.itemsMaxListRows = size;
+  } else if (copy && hasItems && (limit !== 0 || first !== 0 || last !== 0)) {
+    warnings.push('В источнике неверно заданы строки таблицы ТМЦ. Её размер останется прежним.');
+  } else if (copy && main && !hasItems && replace.value && secondary && form.itemsMaxListRows) {
+    form.itemsMaxListRows = 0;
+    warnings.push('В источнике нет привязок ТМЦ. При замене настройка второй таблицы будет удалена.');
+  }
+  if (hasItems && !form.itemsMaxListRows) {
+    warnings.push('Привязки ТМЦ пропущены. В черновике не задан размер таблицы ТМЦ.');
+  }
+  const params = copy && (main || copyItems);
+  let action = params ? 'Перенести' : 'Оставить';
+  if (copyItems && !main) action = 'Только ТМЦ и разделитель';
+  if (copy && main && hasItems && !copyItems) action = 'Основной список и разделитель';
+  const separator = params ? source.concat_separator ?? ', ' : props.separator;
+  const paramsChanged = separator !== props.separator || Object.keys(form).some(k => form[k] !== props.form[k]);
+  return { form, separator, action, paramsChanged, warnings };
+}
+
+function itemsConflict(form, mappings) {
+  if (!form.itemsMaxListRows) return '';
+  // При сохранении сервер отсчитывает строки от верхней привязки ТМЦ в итоговом наборе.
+  const start = itemStart(mappings);
+  if (!start) {
+    return replace.value
+      ? 'После замены у таблицы ТМЦ останется размер, но не будет привязок. Вернитесь и выберите «Дополнить».'
+      : '';
+  }
+  const end = start + form.itemsMaxListRows - 1;
+  if (!validRow(end) || mappings.some(m => isItem(m) && row(m.cell_ref) > end)) {
+    return 'Привязки ТМЦ выходят за границы таблицы. Проверьте её размер.';
+  }
+  if (start <= form.listEndRow && end >= form.listStartRow) {
+    return 'Таблица ТМЦ пересекается с основным списком. Проверьте границы таблиц.';
+  }
+  // В пределах одной таблицы совмещать можно только обычные поля в одной ячейке.
+  const occupied = new Map();
+  for (const mapping of mappings) {
+    const cell = address(mapping.cell_ref);
+    const line = row(cell);
+    if (line < start || line > end) continue;
+    const column = col(cell);
+    const previous = occupied.get(column);
+    if (previous && (previous.list || mapping.is_list_field || previous.cell !== cell)) {
+      return `В столбце ${column} таблицы ТМЦ привязки перекрывают друг друга. Выберите для одного из полей другой столбец.`;
+    }
+    occupied.set(column, { cell, list: mapping.is_list_field });
+  }
+  return '';
+}
+
 function compareDraft(source, fields) {
   const labels = new Map(fields.map(f => [`custom.${f.id}`, normalize(f.label)]));
   const targets = new Map();
@@ -242,24 +323,14 @@ function compareDraft(source, fields) {
     if (name) targets.set(name, targets.has(name) ? null : field.path);
   }
 
-  const params = copyParams.value && source.list_start_row >= 1 && source.list_end_row >= source.list_start_row;
-  const form = { ...props.form };
-  if (params) {
-    const itemsRows = source.items_list_start_row > 0 && source.items_list_end_row >= source.items_list_start_row
-      ? source.items_list_end_row - source.items_list_start_row + 1 : 0;
-    form.listStartRow = source.list_start_row;
-    form.listEndRow = source.list_end_row;
-    form.maxListRows = source.max_list_rows || source.list_end_row - source.list_start_row + 1;
-    form.itemsMaxListRows = source.items_max_list_rows || itemsRows;
-  }
-  const separator = params ? source.concat_separator ?? ', ' : props.separator;
-  const paramsChanged = separator !== props.separator || Object.keys(form).some(k => form[k] !== props.form[k]);
+  const secondary = props.attachmentType === 'people' || props.attachmentType === 'cars';
+  const { form, separator, action, paramsChanged, warnings } = sourceRanges(source, secondary);
   const mappings = replace.value ? [] : props.mappings.map(m => ({ ...m }));
   const current = new Set(mappings.map(m => `${m.cell_ref}|${m.field_path}`));
   const seen = new Set();
   const prefix = { people: 'employee.', cars: 'car.', items: 'item.' }[props.attachmentType];
   const result = {
-    draft: { mappings, form, separator }, params, paramsChanged,
+    draft: { mappings, form, separator }, action, paramsChanged, warnings,
     added: 0, existing: 0, repeated: 0, unmatched: 0, foreign: 0,
   };
 
@@ -291,6 +362,7 @@ function compareDraft(source, fields) {
     mappings.push({ cell_ref: m.cell_ref, field_path: path, is_list_field: m.is_list_field });
     result.added++;
   }
+  if (secondary) result.conflict = itemsConflict(form, mappings);
   return result;
 }
 </script>
