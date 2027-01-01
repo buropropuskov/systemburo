@@ -256,9 +256,10 @@ func (s *applicationService) CreateSupplement(ctx context.Context, username stri
 			if err := s.validateNotAlreadyInAttachment(ctx, t); err != nil {
 				return err
 			}
-			if err := s.ensureSupplementByFactAllowed(s.db.WithContext(ctx), applicationID, t.addition.Vehicles); err != nil {
-				return err
-			}
+		}
+		// Вложения одного дополнения ещё не записаны. Проверяем их вместе под блокировкой заявки.
+		if err := s.ensureSupplementByFactAllowed(tx, applicationID, req.Additions); err != nil {
+			return err
 		}
 
 		var openCount int64
