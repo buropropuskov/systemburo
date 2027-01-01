@@ -45,13 +45,9 @@ export const STEP_DEMO_FALLBACK = 'demo-fallback';
 export { showsDemo };
 
 /**
- * Может ли шаг вовсе исчезнуть из тура. Опциональный шаг С демо-скриншотом не
- * исчезает никогда: без цели он показывается центр-модалом с картинкой.
- *
- * Нумерацию по этому признаку НЕ считаем: пометка `optional` говорит «элемента
- * может не быть», а не «его нет». На карточке заявки optional весь сегмент, и
- * счётчик замирал на девять шагов подряд («Шаг 16 из 32» девять раз). Считаем по
- * фактически пройденному маршруту - см. countShownSteps.
+ * Опциональный шаг с демо при отсутствии цели показываем по центру с картинкой.
+ * Нумерация зависит от фактических пропусков (countShownSteps), иначе на
+ * полностью опциональном сегменте карточки заявки счётчик замирает.
  *
  * @param {{ optional?: boolean, demo?: string }} step
  * @returns {boolean}
@@ -121,6 +117,7 @@ export function useOnboarding() {
     const lastLocal = stepsForSegment.length - 1;
     let alive = true;
     let positionReady = false;
+    let renderedStep = null;
     const tourKey = store.activeTourKey;
     const transitions = createStepTransition({ isActive: () => alive });
     const touch = createTouchPresenter({ getDriver: () => driverObj, isAlive: () => alive, isPositionReady: () => positionReady });
@@ -215,9 +212,7 @@ export function useOnboarding() {
       showProgress: false,
       ...driverDefaults(prefersReducedMotion()),
       steps: driverSteps,
-      // Перехватываем "Далее" (кнопка И стрелка вправо идут сюда): на границе
-      // сегмента отдаём решение хосту (перейти на след. страницу / завершить),
-      // иначе обычный moveNext.
+      // На границе сегмента хост решает, перейти ли на следующую страницу или завершить тур.
       ...createStepNavigation({
         driverObj: { getActiveIndex: () => driverObj.getActiveIndex(),
           moveNext: () => driverObj.moveNext(), movePrevious: () => driverObj.movePrevious(),
@@ -232,6 +227,9 @@ export function useOnboarding() {
         const localIndex = driverObj.getActiveIndex() ?? 0;
         const currentGlobal = startIndex + localIndex;
         const step = stepsForSegment[localIndex];
+        // Индекс Driver меняется до показа карточки, а подсветка завершается позже.
+        // Для паузы нужен шаг, который уже увидел человек.
+        if (step) renderedStep = { index: currentGlobal, id: step.id };
         // Номер считаем по пройденному маршруту: из счёта выпадают только шаги,
         // которые тур реально выбросил в этом прохождении (см. countShownSteps).
         const { index: globalIndex, total } = countShownSteps(store.steps, currentGlobal, store.skippedIndexes);
@@ -354,6 +352,7 @@ export function useOnboarding() {
     };
 
     driverObj.obGetGlobalIndex = () => startIndex + (driverObj.getActiveIndex() ?? 0);
+    driverObj.obGetRenderedStep = () => alive && store.activeTourKey === tourKey ? renderedStep : null;
     driverObj.obCorrectPopover = wrapper => popoverZoom.apply(wrapper);
     driverObj.obSyncHighlighted = () => {
       if (alive && store.activeTourKey === tourKey && driverObj.getConfig?.()?.animate === false) {

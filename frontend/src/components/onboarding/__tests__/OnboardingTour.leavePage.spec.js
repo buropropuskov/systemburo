@@ -335,3 +335,106 @@ describe('OnboardingTour - закрытие финального шага до �
     expect(store.markCompleted.mock.calls).toEqual(manual ? [] : [[false]]);
   });
 });
+
+describe('OnboardingTour - пауза между показом карточки и окончанием подсветки', () => {
+  let stop, paused;
+
+  beforeEach(() => {
+    restoreScrollIntoView = installScrollIntoView();
+    mocks.afterEachHandlers = [];
+    mocks.route.path = '/news';
+    store.isActive = false;
+    store.steps = steps.map(step => ({ ...step, route: '/news' }));
+    store.pendingSegment = false;
+    store.skippedIndexes = [];
+    store.markCompleted.mockClear();
+    paused = [];
+    const original = store.stop;
+    stop = vi.spyOn(store, 'stop').mockImplementation(function pause(finished = false) {
+      // Настоящий store.stop сохраняет позицию до деактивации тура.
+      if (!finished) paused.push(this.currentStep.id);
+      original.call(this);
+    });
+    document.body.innerHTML = '<div data-testid="ob-a"></div><div data-testid="ob-b"></div><div data-testid="ob-c"></div>';
+    document.body.querySelectorAll('[data-testid]').forEach(node => {
+      node.getBoundingClientRect = () => ({ left: 20, top: 20, right: 100, bottom: 60, width: 80, height: 40 });
+    });
+    wrapper = mount(OnboardingTour);
+  });
+
+  afterEach(() => {
+    wrapper?.unmount();
+    wrapper = null;
+    stop.mockRestore();
+    restoreScrollIntoView?.();
+    store.isActive = false;
+    store.steps = steps;
+    document.body.innerHTML = '';
+  });
+
+  function render(config, index) {
+    mocks.driver.activeIndex = index;
+    const popover = document.createElement('div');
+    const title = document.createElement('div');
+    const description = document.createElement('div');
+    const footer = document.createElement('div');
+    const footerButtons = document.createElement('div');
+    footer.append(footerButtons);
+    popover.append(title, description, footer);
+    document.body.append(popover);
+    config.onPopoverRender({ wrapper: popover, title, description, footer, footerButtons });
+  }
+
+  async function begin(index, manual = true) {
+    store.isManual = manual;
+    store.currentIndex = index;
+    store.isActive = true;
+    await flushPromises();
+    const config = mocks.driver.config;
+    render(config, index);
+    return config;
+  }
+
+  it.each([
+    [0, 'Esc', false], [0, 'крестик', true],
+    [2, 'Esc', true], [2, 'крестик', false],
+  ])('сохраняет показанный второй шаг при переходе с индекса %i и закрытии через %s', async (from, action, manual) => {
+    const config = await begin(from, manual);
+    render(config, 1);
+    expect(store.currentIndex).toBe(from);
+    if (action === 'Esc') document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    else config.onDestroyStarted();
+    expect(store.isActive).toBe(false);
+    config.onHighlighted();
+    await flushPromises();
+    expect(paused).toEqual(['b']);
+    expect(store.currentIndex).toBe(1);
+    expect(store.markCompleted.mock.calls).toEqual(manual ? [] : [[false]]);
+  });
+
+  it('до показа новой карточки сохраняет предыдущую, даже если индекс Driver уже сменился', async () => {
+    await begin(2);
+    mocks.driver.activeIndex = 1;
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(paused).toEqual(['c']);
+  });
+
+  it('не переносит позицию на другой шаг при изменении состава курса', async () => {
+    const config = await begin(0);
+    render(config, 1);
+    store.steps[1] = { ...store.steps[1], id: 'replacement' };
+    config.onDestroyStarted();
+    expect(paused).toEqual(['a']);
+  });
+
+  it('крестик уже снятого тура не закрывает новый запуск и не восстанавливает старую позицию', async () => {
+    const previous = await begin(2);
+    render(previous, 1);
+    store.isActive = false;
+    await begin(0);
+    previous.onDestroyStarted();
+    expect(store.isActive).toBe(true);
+    expect(store.currentIndex).toBe(0);
+    expect(paused).toEqual([]);
+  });
+});
