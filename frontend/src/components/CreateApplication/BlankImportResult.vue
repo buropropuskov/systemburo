@@ -37,8 +37,14 @@
       </div>
     </div>
 
-    <p
-      v-if="!hasResult"
+    <ImportByFactChoice
+      v-if="showByFactChoice"
+      :rows="byFactRows"
+      :choice="byFactChoice"
+      :taken="byFactTaken"
+      @choose="chooseByFact"
+    />
+    <p v-if="!hasResult"
       class="bim__pending-hint"
     >
       Строки прошлого бланка ждут в списке серыми. Выберите места и нажмите «Добавить» -
@@ -396,6 +402,8 @@
 
 <script>
 import ApplicationDataNotice from './ApplicationDataNotice.vue';
+import ImportByFactChoice from './ImportByFactChoice.vue';
+import importVehicleRows from './importVehicleRows';
 import TargetTablesGrid from '@/components/CreateApplication/TargetTablesGrid.vue';
 import Badge from '@/components/ui/Badge.vue';
 import BaseDropdown from '@/components/ui/BaseDropdown.vue';
@@ -431,7 +439,8 @@ const VEHICLE_BY_FACT = 'По факту';
  */
 export default {
   name: 'BlankImportResult',
-  components: { ApplicationDataNotice, TargetTablesGrid, Badge, BaseDropdown },
+  components: { ApplicationDataNotice, TargetTablesGrid, Badge, BaseDropdown, ImportByFactChoice },
+  mixins: [importVehicleRows],
   props: {
     attachmentType: {
       type: String,
@@ -455,7 +464,7 @@ export default {
     allUnloadingPlaces: { type: Array, default: () => [] },
     fieldConfig: { type: Object, default: () => ({}) },
   },
-  emits: ['reset', 'import', 'stage'],
+  emits: ['reset', 'import', 'stage', 'choose-by-fact'],
   data() {
     return {
       citizenships: [],
@@ -646,6 +655,7 @@ export default {
       return useFieldConfig(() => this.fieldConfig).fieldRequired(key);
     },
     async resetState() {
+      const rows = this.rows;
       this.selectedTargetTables = [];
       this.selectedUnloadPlaces = [];
       this.selectedPassageTables = [];
@@ -658,10 +668,13 @@ export default {
       if (this.isPeople && !this.citizenships.length) {
         await this.loadCitizenships();
       }
+      // Готовым машинам справочник не нужен. Весь список должен быть виден до выбора строки.
+      if (!this.isPeople) this.stageAcceptedRows();
       if (!this.isPeople && !this.plateFormats.length) {
         await this.loadPlateFormats();
       }
-      this.problemRows = this.rows
+      if (this.rows !== rows) return;
+      this.problemRows = rows
         .filter((r) => r.errors && r.errors.length)
         .map((r) => ({
           rowNumber: r.row_number,
@@ -669,7 +682,7 @@ export default {
           original: r,
           fields: this.isPeople ? this.buildPeopleFields(r) : this.buildCarFields(r),
         }));
-      this.stageAcceptedRows();
+      if (this.isPeople) this.stageAcceptedRows();
     },
 
     buildPeopleFields(r) {
@@ -706,13 +719,11 @@ export default {
     // Места к ним приезжают позже, на «Добавить» (в файле их нет и не будет).
     stageAcceptedRows() {
       if (!this.acceptedRows.length) return;
-      const build = this.isPeople
-        ? (row) => this.buildEmployeeFromRow(row, false)
-        : (row) => this.buildVehicleFromRow(row, false);
-      this.$emit('stage', {
-        attachmentType: this.attachmentType,
-        rows: this.acceptedRows.map((row) => build(row)),
-      });
+      const rows = this.isPeople
+        ? this.acceptedRows.map(row => this.buildEmployeeFromRow(row, false))
+        : this.regularVehicles;
+      if (rows.length) this.$emit('stage', { attachmentType: this.attachmentType, rows });
+      if (this.byFactRows.length === 1 && !this.byFactTaken) this.chooseByFact(this.byFactRows[0].row_number);
     },
     async loadPlateFormats() {
       try {
@@ -784,7 +795,7 @@ export default {
         }
         return true;
       }
-      return this.plateAccepted(this.rowPlateValue(row), row.fields.formatId);
+      return !this.factLimitReached(row) && this.plateAccepted(this.rowPlateValue(row), row.fields.formatId);
     },
 
     // Формат строки - ровно тот, что выбран в её списке: и ячейки ввода, и проверка
@@ -808,6 +819,7 @@ export default {
      */
     /** Почему строку пока нельзя отметить - причина конкретная, а не общая просьба. */
     rowNote(row) {
+      if (this.factLimitReached(row)) return 'В заявке уже есть машина «По факту».';
       if (!this.isPeople) {
         if (!this.plateFormats.length) return 'Справочник форматов номеров недоступен, проверить номер нечем.';
         const chosen = this.selectedFormatEntry(row.fields.formatId);
@@ -919,30 +931,6 @@ export default {
         otherPermission: emp.other_permission || null,
         passageTables: this.formatSelectedNames(this.selectedTargetTables, this.targetTablesOptions),
         targetTables: [...this.selectedTargetTables],
-        isExisting: false,
-      };
-    },
-    buildVehicleFromRow(row, isFixed) {
-      const veh = row.original ? row.original.vehicle : row.vehicle;
-      // Собранный номер строки правки - части ячеек через пробел, тот же вид, что
-      // отдаёт VehicleForm (numberParts.join(' ')) - см. rowPlateValue.
-      const fields = isFixed
-        ? { plateNumber: this.rowPlateValue(row), mark: row.fields.mark, formatId: row.fields.formatId }
-        : { plateNumber: veh.car_number, mark: veh.car_brand, formatId: null };
-      const mark = (fields.mark || '').trim() || null;
-      return {
-        plateNumber: (fields.plateNumber || '').trim(),
-        mark,
-        markId: null,
-        markName: mark,
-        unloadingPlace: this.formatSelectedNames(this.selectedUnloadPlaces, this.unloadPlacesOptions),
-        unloadPlaces: [...this.selectedUnloadPlaces],
-        passage_tables: [...this.selectedPassageTables],
-        // Формат, выбранный в карточке ошибки, уезжает вместе со строкой в то же поле,
-        // которым пользуется VehicleForm при ручном добавлении/правке (см.
-        // applyEditedVehicleNumber) - второго поля под это заводить не нужно. У строки
-        // "по факту" формата может не быть - там номер и не разбирается.
-        formatId: fields.formatId || null,
         isExisting: false,
       };
     },

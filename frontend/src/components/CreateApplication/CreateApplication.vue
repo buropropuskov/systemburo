@@ -223,16 +223,12 @@
           />
         </div>
 
-        <!-- data-attachment-type читает онбординг: форма одна на все бланки, и по
-             одному лишь её появлению не понять, успела ли она перерисоваться под
-             выбранный бланк. -->
+        <!-- По data-attachment-type обучение ждёт отрисовки именно выбранного бланка. -->
         <div
           class="form__data"
           data-testid="ob-app-formdata"
           :data-attachment-type="selectedAttachment && selectedAttachment.attachment_type"
         >
-          <!-- Во время импорта сохраняем заполненную форму. На время ручной правки
-               скрываем панель, чтобы не потерять разбор и не добавить строки повторно. -->
           <BlankImportPanel
             v-if="importMode"
             v-show="!importPausedForEdit"
@@ -244,6 +240,9 @@
             :all-unloading-places="allUnloadingPlaces"
             :field-config="currentFieldConfig"
             :pending-count="pendingImportCount"
+            :by-fact-taken="importByFactTaken"
+            :by-fact-choice="importByFactChoice"
+            @choose-by-fact="chooseImportByFact"
             @file="uploadImportFile"
             @download-blank="downloadBlankTemplate"
             @stage="stageImportRows"
@@ -264,6 +263,7 @@
               :user-company="company"
               :user-company-id="companyId"
               :existing-vehicles="vehicles"
+              :by-fact-scope="vehiclesByAttachment"
               v-bind="vehicleUnloadSelection"
               :entry-period="currentEntryPeriod"
               @notices-change="placeNotices = $event" @by-fact-change="byFactPending = $event"
@@ -458,7 +458,7 @@ import {
     vehicleLabel,
 } from '@/utils/applicationDuplicates';
 import { notifyApiError } from '@/utils/apiError';
-import { byFactWarningGroup, byFactPeriodBroken, byFactFieldHint } from '@/utils/byFactVehicle';
+import { byFactWarningGroup, byFactPeriodBroken, byFactFieldHint, hasByFactVehicle, isByFactVehicle } from '@/utils/byFactVehicle';
 
 // Параллелизм привязки новых ТС/сотрудников при подаче: держим веер узким, чтобы
 // крупная заявка не выстрелила сотнями одновременных POST и не упёрлась в лимит.
@@ -1443,10 +1443,7 @@ export default {
          * его увидел и посчитал добавленным.
          */
         stageImportRows({ attachmentType, rows }) {
-            // Сводка ждёт справочник гражданств, прежде чем отдать строки, и за это время
-            // человек успевает выйти из режима или переключить вложение. Панель к тому
-            // моменту уже размонтирована, но её эмит доходит - без гарда строки легли бы
-            // в чужое вложение.
+            // За время загрузки справочников пользователь мог закрыть панель или сменить вложение.
             if (!this.importMode || !this.selectedAttachment) return;
             if (this.selectedAttachment.attachment_type !== attachmentType) return;
 
@@ -1543,11 +1540,14 @@ export default {
             const list = [...(isPeople ? this.employees : this.vehicles)];
             const toAdd = [];
             const skipped = [];
+            let byFactTaken = !isPeople && hasByFactVehicle(this.vehiclesByAttachment);
             rows.forEach((row) => {
-                if (findDuplicate(list, row)) {
+                const byFact = !isPeople && isByFactVehicle(row);
+                if ((byFactTaken && byFact) || findDuplicate(list, row)) {
                     skipped.push(safeLabel(row));
                     return;
                 }
+                if (byFact) byFactTaken = true;
                 list.push(row);
                 toAdd.push(row);
             });

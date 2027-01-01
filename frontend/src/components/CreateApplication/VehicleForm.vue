@@ -472,6 +472,7 @@ import { restoreEditedVehicleNumber, restoreVehicleEdit } from './vehicleEditSta
 import { useFieldConfig } from '@/composables/useFieldConfig'
 import { collectActiveWarnings } from '@/utils/warningWindows'
 import { buildScheduleReport } from '@/utils/scheduleCheck'
+import { filterCatalogVehicles } from './catalogVehicles';
 import { findDuplicateVehicle, vehicleLabel } from '@/utils/applicationDuplicates'
 import { getCurrentInstance } from 'vue'
 import ExistingCarsModal from '@/components/CreateApplication/ExistingCarsModal.vue'
@@ -507,6 +508,11 @@ export default {
         existingVehicles: {
             type: Array,
             default: () => []
+        },
+        // Учитываем все вложения только для лимита «По факту». Обычные дубли проверяются в своём списке.
+        byFactScope: {
+            type: Object,
+            default: null
         },
         // Места разгрузки на уровне заявки (#706): приоритетный источник начального
         // выбора. Автовыбор действует до первой ручной правки.
@@ -571,7 +577,7 @@ export default {
             }
 
             return [
-                { check: !vm.isNumberByFact || !hasByFactVehicle(vm.existingVehicles, vm.editingVehicle), message: BY_FACT_ALREADY_ADDED },
+                { check: !vm.isNumberByFact || !hasByFactVehicle(vm.byFactScope ?? vm.existingVehicles, vm.editingVehicle), message: BY_FACT_ALREADY_ADDED },
                 { check: !vm.isNumberByFact || isOneDayPeriod(vm.entryPeriod), message: BY_FACT_PERIOD_RULE },
                 { check: !vm.activeCarInfo || vm.isNumberByFact || !fieldVisible('number'), message: 'На этот автомобиль уже есть активная заявка' },
                 { check: !vm.blacklistInfo || !fieldVisible('number'), message: 'Машина в чёрном списке' },
@@ -1428,20 +1434,12 @@ export default {
                 existingCarId: car.id
             }));
 
-            // Модалка выбора уже гасит добавленные строки, но выбор мог устареть, а в каталоге
-            // встречаются записи с одним номером - отсеиваем здесь ещё раз.
-            const list = [...this.existingVehicles];
-            const toAdd = [];
-            const skipped = [];
-            vehicles.forEach(vehicle => {
-                if (findDuplicateVehicle(list, vehicle)) {
-                    skipped.push(vehicleLabel(vehicle));
-                    return;
-                }
-                list.push(vehicle);
-                toAdd.push(vehicle);
-            });
-
+            const { toAdd, skipped, byFactSkipped } = filterCatalogVehicles(
+                vehicles, this.existingVehicles, this.byFactScope,
+            );
+            if (byFactSkipped) {
+                useDeletionsStore().notify({ prefix: 'Пропущено при добавлении: ', bold: BY_FACT_ALREADY_ADDED, type: 'error' });
+            }
             if (skipped.length > 0) {
                 useDeletionsStore().notify({
                     prefix: `${skipped.join(', ')} `,
@@ -1450,12 +1448,7 @@ export default {
                 });
             }
 
-            if (toAdd.length === 0) {
-                this.clearExistingCarsSelection();
-                return;
-            }
-
-            this.$emit('vehicles-added', toAdd);
+            if (toAdd.length) this.$emit('vehicles-added', toAdd);
             this.clearExistingCarsSelection();
         },
 

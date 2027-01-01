@@ -1,4 +1,5 @@
 import { uploadImportList } from '@/api/blankImport'
+import { hasByFactVehicle, isByFactVehicle } from '@/utils/byFactVehicle'
 import { useDeletionsStore } from '@/stores/deletions'
 
 // Ручной ввод остаётся в своём компоненте. Запоминаем только то, нужно ли
@@ -24,13 +25,36 @@ export default {
   data() {
     return {
       importUploadSeq: 0, importUploading: false, importResult: null,
+      importPick: null,
       keepManualEntry: false, manualEntryOwner: null,
     }
   },
   computed: {
+    // Ручная правка заменяет объект, сохраняя id. Такую строку выбор больше не меняет.
+    pickedVehicle() {
+      const vehicle = this.importPick?.vehicle
+      return vehicle?.isPending && this.vehicles.includes(vehicle) ? vehicle : null
+    },
+    importByFactTaken() {
+      return this.selectedAttachment?.attachment_type === 'cars' &&
+        hasByFactVehicle(this.vehiclesByAttachment, this.pickedVehicle)
+    },
+    importByFactChoice() {
+      if (this.pickedVehicle) return this.importPick.rowNumber
+      // После ручной правки сохраняем только подпись. Заменять эту машину уже нельзя.
+      const id = this.importPick?.vehicle?.id
+      if (id != null && this.vehicles.some(v => v.id === id && v.isPending && isByFactVehicle(v))) {
+        return this.importPick.rowNumber
+      }
+      return this.importPick ? 0 : null
+    },
     manualEntryVisible() { return !this.importMode || this.importPausedForEdit },
   },
   watch: {
+    importResult: {
+      flush: 'sync',
+      handler() { this.importPick = null },
+    },
     selectedAttachment(next, previous) {
       if (this.manualEntryOwner == null || this.manualEntryOwner === this.attachmentKey(next)) return
       this.manualEntryOwner = null
@@ -42,6 +66,22 @@ export default {
     },
   },
   methods: {
+    chooseImportByFact({ rowNumber, vehicle }) {
+      if (!this.importMode || this.importPausedForEdit || !this.importResult || this.importByFactTaken ||
+          this.selectedAttachment?.attachment_type !== 'cars' || this.formClosed) return
+      if (rowNumber !== 0) {
+        const row = this.importResult.rows.find(r => r.row_number === rowNumber)
+        if (!row || row.errors?.length || !isByFactVehicle(row.vehicle) || !isByFactVehicle(vehicle)) return
+      }
+      const previous = this.pickedVehicle
+      if (previous) this.vehicles.splice(this.vehicles.indexOf(previous), 1)
+      if (rowNumber === 0) {
+        this.importPick = { rowNumber, vehicle: null }
+        return
+      }
+      this.handleVehiclesAdded([{ ...vehicle, isPending: true }])
+      this.importPick = { rowNumber, vehicle: this.vehicles.at(-1) }
+    },
     toggleImportMode() {
       if (this.pendingAttachmentKey != null) return
       if (this.importMode) return this.closeImportMode()
