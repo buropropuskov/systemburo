@@ -25,6 +25,9 @@
       :summary="result ? (result.summary || {}) : {}"
       :rows="result ? (result.rows || []) : []"
       :pending-count="pendingCount"
+      :by-fact-taken="byFactTaken"
+      :by-fact-choice="byFactChoice"
+      @choose-by-fact="$emit('choose-by-fact', $event)"
       :all-passage-tables="allPassageTables"
       :all-unloading-places="allUnloadingPlaces"
       :field-config="fieldConfig"
@@ -138,8 +141,10 @@ export default {
     // и по ним одним: разбор файла перезагрузку страницы не переживает, а серые строки
     // переживают - иначе перевести их в обычные было бы нечем.
     pendingCount: { type: Number, default: 0 },
+    byFactTaken: Boolean,
+    byFactChoice: { type: Number, default: null },
   },
-  emits: ['file', 'download-blank', 'stage', 'import', 'reset', 'close'],
+  emits: ['file', 'download-blank', 'stage', 'choose-by-fact', 'import', 'reset', 'close'],
   data() {
     return {
       isDragging: false,

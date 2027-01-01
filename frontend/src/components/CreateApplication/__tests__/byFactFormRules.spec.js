@@ -32,7 +32,7 @@ describe('форма подачи: правила машины «По факту
 
   it('правило считает уже добавленные машины, а не правимую', () => {
     // Иначе правка самой машины «По факту» блокировала бы себя же.
-    expect(/hasByFactVehicle\(vm\.existingVehicles, vm\.editingVehicle\)/.test(читать('VehicleForm.vue'))).toBe(true);
+    expect(/hasByFactVehicle\(vm\.byFactScope \?\? vm\.existingVehicles, vm\.editingVehicle\)/.test(читать('VehicleForm.vue'))).toBe(true);
   });
 
   it('кнопка «Добавить» недоступна, пока период не однодневный', () => {
