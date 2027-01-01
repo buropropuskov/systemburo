@@ -50,17 +50,25 @@ const watchers = createStepWatchers({
 let segmentRange = null;
 const rail = createRailControl(ui, (index) => store.steps[index]);
 
+function pauseTour() {
+  if (!store.isActive || reachedFinal || layerGuard.isBlocked()) return;
+  if (recovery.hasFailure()) return recovery.stop();
+  // Между страницами подсветка уже снята, поэтому teardown пропустит отметку.
+  if (!driverObj && store.pendingSegment) markIfAuto(false);
+  const shown = driverObj?.obGetRenderedStep?.();
+  if (shown && !store.pendingSegment && shown.index !== store.currentIndex
+    && store.steps[shown.index]?.id === shown.id) {
+    store.setIndex(shown.index);
+  }
+  store.stop();
+}
+
 // Стрелки и Esc ведёт хост: driver теряет нажатие на переезде подсветки и между
 // страницами, где инстанса нет вовсе (см. keyboardNav.js).
 const keys = createKeyboardNav({
   isActive: () => store.isActive && !layerGuard.isBlocked(),
   next: () => driverObj?.obNext(), prev: () => driverObj?.obPrev(),
-  close: () => {
-    if (recovery.hasFailure()) return recovery.stop();
-    // Между страницами подсветка уже снята, поэтому teardown пропустит отметку.
-    if (!driverObj && store.pendingSegment) markIfAuto(false);
-    store.stop();
-  },
+  close: pauseTour,
 });
 const busyButtons = new Map();
 const transitions = createStepTransition({
@@ -216,11 +224,8 @@ async function startSegmentInner(operation) {
     onBoundaryNext: handleBoundaryNext,
     onBoundaryPrev: handleBoundaryPrev,
     onJumpTo: jumpToStep,
-    // Esc/оверлей/крестик/Пропустить -> просто останавливаем тур. teardown
-    // (через watch isActive) снимет overlay и пометит авто-тур пройденным -
-    // надёжно, даже если шаг закрыли во время entry-анимации (когда driver
-    // не зовёт onDestroyed).
-    onCloseRequest: () => store.stop(),
+    // Позднее закрытие старой карточки не должно прерывать новый запуск.
+    onCloseRequest: () => { if (myGen === driverGen) pauseTour(); },
     onDestroyed: () => handleDestroyed(myGen),
   });
   driverObj.drive(localTarget);
