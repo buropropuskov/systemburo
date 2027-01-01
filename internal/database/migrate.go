@@ -251,6 +251,12 @@ func AutoMigrate(db *gorm.DB) error {
 	if err := db.AutoMigrate(AllModels()...); err != nil {
 		return err
 	}
+	// Старые поля остаются без ключа. Удаление поля не освобождает ключ создания.
+	if err := db.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS uidx_attachment_custom_fields_create_request
+		ON attachment_custom_fields (unique_attachment_id, create_request_id)
+		WHERE create_request_id IS NOT NULL`).Error; err != nil {
+		return fmt.Errorf("create custom field request index: %w", err)
+	}
 	if err := InitializeAuthSessions(db); err != nil {
 		return err
 	}

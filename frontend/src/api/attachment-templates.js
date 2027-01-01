@@ -167,6 +167,18 @@ export async function getFieldConfig(uniqueAttachmentID) {
   return data;
 }
 
+// Сохранение может завершиться частично. При сбое оставляем открытым редактор
+// с введёнными данными и ключом ещё не подтверждённого создания.
+async function writeFields(path, options) {
+  const res = await apiRequest(path, { ...options, localServerErrors: true });
+  if (!res.ok) {
+    const error = new Error('Не удалось сохранить настройки полей');
+    error.status = res.status;
+    throw error;
+  }
+  return res.json();
+}
+
 /**
  * Сохранить оверрайды видимости/обязательности базовых полей (bulk-upsert).
  * Залоченные поля (дата/время) бэк игнорирует.
@@ -174,11 +186,10 @@ export async function getFieldConfig(uniqueAttachmentID) {
  * @param {Array<{ key: string, visible: boolean, required: boolean }>} base
  */
 export async function saveFieldConfig(uniqueAttachmentID, base) {
-  const res = await apiRequest(`/attachments/${uniqueAttachmentID}/field-config`, {
+  return writeFields(`/attachments/${uniqueAttachmentID}/field-config`, {
     method: 'PUT',
     body: JSON.stringify({ base }),
   });
-  return res.json();
 }
 
 // --- Custom Fields ---
@@ -189,34 +200,32 @@ export async function listCustomFields(uniqueAttachmentID) {
 }
 
 export async function createCustomField(uniqueAttachmentID, {
-  label, placeholder = '', sortOrder = 0, isRequired = false,
+  label, placeholder = '', sortOrder = 0, isRequired = false, createRequestId,
 }) {
-  const res = await apiRequest(`/attachments/${uniqueAttachmentID}/custom-fields`, {
+  return writeFields(`/attachments/${uniqueAttachmentID}/custom-fields`, {
     method: 'POST',
     body: JSON.stringify({
+      create_request_id: createRequestId,
       label, placeholder, sort_order: sortOrder, is_required: isRequired,
     }),
   });
-  return res.json();
 }
 
 export async function updateCustomField(fieldID, {
   label, placeholder = '', sortOrder = 0, isRequired = false,
 }) {
-  const res = await apiRequest(`/attachments/custom-fields/${fieldID}`, {
+  return writeFields(`/attachments/custom-fields/${fieldID}`, {
     method: 'PUT',
     body: JSON.stringify({
       label, placeholder, sort_order: sortOrder, is_required: isRequired,
     }),
   });
-  return res.json();
 }
 
 export async function deleteCustomField(fieldID) {
-  const res = await apiRequest(`/attachments/custom-fields/${fieldID}`, {
+  return writeFields(`/attachments/custom-fields/${fieldID}`, {
     method: 'DELETE',
   });
-  return res.json();
 }
 
 // --- Template File (preview) ---

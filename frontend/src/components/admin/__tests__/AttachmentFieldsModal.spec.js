@@ -52,7 +52,7 @@ describe('AttachmentFieldsModal - кастомные поля', () => {
   beforeEach(() => {
     getFieldConfig.mockReset();
     saveFieldConfig.mockReset().mockResolvedValue({});
-    createCustomField.mockReset().mockResolvedValue({});
+    createCustomField.mockReset().mockResolvedValue({ id: 21 });
     updateCustomField.mockReset().mockResolvedValue({});
     deleteCustomField.mockReset().mockResolvedValue({});
     notify.mockClear();
@@ -94,6 +94,7 @@ describe('AttachmentFieldsModal - кастомные поля', () => {
 
     expect(createCustomField).toHaveBeenCalledWith(42, {
       label: 'Гараж', placeholder: 'номер', sortOrder: 0, isRequired: true,
+      createRequestId: expect.stringMatching(/^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i),
     });
     expect(saveFieldConfig).not.toHaveBeenCalled();
     expect(wrapper.emitted('saved')).toBeTruthy();
