@@ -92,6 +92,37 @@ describe('Центр заявок — выбор вложений для выг�
     expect(vm.selectionParams()).toEqual({ attachment_type_ids: '4,9', tenant_party: 'renter' });
   });
 
+  it('фиксирует оба списка при открытии и повторяет тот же отбор в Excel и ZIP', async () => {
+    vm.senderState = 'ready';
+    vm.senderTypes = [{ id: 2, name: 'Подрядчик' }, { id: 5, name: 'Отдел снабжения' }];
+    vm.searchOptions = { ...vm.searchOptions, party: ['Компания', 'Отдел'], sender: [2, 5] };
+    const expected = {
+      organization_ids: '17', archive: 'false', attachment_type_ids: '4,9',
+      party_types: 'Компания,Отдел', sender_type_ids: '2,5', tenant_logic: 'both',
+    };
+    await vm.exportRegistry();
+    expect(previewSelection).toHaveBeenCalledWith(expected, expect.any(AbortSignal));
+    vm.searchOptions.party.pop();
+    vm.searchOptions.sender.splice(0, 1);
+    await vm.reloadSelection();
+    expect(previewSelection).toHaveBeenNthCalledWith(2, expected, expect.any(AbortSignal));
+    await vm.selectionExcel({ rows: [row], withStats: true });
+    await vm.selectionBlanks([row]);
+    expect(exportSelection).toHaveBeenCalledWith(expected, 'v1', [row], true, expect.any(AbortSignal));
+    expect(downloadSelectionBlanks).toHaveBeenCalledWith(expected, 'v1', [row], expect.any(AbortSignal));
+  });
+
+  it('не добавляет пустые списки и связь условий при одной выбранной группе', () => {
+    vm.selectedAttachmentTypes = [];
+    vm.searchOptions = { party: [], sender: [12], either: true };
+    expect(vm.selectionParams()).toEqual({ sender_type_ids: '12' });
+    vm.searchOptions = { party: ['Организация'], sender: [], either: true };
+    expect(vm.selectionParams()).toEqual({ party_types: 'Организация' });
+    vm.searchOptions = { party: [], sender: [], either: true };
+    expect(vm.selectionParams()).toEqual({});
+    expect(vm.selectionActive).toBe(false);
+  });
+
   it('закрытие отменяет запрос, запоздалый результат не заменяет повторно открытый список', async () => {
     const old = deferred();
     previewSelection.mockReturnValueOnce(old.promise).mockResolvedValueOnce(updated);

@@ -32,7 +32,7 @@ type ApplicationSelectionRow struct {
 const maxSelectionRows = 10000
 
 func (s *applicationService) GetApplicationSelection(ctx context.Context, username string, filter ApplicationFilter) ([]ApplicationSelectionRow, error) {
-	if err := filter.ValidateDates(); err != nil {
+	if err := s.validateCenterFilter(ctx, filter); err != nil {
 		return nil, err
 	}
 	user, err := s.getUserByUsername(ctx, username)
@@ -48,7 +48,7 @@ func (s *applicationService) GetApplicationSelection(ctx context.Context, userna
 
 func (s *applicationService) addCenterMatches(ctx context.Context, user *models.User, approver bool, filter ApplicationFilter, apps []ApplicationWithDetails) error {
 	f := filter.Center
-	if len(apps) == 0 || len(f.Types) == 0 && f.Work == "" && f.Sender == "" && !f.Party {
+	if len(apps) == 0 || len(f.Types) == 0 && f.Work == "" && !f.HasSender() && !f.HasParty() {
 		return nil
 	}
 	byID := make(map[int]*ApplicationWithDetails, len(apps))
@@ -94,9 +94,14 @@ func (s *applicationService) selectionRows(ctx context.Context, user *models.Use
 	if f.Work != "" {
 		q = q.Where("work.name IS NOT NULL AND ?", f.workMatch(true))
 	}
+	// Если подходит только компания, для группировки и названия берём её.
+	company := clause.Expr{SQL: "FALSE"}
+	if f.HasParty() {
+		company = clause.Expr{SQL: "(c.type IN ? AND (o.type IN ?) IS NOT TRUE)", Vars: []any{f.PartyTypes, f.PartyTypes}}
+	}
 	fields := `a.id AS application_id, a.application_number, a.sending_datetime AS sent_at,
-    CASE WHEN ? AND c.type=? AND o.type IS DISTINCT FROM ? THEN c.name ELSE COALESCE(o.name,c.name,'Не указана') END AS organization,
-    CASE WHEN o.id IS NULL OR (? AND c.type=? AND o.type IS DISTINCT FROM ?) THEN 'c-'||c.id ELSE 'o-'||o.id END AS organization_key,
+    CASE WHEN ? THEN c.name ELSE COALESCE(o.name,c.name,'Не указана') END AS organization,
+    CASE WHEN o.id IS NULL OR ? THEN 'c-'||c.id ELSE 'o-'||o.id END AS organization_key,
     pick.id AS attachment_id,
     COALESCE(pick.unique_attachment_id,0) AS type_id,
     COALESCE(NULLIF(ua.display_name,''),NULLIF(ua.name,''),NULLIF(pick.attachment_name,''),'Без типа') AS type_name,
@@ -104,7 +109,7 @@ func (s *applicationService) selectionRows(ctx context.Context, user *models.Use
     COALESCE(work.name,'') AS work_name,
     EXISTS (SELECT 1 FROM attachment_templates tpl WHERE tpl.unique_attachment_id=pick.unique_attachment_id AND tpl.is_active) AS has_template, ` + reason + " AS review_reason"
 	rows := make([]ApplicationSelectionRow, 0)
-	err := q.Select(fields, f.Party, models.OrgTypeTenant, models.OrgTypeTenant, f.Party, models.OrgTypeTenant, models.OrgTypeTenant, regular, f.tenantMatch(), f.workMatch(false)).
+	err := q.Select(fields, company, company, regular, f.tenantMatch(), f.workMatch(false)).
 		Order("a.sending_datetime DESC, a.id DESC, pick.id ASC").Limit(maxSelectionRows + 1).Scan(&rows).Error
 	if err != nil {
 		slog.Error("Ошибка выборки вложений Центра", "error", err)

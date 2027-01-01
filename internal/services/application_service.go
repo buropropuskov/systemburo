@@ -1043,7 +1043,7 @@ func (s *applicationService) GetRegistryExtras(ctx context.Context, viewerID int
 }
 
 func (s *applicationService) GetApplications(ctx context.Context, username string, filter ApplicationFilter) ([]ApplicationWithDetails, error) {
-	if err := filter.ValidateDates(); err != nil {
+	if err := s.validateCenterFilter(ctx, filter); err != nil {
 		return nil, err
 	}
 	user, err := s.getUserByUsername(ctx, username)
@@ -1136,7 +1136,7 @@ func (s *applicationService) buildApplicationsBaseQuery(ctx context.Context, use
 
 // GetApplicationsPaginated возвращает страницу заявок с общим количеством.
 func (s *applicationService) GetApplicationsPaginated(ctx context.Context, username string, filter ApplicationFilter, page, perPage int) ([]ApplicationWithDetails, int64, error) {
-	if err := filter.ValidateDates(); err != nil {
+	if err := s.validateCenterFilter(ctx, filter); err != nil {
 		return nil, 0, err
 	}
 	params := models.PaginationParams{Page: page, PerPage: perPage}
