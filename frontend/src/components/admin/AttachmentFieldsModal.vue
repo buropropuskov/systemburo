@@ -284,6 +284,15 @@ function checked(data) {
   return data;
 }
 
+function fieldBody(cf, sortOrder) {
+  return {
+    label: cf.label.trim(),
+    placeholder: cf.placeholder || '',
+    sortOrder,
+    isRequired: cf.required,
+  };
+}
+
 export default {
   name: 'AttachmentFieldsModal',
   components: { AppIcon, BaseModal, ToggleSwitch, LoaderSpinner, AttachmentFieldsPreview },
@@ -300,13 +309,12 @@ export default {
       showPreview: false,
       isSaving: false,
       fields: [],
-      // Снимок настраиваемых полей на момент загрузки - для проверки "грязности".
+      // Последнее подтверждённое состояние. После обрыва PUT результат неизвестен.
       original: '',
       // Кастомные поля редактируются в памяти, коммитятся одним "Сохранить" вместе
       // с базовыми. Порядок в массиве = sort_order. uid - стабильный ключ списка
       // (id у новых строк ещё нет, нужен счётчик, иначе reorder путает инпуты).
       customFields: [],
-      originalCustom: '',
       deletedCustomIds: [],
       customUidSeq: 0,
       invalidCustomUid: null,
@@ -341,14 +349,9 @@ export default {
     isBaseDirty() {
       return JSON.stringify(this.payload) !== this.original;
     },
-    // Снимок кастомных полей в порядке массива (order значим) - для "грязности".
-    customSnapshot() {
-      return JSON.stringify(this.customFields.map((c) => ({
-        id: c.id, label: c.label, placeholder: c.placeholder, required: c.required,
-      })));
-    },
     isCustomDirty() {
-      return this.customSnapshot !== this.originalCustom || this.deletedCustomIds.length > 0;
+      return this.deletedCustomIds.length > 0 || this.customFields.some((cf, i) =>
+        cf.id == null || cf.confirmed !== JSON.stringify(fieldBody(cf, i)));
     },
     isDirty() {
       return this.isBaseDirty || this.isCustomDirty;
@@ -389,7 +392,7 @@ export default {
           placeholder: c.placeholder || '',
           required: !!c.is_required,
         }));
-        this.originalCustom = this.customSnapshot;
+        this.customFields.forEach((cf, i) => { cf.confirmed = JSON.stringify(fieldBody(cf, i)); });
       } catch (error) {
         console.error('Error loading field config:', error);
         useDeletionsStore().notify({ prefix: 'Не удалось загрузить ', bold: 'настройку полей', type: 'error' });
@@ -405,6 +408,13 @@ export default {
     },
     removeCustom(i) {
       const cf = this.customFields[i];
+      if (cf?.pendingCreate) {
+        useDeletionsStore().notify({
+          type: 'warning', bold: 'Создание поля не подтверждено',
+          suffix: '. Повторите сохранение перед удалением.',
+        });
+        return;
+      }
       if (cf?.id != null) this.deletedCustomIds.push(cf.id);
       this.customFields.splice(i, 1);
     },
@@ -414,28 +424,37 @@ export default {
       const arr = this.customFields;
       [arr[i], arr[j]] = [arr[j], arr[i]];
     },
-    // Коммит кастомных полей: удаления, затем upsert в порядке массива (index = sort_order).
-    // Существующие всегда PUT-им (идемпотентно) - проще, чем дифать измененные.
-    // Резюмируемо: снимаем удаления из очереди и проставляем id созданным по мере
-    // успеха, чтобы повторный "Сохранить" после частичного сбоя не дублировал.
-    async commitCustom() {
+    async confirmCreate(cf) {
+      try {
+        const created = checked(await createCustomField(this.uniqueAttachmentId, cf.pendingCreate));
+        if (!Number.isSafeInteger(created.id) || created.id <= 0) {
+          throw new Error('Создание поля не подтверждено');
+        }
+        cf.id = created.id;
+        const { label, placeholder, sortOrder, isRequired } = cf.pendingCreate;
+        cf.confirmed = JSON.stringify({ label, placeholder, sortOrder, isRequired });
+        cf.pendingCreate = null;
+      } catch (error) {
+        // Только явный отказ в проверке ввода позволяет исправить сам запрос.
+        if (error?.status === 400 || error?.status === 422) cf.pendingCreate = null;
+        throw error;
+      }
+    },
+    async commitCustom(rows) {
       while (this.deletedCustomIds.length) {
         checked(await deleteCustomField(this.deletedCustomIds[0]));
         this.deletedCustomIds.shift();
       }
-      for (let i = 0; i < this.customFields.length; i += 1) {
-        const cf = this.customFields[i];
-        const body = {
-          label: cf.label.trim(),
-          placeholder: cf.placeholder || '',
-          sortOrder: i,
-          isRequired: cf.required,
-        };
+      for (const { cf, body } of rows) {
+        // Повтор после сбоя соседней строки не должен затирать чужие правки этой.
+        if (cf.confirmed === JSON.stringify(body)) continue;
         if (cf.id == null) {
-          const created = checked(await createCustomField(this.uniqueAttachmentId, body));
-          if (created?.id != null) cf.id = created.id;
+          cf.pendingCreate = { ...body, createRequestId: crypto.randomUUID() };
+          await this.confirmCreate(cf);
         } else {
+          cf.confirmed = null;
           checked(await updateCustomField(cf.id, body));
+          cf.confirmed = JSON.stringify(body);
         }
       }
     },
@@ -452,12 +471,41 @@ export default {
       }
       this.isSaving = true;
       try {
-        if (this.isBaseDirty) checked(await saveFieldConfig(this.uniqueAttachmentId, this.payload));
-        if (this.isCustomDirty) await this.commitCustom();
+        const base = this.payload;
+        const rows = this.customFields.map((cf, i) => ({ cf, body: fieldBody(cf, i), pending: cf.pendingCreate }));
+        if (rows.some(({ cf, pending }) => cf.id == null && !pending) && !globalThis.crypto?.randomUUID) {
+          useDeletionsStore().notify({
+            type: 'error', bold: 'Не удалось создать поле',
+            suffix: '. Откройте сайт в современном браузере по защищённому соединению.',
+          });
+          return;
+        }
+        // Записи последовательны. После обрыва сначала повторяем единственный
+        // неподтверждённый POST, даже если строку переместили или переименовали.
+        const retry = rows.find(row => row.pending);
+        if (retry) await this.confirmCreate(retry.cf);
+        if (this.isBaseDirty) {
+          this.original = null;
+          checked(await saveFieldConfig(this.uniqueAttachmentId, base));
+          this.original = JSON.stringify(base);
+        }
+        if (this.isCustomDirty) await this.commitCustom(rows);
+        if (base !== this.payload || rows.length !== this.customFields.length || rows.some(({ cf, body }, i) =>
+          cf !== this.customFields[i] || JSON.stringify(body) !== JSON.stringify(fieldBody(cf, i)))) {
+          useDeletionsStore().notify({ type: 'warning', bold: 'Сохраните новые изменения в полях' });
+          return;
+        }
         useDeletionsStore().notify({ prefix: 'Настройка полей ', bold: 'сохранена', type: 'success' });
         this.$emit('saved');
         this.$emit('close');
       } catch (error) {
+        if (error?.status === 409) {
+          useDeletionsStore().notify({
+            type: 'error', bold: 'Поле изменено или удалено',
+            suffix: '. Скопируйте свои правки и откройте настройки заново.',
+          });
+          return;
+        }
         console.error('Error saving field config:', error);
         useDeletionsStore().notify({ prefix: 'Не удалось ', bold: 'сохранить настройку полей', type: 'error' });
       } finally {

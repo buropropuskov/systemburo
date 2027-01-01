@@ -17,6 +17,7 @@ import (
 	"github.com/labstack/echo/v5"
 	"github.com/xuri/excelize/v2"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 // AttachmentTemplateService - CRUD шаблонов Excel-бланков (#183).
@@ -571,16 +572,48 @@ func (s *attachmentTemplateService) ListCustomFields(ctx context.Context, uaID i
 func (s *attachmentTemplateService) CreateCustomField(ctx context.Context, uaID int, req models.CreateCustomFieldRequest) (*models.AttachmentCustomField, error) {
 	cf := models.AttachmentCustomField{
 		UniqueAttachmentID: uaID,
+		CreateRequestID:    req.CreateRequestID,
 		Label:              req.Label,
 		Placeholder:        req.Placeholder,
 		SortOrder:          req.SortOrder,
 		IsRequired:         req.IsRequired,
 		IsActive:           true,
 	}
-	if err := s.db.WithContext(ctx).Create(&cf).Error; err != nil {
+	db := s.db.WithContext(ctx)
+	insert := db
+	if req.CreateRequestID != nil {
+		insert = db.Clauses(clause.OnConflict{
+			Columns:     []clause.Column{{Name: "unique_attachment_id"}, {Name: "create_request_id"}},
+			TargetWhere: clause.Where{Exprs: []clause.Expression{clause.Expr{SQL: "create_request_id IS NOT NULL"}}},
+			DoNothing:   true,
+		})
+	}
+	result := insert.Create(&cf)
+	if result.Error != nil {
 		return nil, echo.NewHTTPError(http.StatusInternalServerError, "Не удалось создать поле")
 	}
+	if req.CreateRequestID != nil && result.RowsAffected == 0 {
+		// Конкурирующая вставка уже завершилась. Не перезаписываем изменения из другого окна.
+		var saved models.AttachmentCustomField
+		err := db.Where("unique_attachment_id = ? AND create_request_id = ?", uaID, *req.CreateRequestID).
+			First(&saved).Error
+		if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, echo.NewHTTPError(http.StatusInternalServerError, "Не удалось проверить сохранение поля")
+		}
+		if err != nil || !saved.IsActive || saved.Label != cf.Label || saved.IsRequired != cf.IsRequired ||
+			saved.SortOrder != cf.SortOrder || !sameFieldPlaceholder(saved.Placeholder, cf.Placeholder) {
+			return nil, echo.NewHTTPError(http.StatusConflict, "Поле изменено или удалено. Сверьте настройки перед сохранением")
+		}
+		return &saved, nil
+	}
 	return &cf, nil
+}
+
+func sameFieldPlaceholder(a, b *string) bool {
+	if a == nil || b == nil {
+		return (a == nil || *a == "") && (b == nil || *b == "")
+	}
+	return *a == *b
 }
 
 func (s *attachmentTemplateService) UpdateCustomField(ctx context.Context, id int, req models.CreateCustomFieldRequest) error {

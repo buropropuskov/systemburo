@@ -53,6 +53,7 @@ type AttachmentTemplateMapping struct {
 type AttachmentCustomField struct {
 	ID                 int       `json:"id"`
 	UniqueAttachmentID int       `gorm:"index" json:"unique_attachment_id"`
+	CreateRequestID    *string   `gorm:"type:uuid" json:"-"`
 	Label              string    `gorm:"size:200" json:"label"`
 	Placeholder        *string   `gorm:"size:200" json:"placeholder,omitempty"`
 	SortOrder          int       `gorm:"default:0" json:"sort_order"`
@@ -176,10 +177,11 @@ type MappingInput struct {
 
 // CreateCustomFieldRequest - создать/обновить custom field.
 type CreateCustomFieldRequest struct {
-	Label       string  `json:"label" validate:"required,min=1,max=200"`
-	Placeholder *string `json:"placeholder" validate:"omitempty,max=200"`
-	SortOrder   int     `json:"sort_order"`
-	IsRequired  bool    `json:"is_required"`
+	CreateRequestID *string `json:"create_request_id,omitempty" validate:"omitempty,uuid"`
+	Label           string  `json:"label" validate:"required,min=1,max=200"`
+	Placeholder     *string `json:"placeholder" validate:"omitempty,max=200"`
+	SortOrder       int     `json:"sort_order"`
+	IsRequired      bool    `json:"is_required"`
 }
 
 // FieldConfigItem - элемент тела PUT /attachments/{id}/field-config:
