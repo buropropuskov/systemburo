@@ -189,11 +189,13 @@ func trimPtr(v *string) string {
 //
 // Считаем вместе со строками, которые в заявке уже есть: правило «одна машина на
 // заявку» не различает, пришла она при подаче или дополнением.
-func (s *applicationService) ensureSupplementByFactAllowed(tx *gorm.DB, applicationID int, vehicles []VehicleInput) error {
+func (s *applicationService) ensureSupplementByFactAllowed(tx *gorm.DB, applicationID int, additions []SupplementAddition) error {
 	adding := 0
-	for _, v := range vehicles {
-		if isByFactPlate(v.CarNumber) {
-			adding++
+	for _, addition := range additions {
+		for _, v := range addition.Vehicles {
+			if isByFactPlate(v.CarNumber) {
+				adding++
+			}
 		}
 	}
 	if adding == 0 {

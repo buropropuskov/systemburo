@@ -139,7 +139,7 @@
                   :user-organization-id="application.organization_id || null"
                   :user-company="application.company_name || ''"
                   :user-company-id="application.company_id || null"
-                  :existing-vehicles="currentRows"
+                  :existing-vehicles="existingVehicles"
                   :entry-period="entryPeriod"
                   :existing-modal-z-index="EXISTING_MODAL_Z_INDEX"
                   @notices-change="placeNotices = $event"
@@ -280,6 +280,8 @@
 
 <script>
 import { employeeDocumentErrors } from '@/utils/employeeDocuments';
+import { BY_FACT_ALREADY_ADDED, isByFactVehicle } from '@/utils/byFactVehicle';
+import { useDeletionsStore } from '@/stores/deletions';
 import { ref } from 'vue';
 import BaseDropdown from '@/components/ui/BaseDropdown.vue';
 import VehicleForm from '@/components/CreateApplication/VehicleForm.vue';
@@ -476,6 +478,18 @@ export default {
         currentRows() {
             return this.rowsByAttachment[this.selectedAttachmentId] || [];
         },
+        // Учитываем только новые строки, которые попадут в дополнение. Уже оформленные
+        // пропуска проверяет сервер при отправке.
+        byFactRows() {
+            return this.activeAttachments.flatMap(a => a.attachment_type === 'cars'
+                ? (this.rowsByAttachment[a.id] || []).filter(isByFactVehicle)
+                : []);
+        },
+        existingVehicles() {
+            // Обычные дубли проверяются внутри вложения. При правке нужна исходная ссылка на строку.
+            const other = this.byFactRows.filter(row => !this.currentRows.includes(row));
+            return other.length ? this.currentRows.concat(other) : this.currentRows;
+        },
         sortedRows() {
             const accessors = SORT_ACCESSORS[this.attachmentType] || {};
             const accessor = accessors[this.sortField];
@@ -540,7 +554,7 @@ export default {
         },
         canSubmit() {
             return !this.submitting && !this.recovering && !this.waitingForApproval && !this.application.open_supplement
-                && this.totalRows > 0 && this.documentErrors.length === 0 && Boolean(this.consentGiven);
+                && this.totalRows > 0 && this.byFactRows.length <= 1 && this.documentErrors.length === 0 && Boolean(this.consentGiven);
         },
         submitHint() {
             if (this.canSubmit || this.submitting) return '';
@@ -548,6 +562,7 @@ export default {
             if (this.recovering) return 'Проверяем предыдущую отправку';
             if (!this.attachmentOptions.length) return 'У заявки нет действующих вложений';
             if (!this.selectedAttachmentId) return 'Выберите вложение заявки';
+            if (this.byFactRows.length > 1) return BY_FACT_ALREADY_ADDED;
             if (this.documentErrors.length) return this.documentErrors.join('. ');
             if (!this.totalRows) return 'Добавьте хотя бы одну строку';
             return 'Подтвердите правомерность передачи данных';
@@ -640,17 +655,35 @@ export default {
             return this.rowsByAttachment[this.selectedAttachmentId];
         },
         addRow(row) {
-            if (!this.selectedAttachmentId) return;
-            this.rowsBucket().push({ ...row, id: this.rowIdCounter++, isExisting: row.isExisting === true });
+            this.addRows([row]);
         },
         addRows(rows) {
-            (rows || []).forEach((row) => this.addRow(row));
+            if (!this.selectedAttachmentId) return;
+            const cars = this.attachmentType === 'cars';
+            let taken = cars && this.byFactRows.length > 0;
+            let skipped = false;
+            for (const row of rows || []) {
+                if (cars && isByFactVehicle(row)) {
+                    if (taken) {
+                        skipped = true;
+                        continue;
+                    }
+                    taken = true;
+                }
+                this.rowsBucket().push({ ...row, id: this.rowIdCounter++, isExisting: row.isExisting === true });
+            }
+            if (skipped) useDeletionsStore().notify({ prefix: 'Пропущено при добавлении: ', bold: BY_FACT_ALREADY_ADDED, type: 'error' });
         },
         updateRow(updated) {
             const rows = this.rowsByAttachment[this.selectedAttachmentId];
             if (!rows) return;
             const index = rows.findIndex((r) => r.id === updated.id);
-            if (index !== -1) rows.splice(index, 1, updated);
+            if (index === -1) return;
+            if (this.attachmentType === 'cars' && isByFactVehicle(updated) && this.byFactRows.some(row => row !== rows[index])) {
+                useDeletionsStore().notify({ prefix: 'Не удалось изменить машину: ', bold: BY_FACT_ALREADY_ADDED, type: 'error' });
+                return;
+            }
+            rows.splice(index, 1, updated);
         },
         editRow(row) {
             const form = this.$refs.vehicleForm || this.$refs.employeeForm || this.$refs.itemsForm;
